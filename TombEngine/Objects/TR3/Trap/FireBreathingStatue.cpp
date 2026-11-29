@@ -16,9 +16,9 @@ using namespace TEN::Scripting::Properties;
 
 namespace TEN::Entities::Traps
 {
-	constexpr auto FIRE_BREATHING_STATUE_EMITTER_JOINT = 6;
+	constexpr auto FIRE_BREATHING_STATUE_EMITTER_JOINT = 7;
 	constexpr auto FIRE_BREATHING_STATUE_DURATION      = 90;  // frames (~3 Sekunden)
-	constexpr auto FIRE_BREATHING_STATUE_FLAME_SPEED   = 256; // anpassbar: Spray-Stärke
+	constexpr auto FIRE_BREATHING_STATUE_FLAME_SPEED   = 156; // anpassbar: Spray-Stärke
 
 	enum FireBreathingStatueState
 	{
@@ -34,21 +34,28 @@ namespace TEN::Entities::Traps
 		FIRE_BREATHING_STATUE_ANIM_SHOOTING = 2,
 	};
 
-	// Returns the local-space spray velocity for the emitter joint that yields a horizontal, forward-facing flame (compensates the slanted mesh).
-	static Vector3i GetHorizontalSprayVelocity(const ItemInfo& item, int jointID, int speed)
+	// Returns the local-space spray velocity for the emitter joint that yields a horizontal, forward-facing flame.
+	// Direction is derived from the root bone (Mesh 0) orientation; the spawn position is at the emitter joint.
+	static Vector3i GetHorizontalSprayVelocity(const ItemInfo& item, int emitterJointID, int speed)
 	{
-		auto boneOrient = GetBoneOrientation(item, jointID);
-		boneOrient.Normalize();
+		// Compute the emitter bone's world-space basis vectors (columns of the full world rotation).
+		auto origin = GetJointPosition(item, emitterJointID, Vector3i(0, 0, 0)).ToVector3();
+		auto ex = GetJointPosition(item, emitterJointID, Vector3i(1, 0, 0)).ToVector3() - origin;
+		auto ey = GetJointPosition(item, emitterJointID, Vector3i(0, 1, 0)).ToVector3() - origin;
+		auto ez = GetJointPosition(item, emitterJointID, Vector3i(0, 0, 1)).ToVector3() - origin;
+		ex.Normalize();
+		ey.Normalize();
+		ez.Normalize();
 
-		auto worldDir = Vector3::Transform(Vector3(1, 0, 0), boneOrient);
-		worldDir.z = 0;
-		worldDir.x = 0;
+		// Horizontal forward direction in world space (root bone's +X projected to XZ plane, includes object rotation).
+		auto rootOrigin = GetJointPosition(item, 0, Vector3i(0, 0, 0)).ToVector3();
+		auto worldDir = GetJointPosition(item, 0, Vector3i(1, 0, 0)).ToVector3() - rootOrigin;
+		worldDir.y = 0;
 		worldDir.Normalize();
 
-		auto inverseOrient = Quaternion::Identity;
-		boneOrient.Inverse(inverseOrient);
+		// Convert world direction to emitter bone's local space (inverse rotation = transpose of orthonormal basis).
+		auto localVel = Vector3(ex.Dot(worldDir), ey.Dot(worldDir), ez.Dot(worldDir)) * (float)speed;
 
-		auto localVel = Vector3::Transform(worldDir, inverseOrient) * (float)speed;
 		return Vector3i((int)localVel.x, (int)localVel.y, (int)localVel.z);
 	}
 
