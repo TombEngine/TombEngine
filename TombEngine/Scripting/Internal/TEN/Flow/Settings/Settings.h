@@ -75,6 +75,7 @@ namespace TEN::Scripting
 		int			RicochetCount		= 8;
 		bool		RicochetSound		= true;
 		bool		ExplosionShockwave	= true;
+		bool		BulletTraceEffect	= true;
 
 		static void Register(sol::table& parent);
 	};

@@ -24,6 +24,7 @@ local settings = Flow.Settings.new()
 	settings.Effects.ricochetCount = 8
 	settings.Effects.ricochetSound = true
 	settings.Effects.explosionShockwave = true
+	settings.Effects.bulletTraceEffect = true
 	
 	settings.Flare.color = Color(128, 64, 0)
 	settings.Flare.offset = Vec3(0, 0, 41)

@@ -2055,6 +2055,10 @@ constexpr int   BULLET_SPEED_MAX = 1000000;              // At BULLET_SPEED_MAX_
 
 void TriggerBulletTracer(const GameVector& origin, const GameVector& target)
 {
+	// Respect the bullet tracer effect setting.
+	if (!g_GameFlow->GetSettings()->Effects.BulletTraceEffect)
+		return;
+
 	// Clamp target to nearest wall (self-contained LOS).
 	auto clampedOrigin = origin;
 	auto clampedTarget = target;

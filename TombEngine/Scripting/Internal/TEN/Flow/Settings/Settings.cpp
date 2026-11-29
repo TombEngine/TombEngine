@@ -319,7 +319,11 @@ namespace TEN::Scripting
 
 		/// Explosion shockwave toggle.
 		// @tfield[opt=true] bool explosionShockwave Enables shockwave generation for generic explosion effects.
-		"explosionShockwave", &EffectsSettings::ExplosionShockwave);
+		"explosionShockwave", &EffectsSettings::ExplosionShockwave,
+
+		/// Bullet tracer effect toggle.
+		// @tfield[opt=true] bool bulletTraceEffect Enables the visible bullet tracer effect (spark, smoke and dust trails) when weapons fire.
+		"bulletTraceEffect", &EffectsSettings::BulletTraceEffect);
 	}
 
 	/// Graphics
