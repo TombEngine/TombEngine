@@ -26,6 +26,7 @@ local settings = Flow.Settings.new()
 	settings.Effects.explosionShockwave = true
 	settings.Effects.waterEffectStrength = 1.0
 	settings.Effects.waterEffectDepth = 3072.0
+	settings.Effects.bulletTraceEffect = true
 	
 	settings.Flare.color = Color(128, 64, 0)
 	settings.Flare.offset = Vec3(0, 0, 41)
