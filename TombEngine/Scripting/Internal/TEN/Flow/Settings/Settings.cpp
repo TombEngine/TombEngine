@@ -327,8 +327,7 @@ namespace TEN::Scripting
 
 		/// Water effect depth.
 		// @tfield[opt=3072.0] float waterEffectDepth Depth in world units at which water vertex movement and refraction reach full strength.
-		"waterEffectDepth", &EffectsSettings::WaterEffectDepth);
-		"explosionShockwave", &EffectsSettings::ExplosionShockwave,
+		"waterEffectDepth", &EffectsSettings::WaterEffectDepth,
 
 		/// Bullet tracer effect toggle.
 		// @tfield[opt=true] bool bulletTraceEffect Enables the visible bullet tracer effect (spark, smoke and dust trails) when weapons fire.

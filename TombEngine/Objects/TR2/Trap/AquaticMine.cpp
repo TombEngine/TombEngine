@@ -58,7 +58,6 @@ namespace TEN::Entities::Traps
 		if (!item.TouchBits.TestAny())
 			return;
 
-		// Prüfe, ob der HARM_MESH (Bit-Maske) berührt wurde.
 		auto spheres = item.GetSpheres();
 		bool harmMeshTouched = false;
 		for (int i = 0; i < spheres.size(); i++)
@@ -73,7 +72,6 @@ namespace TEN::Entities::Traps
 		if (!harmMeshTouched)
 			return;
 
-		// Nur Lara schwimmend (kein Fahrzeug).
 		auto* lara = GetLaraInfo(playerItem);
 		if (lara->Context.Vehicle != NO_VALUE)
 			return;
@@ -120,7 +118,7 @@ namespace TEN::Entities::Traps
 
 		KillItem(itemNumber);
 
-		// Ketten-Explosion: Andere Minen im 1-Sector-Umkreis triggern.
+		// Chain explosion.
 		for (short i = 0; i < g_Level.Items.size(); i++)
 		{
 			if (i == itemNumber)
@@ -164,8 +162,6 @@ namespace TEN::Entities::Traps
 			auto meshIndex = obj.meshIndex + AQUATIC_MINE_HARM_MESH;
 			if (meshIndex >= g_Level.Meshes.size())
 				continue;
-
-
 
 			TriggerMineExplosion(i);
 			return;

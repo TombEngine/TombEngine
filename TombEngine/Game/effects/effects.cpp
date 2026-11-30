@@ -2078,22 +2078,15 @@ void TriggerBulletTracer(const GameVector& origin, const GameVector& target)
 	float maxMidOffset = BULLET_SPEED_MAX_DIST * 0.5f;
 	if (midOffset > maxMidOffset)
 		midOffset = maxMidOffset;
-	//if (midOffset > offset)
-	//	offset = midOffset;
-	//if (offset >= distance)
-	//	offset = 0;
+
 	auto startVec = originVec + dir * offset;
 	float bulletDist = distance - offset;
 
-	// Layer positions (behind the bullet).
 	auto smokePos = startVec - dir * BULLET_SMOKE_OFFSET;
 	auto dustPos = startVec - dir * (BULLET_SMOKE_OFFSET + BULLET_DUST_OFFSET);
 	float smokeDist = bulletDist + BULLET_SMOKE_OFFSET;
 	float dustDist = bulletDist + BULLET_SMOKE_OFFSET + BULLET_DUST_OFFSET;
 
-	
-
-	// Layer speeds (distance-based, scaled).
 	float t = (distance - BULLET_SPEED_MIN_DIST) / (BULLET_SPEED_MAX_DIST - BULLET_SPEED_MIN_DIST);
 	if (t < 0.0f) t = 0.0f;
 	if (t > 1.0f) t = 1.0f;
@@ -2195,13 +2188,10 @@ void TriggerBulletTracer(const GameVector& origin, const GameVector& target)
 	d->SpriteID = 0;
 	d->flags = SP_NONE | SP_HAZE;
 	d->targetPos = targetVec;
-
 }
 
 void UpdateBulletTracers()
 {
-
-
 	constexpr float vel = BULLET_SPEED_MAX >> 5;
 	constexpr float trailLife = (float)BULLET_TRAIL_FRAMES / (float)FPS;
 
@@ -2218,20 +2208,11 @@ void UpdateBulletTracers()
 		float remaining = (tracer.target - tracer.position).Dot(tracer.dir);
 		if (remaining <= 0.0f)
 		{
-
+			return;
 		}
 
 		tracer.framesLeft--;
 
-		// Spawn trail segment (distortion only, vel=0, stationary).
-		/*StreamerEffect.Spawn(
-			BULLET_TRACER_GROUP, BULLET_TRACER_HAZE_TAG_BASE + tracer.tag,
-			tracer.position, tracer.dir, 0,
-			Color(0.20f, 0.20f, 0.20f, 0.0f), Color(0.20f, 0.20f, 0.20f, 0.0f),
-			BULLET_TRAIL_WIDTH, trailLife, 0.0f, 0.0f, 0,
-			StreamerFeatherMode::Center, BlendMode::Additive);*/
-
-		// Advance trail head.
 		float step = vel < remaining ? vel : remaining;
 		tracer.position += tracer.dir * step;
 	}

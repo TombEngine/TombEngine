@@ -34,9 +34,6 @@ using namespace TEN::Scripting::Properties;
 
 namespace TEN::Entities::Creatures::TR5
 {
-	// Shared runtime state (RomanStatue pattern: a single global instance, like RomanStatueData).
-	// Holds only things that are fine to share across multiple helicopters (escape flight, LOS cache,
-	// orbit continuity, fire warm-up). Per-heli state lives in the ItemFlags (see table below).
 	struct GunshipData
 	{
 		// Orbit/evade: +1 / -1 = direction of travel while evading.
@@ -48,11 +45,11 @@ namespace TEN::Entities::Creatures::TR5
 		Vector3 TargetPos = Vector3::Zero;
 		int Frames = 0;
 
-		// Cached LOS result heli->shoot target + last test frame (expensive, cached ~1x/sec).
-		int LastTestFrame = -1000000; // Sentinel: erster Aufruf testet immer (kein 1s-Blindefenster).
-		bool Clear = true;            // true = freie Sicht (keine Geometrie dazwischen).
+		// Cached LOS result heli->shoot target + last test frame.
+		int LastTestFrame = -1000000; 
+		bool Clear = true;
 
-		// Fire warm-up + first-frame orientation snap (was ItemFlags[0]).
+		// Fire warm-up + first-frame orientation snap.
 		int FireFrameCounter = 0;
 
 		// Reset escape state (target gone, fresh timeout window).
@@ -72,7 +69,6 @@ namespace TEN::Entities::Creatures::TR5
 		XAxis = 1,		// Free flying and shooting.		
 	};
 
-	// Enum for the helicopter state
 	enum class GunShipState : short
 	{
 		FOLLOW = 0,
@@ -138,8 +134,6 @@ namespace TEN::Entities::Creatures::TR5
 		if (horizontalDistance < maxShotsRange)
 			return GunShipState::IDLE;
 
-		// TEST (FOLLOW): wall check temporarily disabled - the heli flies through walls in the FOLLOW branch
-		// (intentional, for the test). Rebuild the wall check later.
 		return GunShipState::FOLLOW;
 	}
 
@@ -163,11 +157,6 @@ namespace TEN::Entities::Creatures::TR5
 	}
 
 	// Helper: direction-independent collision footprint check.
-	// Checks whether the helicopter's ground-plane footprint, offset by `displacement`,
-	// hits wall sectors, raised squares / lowered ceilings (clearance).
-	// A grid of samples over the entire footprint area (corners, edge and interior points)
-	// is checked so that inner walls are detected too - not just the 4 corners.
-	// Every point must also lie in a valid, connected room (no horizon, no unconnected exterior).
 	bool CheckFootprintCollision(const ItemInfo& item, const Vector3& displacement)
 	{
 		auto& heliFrame = GetFrame(item);
@@ -251,15 +240,11 @@ namespace TEN::Entities::Creatures::TR5
 	}
 
 	// Helper: finds a free flight direction near the preferred direction (XZ plane).
-	// Tests five symmetric candidates (0, +/-45, +/-90 degrees) around preferredDir and picks the
-	// collision-free direction closest to the preferred direction.
-	// A continuity bias prefers the last chosen evade side (prevents rocking back and forth).
-	// true = free direction found (in outDir), false = no direction free.
 	bool FindBestAvoidanceDirection(const ItemInfo& item, const Vector3& preferredDir, float probeDistance, Vector3& outDir)
 	{
 		// Five candidates in degrees, symmetric around the preferred direction.
 		const float candidateAngles[5] = { 0.0f, 45.0f, -45.0f, 90.0f, -90.0f };
-		const float RAD_PER_DEG = 0.0174532925f; // PI / 180
+		const float RAD_PER_DEG = 0.0174532925f; 
 
 		float bestScore = 1000.0f;
 		Vector3 bestDir = preferredDir;
@@ -304,12 +289,6 @@ namespace TEN::Entities::Creatures::TR5
 		return true;
 	}
 
-	// Helper: finds an escape target in valid, connected room geometry that is at least
-	// minEscapeDist from the shoot target and offers sufficient flight clearance
-	// (including ceiling height). Used on blockage in EVADE_NEAR/ESCAPE to fly out of a dead end.
-	// Candidates within excludeRadius around excludePos are skipped so a failed
-	// escape target is not re-chosen (prevents the stuck loop).
-	// true = escape target found (in outPos), false = no valid point.
 	bool FindEscapeTarget(const ItemInfo& item, const Vector3& shootTargetPos, float minEscapeDist, const Vector3& excludePos, float excludeRadius, Vector3& outPos)
 	{
 		Vector3 heliPos = item.Pose.Position.ToVector3();
@@ -336,8 +315,6 @@ namespace TEN::Entities::Creatures::TR5
 			if (CheckFootprintCollision(item, disp))
 				continue;
 
-			// Path must be clear at several intermediate points so the target is realistically reachable.
-			// (Only checking the path middle would miss blockages in the last stretch before the target.)
 			if (CheckFootprintCollision(item, disp * 0.33f) ||
 				CheckFootprintCollision(item, disp * 0.66f) ||
 				CheckFootprintCollision(item, disp * 0.9f))
@@ -350,8 +327,6 @@ namespace TEN::Entities::Creatures::TR5
 			if (!LOS(&losOrigin, &losTarget))
 				continue;
 
-			// Do not re-choose the last failed escape target (otherwise the same stuck loop).
-			// Compare horizontally (XZ) only, since the ring lies at the heli height.
 			if (excludePos != Vector3::Zero)
 			{
 				float exx = cand.x - excludePos.x;
@@ -360,7 +335,6 @@ namespace TEN::Entities::Creatures::TR5
 					continue;
 			}
 
-			// Nearest valid point (least flight distance) preferred.
 			float score = disp.Length();
 			if (score < bestScore)
 			{
@@ -374,8 +348,6 @@ namespace TEN::Entities::Creatures::TR5
 	}
 
 	// Cached LOS test heli->shoot target (geometry check: is a wall in between?).
-	// LOS is expensive - re-test only ~1x/sec (LOS_TEST_INTERVAL), otherwise serve the cached value.
-	// true = clear line of sight (no geometry in between).
 	bool GetGunShipLosToShootTarget(const ItemInfo& item, int shootTargetNum)
 	{
 		if (GlobalCounter - GunShip.LastTestFrame < LOS_TEST_INTERVAL)
@@ -438,8 +410,8 @@ namespace TEN::Entities::Creatures::TR5
 			// Guarantee minimum clearance to the floor (NEVER sink into the ground!)
 			if (floorHeight != NO_VALUE)
 			{
-				const int minGroundClearance = SECTOR_SIZE / 4; // 256 units = 0.25 BLOCK
-				// If the heli's bottom lies too low - correct upward
+				const int minGroundClearance = SECTOR_SIZE / 4;
+
 				if (bottomMeshY > floorHeight - minGroundClearance)
 					item->Pose.Position.y = floorHeight - frameData.BoundingBox.Y1 - minGroundClearance;
 			}
@@ -447,7 +419,7 @@ namespace TEN::Entities::Creatures::TR5
 			// Guarantee minimum clearance to the ceiling
 			if (ceilingHeight != NO_VALUE)
 			{
-				const int minCeilingClearance = SECTOR_SIZE / 16; // 64 units = 0.0625 BLOCK, heli may go as close to the ceiling as possible
+				const int minCeilingClearance = SECTOR_SIZE / 16; 
 				if (topMeshY < ceilingHeight + minCeilingClearance)
 					item->Pose.Position.y = ceilingHeight + minCeilingClearance - frameData.BoundingBox.Y2;
 			}
@@ -482,7 +454,6 @@ namespace TEN::Entities::Creatures::TR5
 		bankTarget = DEG_TO_RAD(MAX_BANK_DEG) * crossY;
 	}
 
-	// Helper: computes pitch/bank for the current state
 	void CalculatePitchAndBank(const ItemInfo& item, GunShipState state, const Vector3& targetPos, float yDodgingFactor, float& pitchTarget, float& bankTarget)
 	{
 		switch (state)
@@ -518,7 +489,6 @@ namespace TEN::Entities::Creatures::TR5
 	}
 
 	// Helper: IDLE pitch that aims the tail gun at the target's lower-leg height.
-	// Positive pitch = nose up = tail gun (model axis -Z) points down (offset: pitch + 8 degrees).
 	float CalculateIdlePitch(const ItemInfo& item, const Vector3& targetPos)
 	{
 		float dx = targetPos.x - item.Pose.Position.x;
@@ -527,7 +497,6 @@ namespace TEN::Entities::Creatures::TR5
 		if (hDist < 1.0f)
 			hDist = 1.0f;
 
-		// Lower legs sit slightly above the target's pivot (positive Y = downward).
 		constexpr float LOWER_LEG_OFFSET = SECTOR_SIZE * 0.25f;
 		float dy = (targetPos.y - LOWER_LEG_OFFSET) - item.Pose.Position.y;
 
@@ -541,8 +510,6 @@ namespace TEN::Entities::Creatures::TR5
 		return pitch;
 	}
 
-	// Fire block: can the shooter fire from the muzzle?
-	// true = a target (item/static) lies in the line of fire (own item is skipped).
 	bool CanFireShot(ItemInfo* shooter, const Vector3& muzzlePos, const EulerAngles& orientation, float range)
 	{
 		auto rot = orientation.ToRotationMatrix();
@@ -565,17 +532,10 @@ namespace TEN::Entities::Creatures::TR5
 		return !los.Statics.empty();
 	}
 
-	// A complete shot (hitscan): fire block + sound + muzzle effects (light/casing/smoke) +
-	// tracer + shot ray with hit resolution (static: damage/shatter, item: damage, wall: ricochet).
 	void FireShot(ItemInfo* shooter, const Vector3& muzzlePos, const EulerAngles& orientation, float range, int damage, LaraWeaponType weaponType, int sfxID)
 	{
-		//if (!CanFireShot(shooter, muzzlePos, orientation, range))
-//			return;
-
-		// Sound.
 		SoundEffect(sfxID, &shooter->Pose, SoundEnvironment::Land, 0.8f);
 
-		// Muzzle effects: light, casing, smoke.
 		auto lightColor = Vector3(Random::GenerateFloat(0.75f, 0.85f), Random::GenerateFloat(0.5f, 0.6f), 0.0f) * 255;
 		SpawnDynamicLight(muzzlePos.x, muzzlePos.y, muzzlePos.z, 10, lightColor.x, lightColor.y, lightColor.z);
 
@@ -583,8 +543,7 @@ namespace TEN::Entities::Creatures::TR5
 
 		TriggerGunSmoke(muzzlePos.x, muzzlePos.y, muzzlePos.z, 0, 0, 0, 0, weaponType, 16);
 
-		// Shot ray: aim spread around the forward direction, distance = double range.
-		const float aimSpread = BLOCK(0.2f); // 512 World-Units = 0.5 BLOCK
+		const float aimSpread = BLOCK(0.2f);
 		auto rot = orientation.ToRotationMatrix();
 		auto origin = GameVector(muzzlePos, shooter->RoomNumber);
 
@@ -603,7 +562,6 @@ namespace TEN::Entities::Creatures::TR5
 
 		TriggerBulletTracer(origin, GameVector(aimedPos, shooter->RoomNumber));
 
-		// Determine the next hit (skip own item).
 		float bestDist = shotDist;
 		bool hitIsItem = false;
 		ItemInfo* hitItem = nullptr;
@@ -676,12 +634,7 @@ namespace TEN::Entities::Creatures::TR5
 		}
 	}
 
-	// =========================================================================
 	// Gunship - Original (normal mode, TR5 red-alert behavior)
-	// =========================================================================
-	// ItemFlags (per heli): [1]=Offset.x, [2]=Offset.y, [4]=Offset.z (glide smoothing).
-	// [0]=mode (read by ControlGunShip) is NOT touched.
-	// Fire unconditionally via FireShot (original red-alert, spread like in boss mode).
 	void ControlOriginalGunShip(short itemNumber)
 	{
 		auto* item = &g_Level.Items[itemNumber];
@@ -693,7 +646,6 @@ namespace TEN::Entities::Creatures::TR5
 
 		SoundEffect(SFX_TR4_HELICOPTER_LOOP, &item->Pose);
 
-		// Target position: Lara position + random offset (heli hovers around Lara).
 		auto playerPos = g_Level.Items[LaraItem->Index].Pose.Position.ToVector3();
 		auto pos = GameVector(
 			playerPos + Vector3(
@@ -702,7 +654,6 @@ namespace TEN::Entities::Creatures::TR5
 				Random::GenerateFloat(-255.0f, 255.0f)),
 			LaraItem->RoomNumber);
 
-		// Initialize glide offset (only on the first frame).
 		if (!item->ItemFlags[1] && !item->ItemFlags[2] && !item->ItemFlags[4])
 		{
 			item->ItemFlags[1] = pos.x / 16;
@@ -710,7 +661,6 @@ namespace TEN::Entities::Creatures::TR5
 			item->ItemFlags[4] = pos.z / 16;
 		}
 
-		// Update glide offset (EMA).
 		pos.x = (pos.x + 80 * item->ItemFlags[1]) / 6;
 		pos.y = (pos.y + 80 * item->ItemFlags[2]) / 6;
 		pos.z = (pos.z + 80 * item->ItemFlags[4]) / 6;
@@ -719,7 +669,6 @@ namespace TEN::Entities::Creatures::TR5
 		item->ItemFlags[2] = pos.y / 16;
 		item->ItemFlags[4] = pos.z / 16;
 
-		// Heli flies to Lara (lerp factor 1/32).
 		short movementAxis = PropertyHandler::Get(*item, PropName_HorizontalVelocity, (short)GunshipAxis::XAxis);
 
 		if (movementAxis == (short)GunshipAxis::ZAxis)
@@ -728,35 +677,29 @@ namespace TEN::Entities::Creatures::TR5
 			item->Pose.Position.x += (pos.x - item->Pose.Position.x) / 32;
 		item->Pose.Position.y += (pos.y - item->Pose.Position.y - 256) / 32;
 
-		// Firing: muzzle (joint 8), original red-alert: target = Lara's hips (LM_HIPS) with
-		// a random offset, extrapolated 2x beyond Lara (target = 3*pos - 2*origin, as in the TR5 original).
 		float maxShotsRange = PropertyHandler::Get(item, PropName_ShootTargetDistance, 3);
 		maxShotsRange = maxShotsRange * SECTOR_SIZE;
 		auto muzzlePos = GetJointPosition(item, 8, Vector3i::Zero).ToVector3();
 
-		// Lara torso + random offset (corresponds to pos in the original).
 		Vector3i randomOffset(
 			Random::GenerateInt(-125, 125),
 			Random::GenerateInt(-125, 125),
 			Random::GenerateInt(-125, 125));
 		auto laraPos = GetJointPosition(LaraItem, LM_HIPS, randomOffset).ToVector3();
 		laraPos.y += 125;
-		// Extrapolation: 2x beyond Lara (3*pos - 2*origin, leading aim like in the original).
+
 		auto aimPoint = 3.0f * laraPos - 2.0f * item->Pose.Position.ToVector3();
 		auto fireOrientation = Geometry::GetOrientToPoint(muzzlePos, aimPoint);
 		fireOrientation.y += ANGLE(180.0f);
 
-		// Only fire within weapon range (distance heli -> Lara).
 		float distanceToLara = Vector3::Distance(item->Pose.Position.ToVector3(), laraPos);
 		bool inRange = distanceToLara <= maxShotsRange;
 
-		// Muzzle flash (mesh bit) only in range.
 		if (inRange)
 			item->MeshBits |= 0x100;
 		else
 			item->MeshBits &= 0xFEFF;
 
-		// One shot every FIRE_RATE frames, only in range.
 		if (inRange && GlobalCounter % FIRE_RATE == 0)
 			FireShot(item, muzzlePos, fireOrientation, maxShotsRange, GUNSHIP_DAMAGE, LaraWeaponType::HK, SFX_TR4_HK_FIRE);
 
@@ -803,17 +746,13 @@ namespace TEN::Entities::Creatures::TR5
 		int shootTargetNum = PropertyHandler::Get(*item, PropName_EnemyTarget, LaraItem->Index);
 		bool hasShootTarget = (shootTargetNum >= 0);
 
-		// Lua move target (GoToTarget): highest priority. One-shot: cleared upon reaching it.
 		Vector3 moveTargetPos = (Vector3)PropertyHandler::Get(*item, PropName_GoToTarget, Vec3());
 		bool hasLuaTarget = (moveTargetPos != Vector3::Zero);
 
-		// Auto-escape: when active and no Lua target, the escape target acts as the move target.
-		// A Lua target (GoToTarget) has priority: it makes the heli fly to its point even during an escape.
 		if (!hasLuaTarget && GunShip.Active)
 		{
 			moveTargetPos = GunShip.TargetPos;
 
-			// Timeout: escape must not run forever (e.g. path blocked / target unreachable) - then resume combat.
 			if (++GunShip.Frames > MAX_ESCAPE_FRAMES)
 			{
 				GunShip.ResetEscape();
@@ -824,13 +763,8 @@ namespace TEN::Entities::Creatures::TR5
 
 		bool hasMoveTargetPos = (moveTargetPos != Vector3::Zero);
 
-		// StopMovement: latching sync - the flag is set by the property (manual stop) OR the heli (auto-stop on a reached Lua target).
-		// Once set to 1, it stays 1 until explicitly cleared (e.g. new target).
 		item->ItemFlags[3] = PropertyHandler::Get(*item, PropName_StopMovement, item->ItemFlags[3]);
 
-		// One-shot: moveTargetPos (HORIZONTAL) reached - clear the state; normal combat resumes.
-		// Horizontal instead of 3D: in FOLLOW the heli hovers ~HOVER_HEIGHT_OFFSET below the target and would never
-		// bring the 3D distance below the radius - the escape state would otherwise never clear (heli stuck in IDLE, not firing).
 		if (hasMoveTargetPos)
 		{
 			float dmx = moveTargetPos.x - item->Pose.Position.x;
@@ -847,7 +781,6 @@ namespace TEN::Entities::Creatures::TR5
 					item->Properties.Set(PropName_GoToTarget, Vec3());
 					item->ItemFlags[3] = 1;
 				}
-				// Escape target reached: NO stop - combat resumes automatically (heli keeps flying).
 			}
 		}
 
@@ -867,7 +800,6 @@ namespace TEN::Entities::Creatures::TR5
 
 		GunShipState currentState = DetermineGunShipState(*item, horizontalDist, hasMoveTargetPos);
 
-		// StopMovement: force IDLE (hover) when the stop flag is set.
 		if (item->ItemFlags[3] == 1)
 			currentState = GunShipState::IDLE;
 
@@ -884,8 +816,6 @@ namespace TEN::Entities::Creatures::TR5
 		if (currentState == GunShipState::EVADE_NEAR && !item->ItemFlags[7] && horizontalDist < SECTOR_SIZE * 3 && yDiff >= -SECTOR_SIZE * 6)
 			item->ItemFlags[7] = 1;
 
-		// Evade complete (heli back outside firing range) - reset the evade flag.
-		// Otherwise the heli never cleanly switches to IDLE in range (FOLLOW/EVADE loop).
 		if (item->ItemFlags[7] && horizontalDist > maxShotsRange && currentState != GunShipState::EVADE_NEAR)
 		{
 			item->ItemFlags[7] = 0;
@@ -896,37 +826,27 @@ namespace TEN::Entities::Creatures::TR5
 		if (item->ItemFlags[7] && currentState != GunShipState::ESCAPE)
 			currentState = GunShipState::EVADE_NEAR;
 
-		// LOS-based waiting: the heli only approaches/attacks (FOLLOW/IDLE) when it has a clear view of
-		// the shoot target. Without LOS (wall in between) - wait in IDLE until the view is clear again.
-		// EVADE_NEAR stays untouched (escape path preserved). Applies to all distances (also outside
-		// firing range); performance via throttling ~1x/sec (expensive query, cached).
 		bool engaging = (currentState == GunShipState::FOLLOW || currentState == GunShipState::IDLE);
 			if (engaging && hasShootTarget && shootTargetNum >= 0 && !GetGunShipLosToShootTarget(*item, shootTargetNum))
 			currentState = GunShipState::IDLE;
 
-		// Lara is diving (underwater, WaterStatus::Underwater) - the heli holds in IDLE and
-		// waits until she surfaces (surface/tread water) or is back on land.
 		if (engaging && hasShootTarget && shootTargetNum >= 0 && Lara.Control.WaterStatus == WaterStatus::Underwater)
 			currentState = GunShipState::IDLE;
 
-		float currentYSpeed = item->ItemFlags[6] / 100.0f; // x100 (x1000 would overflow the short)
+		float currentYSpeed = item->ItemFlags[6] / 100.0f;
 		const float yLerpAlpha = 1.0f / powf(2.0f, MOVEMENT_LERP_SPEED);
 		const int minYDiff = SECTOR_SIZE;
 
 		float ySpeedTargetIdle = 0.0f;
 		Vector3 targetPosIdle = targetInfo.targetPos;
 
-		// Compute target speed based on state (always, not only when there is no inertia!)
 		float targetSpeed = 0.0f;
 		float idleTargetY = 0.0f;
 		switch (currentState)
 		{
 			case GunShipState::FOLLOW:
 			targetSpeed = hasMoveTargetPos ? MAX_MOVE_SPEED : (horizontalDist > maxShotsRange) ? MAX_MOVE_SPEED : MAX_MOVE_SPEED * 0.25f;
-			
-			// FOLLOW: heli follows the height of the target to stay above it (as in IDLE/EVADE).
-			// Escape/move target: fly to the target height (no hover offset) - horizontal, natural approach
-			// (otherwise the heli slowly climbs/sinks - looks like it is being pulled up on a rope).
+
 			if (hasMoveTargetPos)
 				idleTargetY = moveTargetPos.y;
 			else
@@ -939,15 +859,13 @@ namespace TEN::Entities::Creatures::TR5
 
 			case GunShipState::IDLE:
 			targetSpeed = 0.0f;
-	
-				// Lara is diving (underwater) - the heli holds its height and does not sink (hovers horizontally only).
+
 				if (Lara.Control.WaterStatus == WaterStatus::Underwater)
 				{
 					ySpeedTargetIdle = 0.0f;
 				}
 				else
 				{
-					// Heli hovers slightly above the target so it can aim downward when firing.
 					idleTargetY = targetPosIdle.y - HOVER_HEIGHT_OFFSET;
 					if (fabsf(item->Pose.Position.y - idleTargetY) > minYDiff)
 						ySpeedTargetIdle = (idleTargetY > item->Pose.Position.y) ? FLY_DOWN_SPEED : -FLY_UP_SPEED;
@@ -959,8 +877,7 @@ namespace TEN::Entities::Creatures::TR5
 			case GunShipState::EVADE_NEAR:
 			{
 			targetSpeed = MAX_MOVE_SPEED * 2.5f;
-			
-			// When evading (flying backward) climb slightly so the tail does not hit the ground when pitching back.
+
 				float evadeTargetY = targetPosIdle.y - EVADE_RAISE_HEIGHT;
 				if (fabsf(item->Pose.Position.y - evadeTargetY) > minYDiff)
 					ySpeedTargetIdle = (evadeTargetY > item->Pose.Position.y) ? FLY_DOWN_SPEED : -FLY_UP_SPEED;
@@ -973,8 +890,7 @@ namespace TEN::Entities::Creatures::TR5
 
 			case GunShipState::ESCAPE:
 			targetSpeed = MAX_MOVE_SPEED;
-			
-			// Escape: fly Y freely to the target (only FixYPosition clamps to the room ceiling/floor).
+
 			idleTargetY = moveTargetPos.y;
 			if (fabsf(item->Pose.Position.y - idleTargetY) > minYDiff)
 				ySpeedTargetIdle = (idleTargetY > item->Pose.Position.y) ? FLY_DOWN_SPEED : -FLY_UP_SPEED;
@@ -982,11 +898,9 @@ namespace TEN::Entities::Creatures::TR5
 			break;
 		}
 
-		// StopMovement: no Y movement when the stop flag is set.
 		if (item->ItemFlags[3] == 1)
 			currentYSpeed = 0.0f;
 
-		// Apply inertia - reduces target speed on state switch
 		if (inertiaTimer > 0)
 		{
 			targetSpeed *= 0.15f;
@@ -994,18 +908,9 @@ namespace TEN::Entities::Creatures::TR5
 			item->ItemFlags[5] = inertiaTimer;
 		}
 
-		// Pitch aus Laufzeitdaten
-		float currentPitch = item->ItemFlags[1] / 1000.0f; // Rad x1000
-
-		// Compute pitch ratio for the speed
+		float currentPitch = item->ItemFlags[1] / 1000.0f;
 		float pitchRatio = fabsf(currentPitch) / ((float)MAX_PITCH_DEG * DEG_TO_RAD(1.0f));
-
-		// currentSpeed from targetSpeed and pitchRatio.
-		// ESCAPE is a committed emergency flight: speed is decoupled from the (cosmetic)
-		// pitch ramp. Otherwise the heli crawls (pitch ramp + inertia + !isMoving damping)
-		// and stops in front of the wall instead of flying to the escape target.
 		float currentSpeed = (currentState == GunShipState::ESCAPE) ? targetSpeed : targetSpeed * pitchRatio;
-
 		bool isMoving = currentSpeed > 1.0f;
 
 		EulerAngles targetOrient;
@@ -1014,7 +919,6 @@ namespace TEN::Entities::Creatures::TR5
 		else
 			targetOrient = Geometry::GetOrientToPoint(item->Pose.Position.ToVector3(), targetInfo.targetPos);
 
-		// Compute pitch and bank target values (ALWAYS, even when not yet moving!)
 		float pitchTarget = 0.0f;
 		float bankTarget = 0.0f;
 		switch (currentState)
@@ -1025,7 +929,6 @@ namespace TEN::Entities::Creatures::TR5
 			break;
 
 			case GunShipState::ESCAPE:
-			// Escape: pitch like FOLLOW (nose slightly up) so currentSpeed stays > 0 and the heli moves.
 			pitchTarget = (float)DEG_TO_RAD(MAX_PITCH_DEG);
 			CalculatePitchAndBank(*item, currentState, targetInfo.targetPos, 0.0f, pitchTarget, bankTarget);
 			break;
@@ -1036,7 +939,6 @@ namespace TEN::Entities::Creatures::TR5
 			break;
 
 			case GunShipState::IDLE:
-			// Heli tilts so that the tail gun points at the target's lower legs.
 			pitchTarget = CalculateIdlePitch(*item, targetInfo.targetPos);
 			bankTarget = 0.0f;
 			break;
@@ -1047,7 +949,6 @@ namespace TEN::Entities::Creatures::TR5
 			break;
 		}
 
-		// Movement direction (FOLLOW: toward the target, EVADE: away from it), normalized.
 		Vector3 moveDir(0.0f, 0.0f, 0.0f);
 		if (horizontalDist > 1.0f)
 		{
@@ -1059,25 +960,16 @@ namespace TEN::Entities::Creatures::TR5
 
 		bool blocked = false;
 		bool overfly = false;
-		// Avoidance cascade (SweptFootprintClear + FindBestAvoidanceDirection + Overfly) ONLY for EVADE_NEAR.
-		// FOLLOW (forward flight) currently has NO wall check (disabled for testing); it flies through walls.
-		// ESCAPE: no wall/avoidance check - a committed, straight emergency flight to the (pre-validated) escape target,
-		// through wall/geometry if necessary. Otherwise the cascade blocks the escape in tight gaps (walls left/right/behind)
-		// and the heli stands still instead of reaching open space (e.g. flying over Lara).
+
 		if (isMoving && horizontalDist > 1.0f && currentState != GunShipState::FOLLOW && currentState != GunShipState::ESCAPE)
 		{
-			// Probe distance: movement-speed-based, at least 1 sector (no wall tunneling).
 			float probeDistance = (currentSpeed > (float)SECTOR_SIZE) ? currentSpeed : (float)SECTOR_SIZE;
 
-			// Test the preferred direction (combat distance / move-to) for flight clearance.
 			if (!SweptFootprintClear(*item, moveDir * probeDistance))
 			{
-				// Preferred blocked - pick a near avoidance direction (EVADE_NEAR).
-				// Collision avoidance has priority over combat distance.
 				Vector3 avoidDir = moveDir;
 				if (!FindBestAvoidanceDirection(*item, moveDir, probeDistance, avoidDir))
 				{
-					// No free horizontal direction - overfly vertically (only with ceiling clearance).
 					if (SweptFootprintClear(*item, moveDir * probeDistance + Vector3(0.0f, -EVADE_OVERFLY_HEIGHT, 0.0f)))
 						overfly = true;
 					else
@@ -1090,11 +982,9 @@ namespace TEN::Entities::Creatures::TR5
 			}
 			else if (!SweptFootprintClear(*item, moveDir * probeDistance * 2.0f))
 			{
-				// Soft blockage further ahead - reduce speed.
 				currentSpeed *= 0.5f;
 			}
 
-			// Nose orientation: overfly - aim along the movement direction (otherwise the target stays aimed).
 			if (overfly)
 			{
 				Vector3 overPoint = item->Pose.Position.ToVector3() + moveDir * probeDistance;
@@ -1103,9 +993,6 @@ namespace TEN::Entities::Creatures::TR5
 			}
 		}
 
-		// Final validation of the actual movement (fixes wall pass-through) ONLY for EVADE_NEAR.
-		// Overfly: movement is horizontal + vertical, so validate the raised end point.
-		// FOLLOW/ESCAPE: skipped (no wall check; on a wall - it flies through, no forward-flight stop).
 		if (isMoving && !blocked && currentState != GunShipState::FOLLOW && currentState != GunShipState::ESCAPE)
 		{
 			Vector3 finalDisplacement = moveDir * currentSpeed;
@@ -1124,12 +1011,6 @@ namespace TEN::Entities::Creatures::TR5
 
 			currentState = GunShipState::IDLE;
 
-			// Auto-escape: heli cannot continue (wall / room-bound) - find an escape target (>= firing range,
-			// in reachable rooms, with clearance) and fly there (via move target). Once
-			// arrived, the escape state is cleared and combat resumes automatically.
-			// Only re-trigger from EVADE_NEAR: during the ESCAPE flight the heli stays committed to the current target
-			// (until reaching it/timeout) and no longer swaps it permanently - prevents the
-			// EVADE_NEAR<->ESCAPE stuck loop (the heli would otherwise bounce between the two with no progress).
 			if (blockedState == GunShipState::EVADE_NEAR && hasShootTarget && shootTargetNum >= 0)
 			{
 				Vector3 escapeTarget = Vector3::Zero;
@@ -1147,20 +1028,16 @@ namespace TEN::Entities::Creatures::TR5
 			pitchTarget = 0.0f;
 			bankTarget = 0.0f;
 
-			// Continue animation despite the blocked status
 			AnimateItem(item);
-			
-			// Collision check after the avoidance movement to verify whether a free path exists
+
 			blocked = CheckFootprintCollision(*item, moveDir * SECTOR_SIZE);
 			
 			if (!blocked)
 			{
-				// Collision resolved - wait in IDLE until the target is in range again
 				currentState = GunShipState::IDLE;
 			}
 			else
 			{
-				// Still blocked - no movement
 				currentState = GunShipState::IDLE;
 				currentSpeed = 0.0f;
 			}
@@ -1168,7 +1045,6 @@ namespace TEN::Entities::Creatures::TR5
 
 		if (!blocked)
 		{
-			// Always compute pitch and bank (even when not yet moving!)
 			switch (currentState)
 			{
 			case GunShipState::FOLLOW:
@@ -1180,7 +1056,6 @@ namespace TEN::Entities::Creatures::TR5
 				CalculatePitchAndBank(*item, currentState, targetInfo.targetPos, 0.0f, pitchTarget, bankTarget);
 				break;
 			case GunShipState::IDLE:
-				// Heli tilts so that the tail gun points at the target's lower legs.
 				pitchTarget = CalculateIdlePitch(*item, targetInfo.targetPos);
 				bankTarget = 0.0f;
 				break;
@@ -1190,7 +1065,6 @@ namespace TEN::Entities::Creatures::TR5
 				break;
 			}
 
-			// Only move when isMoving
 			if (isMoving)
 			{
 				float moveDist = currentSpeed;
@@ -1200,7 +1074,6 @@ namespace TEN::Entities::Creatures::TR5
 					case GunShipState::FOLLOW:
 					if (horizontalDist > 1.0f)
 					{
-						// moveDir holds the active flight direction (preferred direction or avoidance direction).
 						item->Pose.Position.x += (int)(moveDir.x * moveDist);
 						item->Pose.Position.z += (int)(moveDir.z * moveDist);
 					}
@@ -1217,7 +1090,6 @@ namespace TEN::Entities::Creatures::TR5
 					case GunShipState::EVADE_NEAR:
 					if (horizontalDist > 1.0f)
 					{
-						// moveDir holds the active avoidance direction (backward, lateral or overfly).
 						item->Pose.Position.x += (int)(moveDir.x * moveDist);
 						item->Pose.Position.z += (int)(moveDir.z * moveDist);
 					}
@@ -1227,7 +1099,6 @@ namespace TEN::Entities::Creatures::TR5
 					case GunShipState::ESCAPE:
 					if (horizontalDist > 1.0f)
 					{
-						// Escape: fly directly to the escape target (XZ; Y is handled separately).
 						item->Pose.Position.x += (int)(moveDir.x * moveDist);
 						item->Pose.Position.z += (int)(moveDir.z * moveDist);
 					}
@@ -1246,11 +1117,9 @@ namespace TEN::Entities::Creatures::TR5
 
 		if (!blocked)
 		{
-			// Only apply the Y step if the displaced footprint is clear (side walls/elevations).
 			int yDelta = (int)currentYSpeed;
 			if (overfly)
 			{
-				// Overfly: climb to the raised height over Lara.
 				float overflyTargetY = targetInfo.targetPos.y - EVADE_OVERFLY_HEIGHT;
 				float dy = overflyTargetY - (float)item->Pose.Position.y;
 				yDelta = (fabsf(dy) > 1.0f) ? ((dy < 0.0f) ? -FLY_UP_SPEED : FLY_DOWN_SPEED) : 0;
@@ -1262,15 +1131,14 @@ namespace TEN::Entities::Creatures::TR5
 
 			FixYPosition(item);
 
-			// Only for FOLLOW/EVADE: sets movement pitch (+/- MAX_PITCH) and would overwrite the IDLE target pitch.
 			if (currentState != GunShipState::IDLE)
 				UpdateIdleOrientation(item, targetInfo.targetPos, currentYSpeed, pitchTarget, bankTarget);
 
 			const float pitchLerpAlpha = 1.0f / powf(2.0f, PITCH_LERP_SPEED);
 			const float bankLerpAlpha = 1.0f / powf(2.0f, BANK_LERP_SPEED);
 
-			float currentPitch = item->ItemFlags[1] / 1000.0f; // radians x1000
-			float currentBankAngle = item->ItemFlags[2] / 1000.0f; // radians x1000
+			float currentPitch = item->ItemFlags[1] / 1000.0f;
+			float currentBankAngle = item->ItemFlags[2] / 1000.0f;
 
 			currentPitch += (pitchTarget - currentPitch) * pitchLerpAlpha;
 			currentBankAngle += (bankTarget - currentBankAngle) * bankLerpAlpha;
@@ -1280,7 +1148,6 @@ namespace TEN::Entities::Creatures::TR5
 
 			if (!isMoving)
 			{
-				// Pitch/bank reset to level only outside IDLE: IDLE holds the target pitch on the lower legs.
 				if (currentState != GunShipState::IDLE)
 				{
 					currentPitch *= 0.95f;
@@ -1290,7 +1157,7 @@ namespace TEN::Entities::Creatures::TR5
 				}
 
 				if (fabsf(currentYSpeed) > 0.1f)
-					currentYSpeed += (-currentYSpeed) * 0.1f; // target is 0
+					currentYSpeed += (-currentYSpeed) * 0.1f;
 				else
 					currentYSpeed *= 0.95f;
 			}
@@ -1322,46 +1189,40 @@ namespace TEN::Entities::Creatures::TR5
 					ItemPushStatic(item, *staticMesh, &coll);
 			}
 
-		int shootHdx = 0.0f, shootHdz = 0.0f, shootHLen = 0.0f;
-		if (hasShootTarget && shootTargetNum >= 0)
-		{
-			shootHdx = g_Level.Items[shootTargetNum].Pose.Position.x - item->Pose.Position.x;
-			shootHdz = g_Level.Items[shootTargetNum].Pose.Position.z - item->Pose.Position.z;
-			shootHLen = sqrtf(shootHdx * shootHdx + shootHdz * shootHdz);
-		}
-
-		// Also fire at the shoot target during a move-target/escape flight, as long as it is in range (heli repositions and fires at the same time).
-		const bool hasShootTargetInRange = hasShootTarget && shootHLen <= maxShotsRange;
-
-		if (hasShootTargetInRange)
-		{
-			// Muzzle (weapon neck joint 8) + fire orientation (slight nod downward).
-			auto muzzleJoint = GetJointPosition(item, 8, Vector3i::Zero);
-			auto muzzlePos = muzzleJoint.ToVector3();
-			auto fireOrientation = EulerAngles(item->Pose.Orientation.x + ANGLE(8.0f), item->Pose.Orientation.y, item->Pose.Orientation.z);
-
-			// Fire block: only fire when a target (Lara/static) is in the line of fire and no wall is in between.
-			bool canFire = CanFireShot(item, muzzlePos, fireOrientation, maxShotsRange);
-
-			// Muzzle flash (mesh bit) while firing is possible.
-			if (canFire)
+			int shootHdx = 0.0f, shootHdz = 0.0f, shootHLen = 0.0f;
+			if (hasShootTarget && shootTargetNum >= 0)
 			{
-				if (GunShip.FireFrameCounter > FIRE_RATE)
-					item->MeshBits |= 0x100;
-				else
-					item->MeshBits &= 0xFEFF;
+				shootHdx = g_Level.Items[shootTargetNum].Pose.Position.x - item->Pose.Position.x;
+				shootHdz = g_Level.Items[shootTargetNum].Pose.Position.z - item->Pose.Position.z;
+				shootHLen = sqrtf(shootHdx * shootHdx + shootHdz * shootHdz);
 			}
 
-			// One shot every FIRE_RATE frames (after the initial delay).
-			if (canFire && (GlobalCounter % FIRE_RATE) == 0 && GunShip.FireFrameCounter > FIRE_RATE)
-				FireShot(item, muzzlePos, fireOrientation, maxShotsRange, GUNSHIP_DAMAGE, LaraWeaponType::HK, SFX_TR4_HK_FIRE);
-		}
-		// Not in range: ensure flash is cleared.
-		else
-			item->MeshBits &= 0xFEFF;
+			const bool hasShootTargetInRange = hasShootTarget && shootHLen <= maxShotsRange;
 
-			// Persist Y speed per heli (read as the start value on the next frame).
-			item->ItemFlags[6] = (short)(currentYSpeed * 100.0f); // x100 (x1000 would overflow the short)
+			if (hasShootTargetInRange)
+			{
+				auto muzzleJoint = GetJointPosition(item, 8, Vector3i::Zero);
+				auto muzzlePos = muzzleJoint.ToVector3();
+				auto fireOrientation = EulerAngles(item->Pose.Orientation.x + ANGLE(8.0f), item->Pose.Orientation.y, item->Pose.Orientation.z);
+				bool canFire = CanFireShot(item, muzzlePos, fireOrientation, maxShotsRange);
+
+				if (canFire)
+				{
+					if (GunShip.FireFrameCounter > FIRE_RATE)
+						item->MeshBits |= 0x100;
+					else
+						item->MeshBits &= 0xFEFF;
+				}
+
+				if (canFire && (GlobalCounter % FIRE_RATE) == 0 && GunShip.FireFrameCounter > FIRE_RATE)
+					FireShot(item, muzzlePos, fireOrientation, maxShotsRange, GUNSHIP_DAMAGE, LaraWeaponType::HK, SFX_TR4_HK_FIRE);
+			}
+			else
+			{
+				item->MeshBits &= 0xFEFF;
+			}
+
+			item->ItemFlags[6] = (short)(currentYSpeed * 100.0f);
 
 			AnimateItem(item);
 		}

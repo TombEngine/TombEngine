@@ -10,12 +10,7 @@ namespace TEN::Entities::Creatures::TR5
 	void ControlGunShip(short itemNumber);
 	void ControlOriginalGunShip(short itemNumber);
 	void HitGunship(ItemInfo& target, ItemInfo& source, std::optional<GameVector> pos, int damage, bool isExplosive, int jointIndex);
-
-	// Fire block: can the shooter fire from the muzzle? (target in the line of fire, own item is skipped.)
 	bool CanFireShot(ItemInfo* shooter, const Vector3& muzzlePos, const EulerAngles& orientation, float range);
-
-	// A complete shot (hitscan): fire block + sound + muzzle effects (light/casing/smoke) +
-	// tracer + shot ray with hit resolution (static: damage/shatter, item: damage, wall: ricochet).
 	void FireShot(ItemInfo* shooter, const Vector3& muzzlePos, const EulerAngles& orientation, float range, int damage, LaraWeaponType weaponType, int sfxID);
 
 	struct GunShipStateInfo
