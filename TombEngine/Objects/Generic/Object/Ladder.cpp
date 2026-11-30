@@ -458,7 +458,10 @@ namespace TEN::Entities::Generic
 			return LadderMountType::None;
 
 		// Top mounts. On a double-sided ladder the player can be on either face; front is local -Z.
-		int stackTopWorldY = ladderItem.Pose.Position.y + bounds.Y1;
+		// The stack top is used rather than the collided item's own bounds, because a segment's bounds
+		// depend on how the object was modelled and can place its "top" at the floor she stands on.
+		auto& ladderStack = GetLadderObject(ladderItem);
+		int stackTopWorldY = ladderStack.GetTopPosition().y;
 		if (abs(playerItem.Pose.Position.y - stackTopWorldY) <= LADDER_STEP_HEIGHT)
 		{
 			bool isFrontSide = true;
@@ -570,6 +573,9 @@ namespace TEN::Entities::Generic
 
 		auto bounds = GameBoundingBox(&ladderItem);
 
+		// Top mounts latch onto the top of the stack, matching the mount detection.
+		int topRelY = GetLadderObject(ladderItem).GetTopPosition().y - ladderItem.Pose.Position.y;
+
 		switch (mountType)
 		{
 		default:
@@ -578,42 +584,44 @@ namespace TEN::Entities::Generic
 
 		case LadderMountType::TopFront:
 		{
-			auto extraPosOffset = Vector3i(0, bounds.Y1, bounds.Z1);
+			auto extraPosOffset = Vector3i(0, topRelY, bounds.Z1);
 			SetInteraction(playerItem, ladderItem, LadderMountTopFrontBasis, SetPlayerLadderMountTopFrontInteraction, InteractionBasisType::Latch, extraPosOffset);
 			break;
 		}
 
 		case LadderMountType::TopBack:
 		{
-			auto extraPosOffset = Vector3i(0, bounds.Y1, bounds.Z1);
+			auto extraPosOffset = Vector3i(0, topRelY, bounds.Z1);
 			SetInteraction(playerItem, ladderItem, LadderMountTopBackBasis, SetPlayerLadderMountTopBackInteraction, InteractionBasisType::Latch, extraPosOffset);
 			break;
 		}
 
 		case LadderMountType::TopFrontBack:
 		{
-			auto extraPosOffset = Vector3i(0, bounds.Y1, bounds.Z2);
+			auto extraPosOffset = Vector3i(0, topRelY, bounds.Z2);
 			SetInteraction(playerItem, ladderItem, LadderMountTopFrontBackBasis, SetPlayerLadderMountTopFrontInteraction, InteractionBasisType::Latch, extraPosOffset);
 			break;
 		}
 
 		case LadderMountType::TopBackBack:
 		{
-			auto extraPosOffset = Vector3i(0, bounds.Y1, bounds.Z2);
+			auto extraPosOffset = Vector3i(0, topRelY, bounds.Z2);
 			SetInteraction(playerItem, ladderItem, LadderMountTopBackBackBasis, SetPlayerLadderMountTopBackInteraction, InteractionBasisType::Latch, extraPosOffset);
 			break;
 		}
 
 		case LadderMountType::Front:
 		{
-			auto extraPosOffset = Vector3i(0, 0, bounds.Z1);
+			// Walk to the ladder at her own height. The walk target takes its Y from the collided segment's
+			// origin, which may sit at a different level, dragging her vertically and aborting the walk.
+			auto extraPosOffset = Vector3i(0, playerItem.Pose.Position.y - ladderItem.Pose.Position.y, bounds.Z1);
 			SetInteraction(playerItem, ladderItem, LadderMountFrontBasis, SetPlayerLadderMountInteraction, InteractionBasisType::Walk, extraPosOffset);
 			break;
 		}
 
 		case LadderMountType::Back:
 		{
-			auto extraPosOffset = Vector3i(0, 0, bounds.Z2);
+			auto extraPosOffset = Vector3i(0, playerItem.Pose.Position.y - ladderItem.Pose.Position.y, bounds.Z2);
 			SetInteraction(playerItem, ladderItem, LadderMountBackBasis, SetPlayerLadderMountInteraction, InteractionBasisType::Walk, extraPosOffset);
 			break;
 		}

@@ -2021,7 +2021,7 @@ bool CanDismountLadderTop(ItemInfo* item, CollisionInfo* coll)
 	constexpr auto LOWER_FLOOR_BOUND = BLOCK(1 / 16.0f);
 	constexpr auto UPPER_FLOOR_BOUND = 0;
 	constexpr auto UPPER_CEIL_BOUND = -BLOCK(1 / 2.0f);
-	constexpr auto LADDER_END_MARGIN = CLICK(0.1f);
+	constexpr auto TOP_MARGIN = CLICK(0.5f);
 
 	auto* ladder = GetInteractedLadder(*item);
 	if (ladder == nullptr)
@@ -2029,8 +2029,8 @@ bool CanDismountLadderTop(ItemInfo* item, CollisionInfo* coll)
 
 	int vPos = item->Pose.Position.y + GameBoundingBox(item).Y1;
 
-	// Must still be ladder material above the player's head.
-	if ((vPos - ladder->GetTopPosition().y) < LADDER_END_MARGIN)
+	// Only the top of the ladder can be dismounted over; anywhere lower there is still ladder above her.
+	if ((vPos - ladder->GetTopPosition().y) > TOP_MARGIN)
 		return false;
 
 	// Get point collision.
@@ -2108,24 +2108,33 @@ bool CanDismountLadderRight(ItemInfo* item, CollisionInfo* coll)
 	return TestLaraLadderSideDismount(item, coll, false);
 }
 
-bool TestLaraLadderSwitchSide(ItemInfo* item, CollisionInfo* coll)
+// Tests that the space directly on the far side of the ladder is clear at the given vertical offset.
+static bool TestLadderSideClearance(const ItemInfo& item, float heightOffset)
 {
 	constexpr auto PROBE_DIST = BLOCK(1 / 4.0f);
 
+	auto pointColl = GetPointCollision(item, item.Pose.Orientation.y, PROBE_DIST, heightOffset);
+
+	// Probe point outside any room, or inside solid material.
+	if (pointColl.IsWall())
+		return false;
+
+	int vPos = pointColl.GetPosition().y;
+
+	return (vPos <= pointColl.GetFloorHeight() && vPos >= pointColl.GetCeilingHeight());
+}
+
+bool TestLaraLadderSwitchSide(ItemInfo* item, CollisionInfo* coll)
+{
 	// Only double-sided ladders can be flipped to the other face.
 	auto* ladder = GetInteractedLadder(*item);
 	if (ladder == nullptr || !ladder->IsDoubleSided())
 		return false;
 
-	// Probe through the ladder to the other face; a wall or void there blocks the switch.
-	auto pointColl = GetPointCollision(*item, item->Pose.Orientation.y, PROBE_DIST, -LARA_HEIGHT);
-
-	if (pointColl.IsWall() ||
-		pointColl.GetPosition().y > pointColl.GetFloorHeight() ||
-		pointColl.GetPosition().y < pointColl.GetCeilingHeight())
-		return false;
-
-	return true;
+	// Probe the far face at both the head and the feet; a wall or closed sector blocking either would
+	// leave her inside geometry after the flip.
+	return (TestLadderSideClearance(*item, 0.0f + CLICK(0.5f)) &&
+			TestLadderSideClearance(*item, (- LARA_HEIGHT - CLICK(0.5f))));
 }
 
 bool TestLaraLadderIdle(ItemInfo* item, CollisionInfo* coll)
