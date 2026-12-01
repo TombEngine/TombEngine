@@ -542,7 +542,7 @@ namespace TEN::Entities::Generic
 
 	static void SetPlayerLadderAirGrabInteraction(ItemInfo& interactor, ItemInfo&)
 	{
-		SetAnimation(&interactor, LA_LADDER_HANG_IDLE);
+		SetAnimation(&interactor, LA_LADDER_MOUNT_JUMP_UP);
 		interactor.Animation.IsAirborne = false;
 	}
 
