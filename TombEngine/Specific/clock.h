@@ -39,18 +39,21 @@ bool TestGlobalTimeInterval(unsigned int intervalGameFrames, unsigned int offset
 unsigned int SecToGameFrames(float sec);
 float		 GameFramesToSec(unsigned int gameFrames);
 
-// Timing of the rendered frames. The game sets the interpolation factor of each frame before drawing it, the renderer
-// records each present, and code advancing once per rendered frame reads the measured frame rate from here.
+// Timing of the rendered frames. Each frame sets its interpolation factor when it starts drawing, the renderer records
+// each present, and game code reads both from here: the factor to blend HUD elements and the frame rate to advance once
+// per rendered frame.
 class FrameClock
 {
 private:
 	float								  _interpolationFactor = 0.0f;
+	unsigned int						  _frameIndex		   = 0;	   // Incremented when a frame sets its interpolation factor.
 	float								  _frameRate		   = 0.0f; // Presented frames per second, smoothed.
 	std::chrono::steady_clock::time_point _lastPresentTime	   = {};
 
 public:
 	void  SetInterpolationFactor(float factor);
 	float GetInterpolationFactor(bool forceRawValue = false) const;
+	unsigned int GetFrameIndex() const;
 
 	void  RecordPresent();
 	float GetFrameRate() const;

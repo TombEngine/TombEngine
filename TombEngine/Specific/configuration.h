@@ -76,6 +76,9 @@ bool SaveConfiguration();
 void SetAudioConfiguration(const GameConfiguration& config);
 AntialiasingMode GetAntialiasingMode(int value);
 RenderScaleMode GetRenderScaleMode(int value);
+// Size of the game window in pixels, which the renderer follows.
+Vector2i GetConfiguredScreenResolution();
+
 std::vector<GraphicsBackend> GetSupportedGraphicsBackends();
 GraphicsBackend GetEffectiveGraphicsBackend(GraphicsBackend backend);
 

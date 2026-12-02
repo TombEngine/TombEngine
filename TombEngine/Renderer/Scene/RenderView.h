@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Game/camera.h"
+#include "Game/CameraProjection.h"
 #include "Renderer/Scene/Frustum.h"
 #include "Renderer/RendererEnums.h"
 #include "Specific/memory/LinearArrayBuffer.h"
@@ -42,8 +43,13 @@ namespace TEN::Renderer
 
 		// Builds the camera from the game camera.
 		RenderViewCamera(CAMERA_INFO* cam, float roll, float fov, float n, float f, int w, int h);
+		// Builds the camera from a projection of the game camera.
+		RenderViewCamera(const TEN::CameraView::CameraProjection& projection);
 		// Builds the camera from an explicit position and direction. Note the argument order differs from the RenderView constructors.
 		RenderViewCamera(const Vector3& pos, const Vector3& dir, const Vector3& up, int room, int width, int height, float fov, float n, float f);
+
+		// Projection of this camera, for the interpolation of the game camera.
+		TEN::CameraView::CameraProjection GetProjection() const;
 	};
 
 	// Everything collected by the frontend for one frame of a camera: visible rooms (in portal traversal order),

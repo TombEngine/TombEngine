@@ -2,6 +2,7 @@
 #include "Renderer/Backend/SceneRenderer.h"
 
 #include "Game/Animation/Animation.h"
+#include "Game/CameraProjection.h"
 #include "Game/control/control.h"
 #include "Game/effects/hair.h"
 #include "Game/effects/Decal.h"
@@ -2514,7 +2515,7 @@ namespace TEN::Renderer::Backend
         uniforms.Hemisphere = (float)hemisphere;
         uniforms.ParaboloidView = Matrix::CreateLookAt(view.Camera.WorldPosition, view.Camera.WorldPosition + Vector3(0.0f, -BLOCK(1), 0.0f), Vector3::UnitX);
         uniforms.ParaboloidNear = PARABOLOID_NEAR;
-        uniforms.ParaboloidFar = DEFAULT_FAR_VIEW;
+        uniforms.ParaboloidFar = TEN::CameraView::CAMERA_FAR_VIEW_DEFAULT;
         return uniforms;
     }
 

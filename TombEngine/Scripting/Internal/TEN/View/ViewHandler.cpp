@@ -23,6 +23,7 @@
 #include "Scripting/Internal/TEN/View/PostProcessEffects.h"
 #include "Scripting/Internal/TEN/View/DOFModes.h"
 #include "Specific/clock.h"
+#include "Specific/configuration.h"
 #include "Specific/Video/Video.h"
 #include "Specific/trutils.h"
 
@@ -214,7 +215,7 @@ namespace TEN::Scripting::View
 
 	static float GetAspectRatio()
 	{
-		auto screenRes = g_Renderer.GetScreenResolution().ToVector2();
+		auto screenRes = GetConfiguredScreenResolution().ToVector2();
 		return (screenRes.x / screenRes.y);
 	}
 

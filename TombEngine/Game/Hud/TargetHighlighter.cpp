@@ -2,6 +2,7 @@
 #include "Game/Hud/TargetHighlighter.h"
 
 #include "Game/camera.h"
+#include "Game/CameraProjection.h"
 #include "Game/effects/DisplaySprite.h"
 #include "Game/items.h"
 #include "Game/Lara/lara_fire.h"
@@ -35,7 +36,7 @@ namespace TEN::Hud
 	float CrosshairData::GetRadius() const
 	{
 		// Get screen aspect ratio.
-		auto screenRes = g_Renderer.GetScreenResolution().ToVector2();
+		auto screenRes = GetConfiguredScreenResolution().ToVector2();
 		float screenResAspect = screenRes.x / screenRes.y;
 
 		return ((((DISPLAY_SPACE_RES.x * Scale) / 2) * (RadiusScale * PulseScale)) * screenResAspect);
@@ -85,7 +86,7 @@ namespace TEN::Hud
 		IsActive = isActive;
 
 		// Update position.
-		Position = g_Renderer.Get2DPosition(targetPos);
+		Position = TEN::CameraView::GetScreenPosition(targetPos);
 
 		// Update orientation.
 		if (IsPrimary)
@@ -331,7 +332,7 @@ namespace TEN::Hud
 		constexpr auto RADIUS_SCALE_START = 0.25f;
 		constexpr auto ANGLE_STEP		  = ANGLE(360.0f / CrosshairData::SEGMENT_COUNT);
 
-		auto pos = g_Renderer.Get2DPosition(targetPos);
+		auto pos = TEN::CameraView::GetScreenPosition(targetPos);
 		if (!pos.has_value())
 			return;
 

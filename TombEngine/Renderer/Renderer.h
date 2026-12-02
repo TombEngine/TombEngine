@@ -92,6 +92,7 @@ namespace TEN::Renderer
 		RenderView _gameCamera;
 		RenderView _oldGameCamera;
 		RenderView _currentGameCamera;
+		bool	   _isCameraInterpolationSuspended = false; // Set when the scene behind a menu is rebuilt from the current camera.
 		std::vector<BoundingSphere> _blobShadowSpheres = {}; // Nearest blob shadow casters of the frame.
 
 		// Sky effects state. The C*Buffer members are uniform blocks filled on the CPU and pushed by the scene renderer.
@@ -393,6 +394,9 @@ namespace TEN::Renderer
 		                                 const VolumetricCloud::CloudRuntimeState& runtimeState,
 		                                 RenderView& view);
 		void UpdateLightningThunder(const VolumetricCloud::CloudRenderSettings& settings, VolumetricCloud::CloudRuntimeState& state, float dt);
+		// Window size of the renderer, the same as the configured screen resolution.
+		Vector2i GetScreenResolution() const;
+
 	public:
 		float GetLensFlareCloudOcclusion() const;
 		Vector3 GetLensFlareColor(const RendererLensFlare& lensFlare, float cloudOcclusion) const;
@@ -648,7 +652,6 @@ namespace TEN::Renderer
 		void UpdatePlayerSkinVertices(GAME_OBJECT_ID skinID, GAME_OBJECT_ID skinJointsID, GAME_OBJECT_ID hairPrimaryID, GAME_OBJECT_ID hairSecondaryID);
 		void ToggleFullScreen(bool force = false);
 		void SetFullScreen();
-		bool IsFullScreen();
 		void RenderTitleImage();
 
 		// Debug primitives and messages, shown in debug mode.
@@ -682,9 +685,6 @@ namespace TEN::Renderer
 		std::string SaveScreenshot();
 		void SaveOldState();
 
-		Vector2i					GetScreenResolution() const;
-		std::optional<Vector2>		Get2DPosition(const Vector3& pos) const;
-		std::pair<Vector3, Vector3> GetRay(const Vector2& pos) const;
 		std::optional<std::pair<Vector2, Vector2>> GetDisplayItemBounds(const DisplayItem& item) const;
 
 		void AddDisplaySprite(const RendererSprite& sprite, const Vector2& pos2D, short orient, const Vector2& size, const Vector4& color,

@@ -3,6 +3,7 @@
 
 #include "Game/Animation/Animation.h"
 #include "Game/camera.h"
+#include "Game/CameraProjection.h"
 #include "Game/control/control.h"
 #include "Game/control/volume.h"
 #include "Game/effects/DisplaySprite.h"
@@ -878,6 +879,7 @@ namespace TEN::Gui
 					}
 					else
 					{
+						TEN::CameraView::BeginCameraProjectionTick();
 						g_Renderer.PrepareScene(); // Just for updating blink time.
 						UpdateInputActions();
 					}
@@ -3368,6 +3370,7 @@ namespace TEN::Gui
 
 			while (g_Synchronizer.Synced())
 			{
+				TEN::CameraView::BeginCameraProjectionTick();
 				g_Renderer.PrepareScene();
 				ApplyPendingWindowResize();
 				SetRelativeMouseMode(false);
@@ -3463,6 +3466,7 @@ namespace TEN::Gui
 				if (GuiIsDeselected() || IsClicked(In::Inventory))
 					exitLoop = true;
 
+				TEN::CameraView::BeginCameraProjectionTick();
 				g_Renderer.PrepareScene();
 				ApplyPendingWindowResize();
 				SetRelativeMouseMode(false);
@@ -3552,6 +3556,7 @@ namespace TEN::Gui
 			UseItem(*item, InventoryObjectTable[LastInvItem].ObjectNumber);
 
 		AlterFOV(LastFOV);
+		TEN::CameraView::BeginCameraProjectionTick();
 		g_Renderer.PrepareScene();
 		g_VideoPlayer.Resume();
 		ResumeAllSounds(SoundPauseMode::Inventory);

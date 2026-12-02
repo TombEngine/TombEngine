@@ -145,19 +145,14 @@ namespace TEN::Renderer
 			BuildHierarchyRecursive(obj, childNode, obj->Skeleton);
 	}
 
-	bool Renderer::IsFullScreen()
-	{
-		return (!_isWindowed);
-	}
-
 	// Rebuilds the current game camera from the game camera state; a too short far view falls back to the default.
 	void Renderer::UpdateCameraMatrices(CAMERA_INFO *cam, float farView)
 	{
-		if (farView < MIN_FAR_VIEW)
-			farView = DEFAULT_FAR_VIEW;
+		if (farView < TEN::CameraView::CAMERA_FAR_VIEW_MIN)
+			farView = TEN::CameraView::CAMERA_FAR_VIEW_DEFAULT;
 
-		_currentGameCamera = RenderView(cam, cam->Roll, cam->Fov, 32, farView, g_Configuration.ScreenWidth, g_Configuration.ScreenHeight);
-		_gameCamera        = RenderView(cam, cam->Roll, cam->Fov, 32, farView, g_Configuration.ScreenWidth, g_Configuration.ScreenHeight);
+		_currentGameCamera = RenderView(cam, cam->Roll, cam->Fov, TEN::CameraView::CAMERA_NEAR_PLANE, farView, g_Configuration.ScreenWidth, g_Configuration.ScreenHeight);
+		_gameCamera        = RenderView(cam, cam->Roll, cam->Fov, TEN::CameraView::CAMERA_NEAR_PLANE, farView, g_Configuration.ScreenWidth, g_Configuration.ScreenHeight);
 	}
 
 	// Swaps the renderer data of two rooms for a flip map and invalidates cached static data.
@@ -301,49 +296,6 @@ namespace TEN::Renderer
 	Vector2i Renderer::GetScreenResolution() const
 	{
 		return Vector2i(_screenWidth, _screenHeight);
-	}
-
-	// Projects a world position to 2D display space; returns nullopt for points behind the camera.
-	std::optional<Vector2> Renderer::Get2DPosition(const Vector3& pos) const
-	{
-		auto point = Vector4(pos.x, pos.y, pos.z, 1.0f);
-		auto cameraPos = Vector4(
-			_gameCamera.Camera.WorldPosition.x,
-			_gameCamera.Camera.WorldPosition.y,
-			_gameCamera.Camera.WorldPosition.z,
-			1.0f);
-		auto cameraDir = Vector4(
-			_gameCamera.Camera.WorldDirection.x,
-			_gameCamera.Camera.WorldDirection.y,
-			_gameCamera.Camera.WorldDirection.z,
-			1.0f);
-
-		// Point is behind camera; return nullopt.
-		if ((point - cameraPos).Dot(cameraDir) < 0.0f)
-			return std::nullopt;
-
-		// Calculate clip space coords.
-		point = Vector4::Transform(point, _gameCamera.Camera.ViewProjection);
-
-		// w is close to 0; return nullopt.
-		if (std::abs(point.w) <= EPSILON)
-			return std::nullopt;
-
-		// Calculate NDC.
-		point /= point.w;
-
-		// Calculate and return 2D position.
-		return TEN::Utils::ConvertNDCTo2DPosition(Vector2(point));
-	}
-
-	// World space ray through a screen pixel, from the near plane to the far plane.
-	std::pair<Vector3, Vector3> Renderer::GetRay(const Vector2& pos) const
-	{
-		auto viewport = TEN::Math::Library::Viewport(0.0f, 0.0f, (float)_screenWidth, (float)_screenHeight);
-		auto nearPoint = viewport.Unproject(Vector3(pos.x, pos.y, 0.0f), _gameCamera.Camera.Projection, _gameCamera.Camera.View, Matrix::Identity);
-		auto farPoint = viewport.Unproject(Vector3(pos.x, pos.y, 1.0f), _gameCamera.Camera.Projection, _gameCamera.Camera.View, Matrix::Identity);
-
-		return std::pair<Vector3, Vector3>(nearPoint, farPoint);
 	}
 
 	// A room is reflected when it holds a mirror of the view and the camera or the player is in it.

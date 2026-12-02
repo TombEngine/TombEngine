@@ -349,3 +349,8 @@ GraphicsBackend GetEffectiveGraphicsBackend(GraphicsBackend backend)
 
 	return backend;
 }
+
+Vector2i GetConfiguredScreenResolution()
+{
+	return Vector2i(g_Configuration.ScreenWidth, g_Configuration.ScreenHeight);
+}

@@ -43,10 +43,6 @@ constexpr auto REFERENCE_FONT_SIZE = 35.0f;
 constexpr float DISPLAY_ITEM_NEAR_PLANE = 0.01f;
 constexpr float DISPLAY_ITEM_FAR_PLANE  = BLOCK(10);
 
-// Far plane limits of the game camera: a smaller requested far view falls back to the default.
-constexpr auto MIN_FAR_VIEW = 3200.0f;
-constexpr auto DEFAULT_FAR_VIEW = 102400.0f;
-
 // Classic sky layer plane: a grid of SKY_TILES_COUNT x SKY_TILES_COUNT tiles, SKY_SIZE wide.
 constexpr auto SKY_TILES_COUNT = 20;
 constexpr auto SKY_SIZE = 10240.0f;

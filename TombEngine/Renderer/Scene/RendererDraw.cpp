@@ -978,7 +978,7 @@ namespace TEN::Renderer
 
 		// The camera of the last tick becomes the interpolation start; InterpolateCamera blends it towards the new one.
 		_oldGameCamera = _currentGameCamera;
-		Camera.DisableInterpolation = false;
+		_isCameraInterpolationSuspended = false;
 
 		_isLocked = false;
 
@@ -1613,33 +1613,13 @@ namespace TEN::Renderer
 	{
 		g_FrameClock.SetInterpolationFactor(interpFactor);
 
-		// Interpolation is skipped when disabled for the tick (camera cuts), to avoid sweeping between unrelated positions.
-		// Interpolate camera.
-		if (!Camera.DisableInterpolation)
-		{
-			_gameCamera.Camera.WorldPosition = Vector3::Lerp(_oldGameCamera.Camera.WorldPosition, _currentGameCamera.Camera.WorldPosition, interpFactor);
-			_gameCamera.Camera.WorldDirection = Vector3::Lerp(_oldGameCamera.Camera.WorldDirection, _currentGameCamera.Camera.WorldDirection, interpFactor);
-			_gameCamera.Camera.View = Matrix::Lerp(_oldGameCamera.Camera.View, _currentGameCamera.Camera.View, interpFactor);
-			_gameCamera.Camera.Projection = Matrix::Lerp(_oldGameCamera.Camera.Projection, _currentGameCamera.Camera.Projection, interpFactor);
-			_gameCamera.Camera.ViewProjection = _gameCamera.Camera.View * _gameCamera.Camera.Projection;
-			_gameCamera.Camera.FOV = Lerp(_oldGameCamera.Camera.FOV, _currentGameCamera.Camera.FOV, interpFactor);
-			_gameCamera.Camera.Frustum.Update(_gameCamera.Camera.View, _gameCamera.Camera.Projection);
-		}
-		else
-		{
-			_gameCamera.Camera.WorldPosition = _currentGameCamera.Camera.WorldPosition;
-			_gameCamera.Camera.WorldDirection = _currentGameCamera.Camera.WorldDirection;
-			_gameCamera.Camera.View = _currentGameCamera.Camera.View;
-			_gameCamera.Camera.Projection = _currentGameCamera.Camera.Projection;
-			_gameCamera.Camera.ViewProjection = _gameCamera.Camera.View * _gameCamera.Camera.Projection;
-			_gameCamera.Camera.FOV = _currentGameCamera.Camera.FOV;
-			_gameCamera.Camera.Frustum = _currentGameCamera.Camera.Frustum;
-		}
+		// Interpolation is skipped when disabled for the tick (camera cuts), to avoid sweeping between unrelated positions,
+		// and after the scene behind a menu was rebuilt from the current camera.
+		auto projection = _currentGameCamera.Camera.GetProjection();
+		if (!Camera.DisableInterpolation && !_isCameraInterpolationSuspended)
+			projection = TEN::CameraView::InterpolateCameraProjection(_oldGameCamera.Camera.GetProjection(), projection, interpFactor);
 
-		_gameCamera.Camera.ViewSize = _currentGameCamera.Camera.ViewSize;
-		_gameCamera.Camera.InvViewSize = _currentGameCamera.Camera.InvViewSize;
-		_gameCamera.Camera.NearPlane = _currentGameCamera.Camera.NearPlane;
-		_gameCamera.Camera.FarPlane = _currentGameCamera.Camera.FarPlane;
+		_gameCamera.Camera = RenderViewCamera(projection);
 	}
 
 }

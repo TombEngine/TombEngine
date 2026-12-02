@@ -152,11 +152,17 @@ float GameFramesToSec(unsigned int gameFrames)
 void FrameClock::SetInterpolationFactor(float factor)
 {
 	_interpolationFactor = factor;
+	_frameIndex++;
 }
 
 float FrameClock::GetInterpolationFactor(bool forceRawValue) const
 {
 	return (forceRawValue || g_GameFlow->CurrentFreezeMode == FreezeMode::None) ? _interpolationFactor : 0.0f;
+}
+
+unsigned int FrameClock::GetFrameIndex() const
+{
+	return _frameIndex;
 }
 
 // Smoothed rate of presented frames, measured between consecutive presents. Intervals are clamped so a stall or a

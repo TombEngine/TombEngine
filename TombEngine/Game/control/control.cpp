@@ -3,6 +3,7 @@
 
 #include "Game/Animation/PoseCache.h"
 #include "Game/camera.h"
+#include "Game/CameraProjection.h"
 #include "Game/collision/collide_room.h"
 #include "Game/control/flipeffect.h"
 #include "Game/control/lot.h"
@@ -160,6 +161,7 @@ GameStatus GamePhase(bool insideMenu)
 	auto time1 = std::chrono::high_resolution_clock::now();
 	bool isTitle = (CurrentLevel == 0);
 
+	TEN::CameraView::BeginCameraProjectionTick();
 	g_Renderer.PrepareScene();
 	g_Renderer.SaveOldState();
 	BeginPoseTick();
@@ -319,6 +321,7 @@ GameStatus FreezePhase()
 	// Update last freeze mode here, so that items won't update inside freeze loop.
 	g_GameFlow->LastFreezeMode = g_GameFlow->CurrentFreezeMode;
 
+	TEN::CameraView::BeginCameraProjectionTick();
 	g_Renderer.PrepareScene();
 	g_Renderer.SaveOldState();
 	BeginPoseTick();

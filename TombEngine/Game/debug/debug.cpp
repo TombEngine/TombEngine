@@ -1,6 +1,7 @@
 #include "framework.h"
 #include "Game/debug/debug.h"
 
+#include "Game/CameraProjection.h"
 #include "Renderer/Renderer.h"
 
 using TEN::Renderer::g_Renderer;
@@ -175,7 +176,7 @@ namespace TEN::Debug
 
 		// Get 2D label position.
 		auto labelPos = pos - Vector3(0, CLICK(0.75f), 0);
-		auto labelPos2D = g_Renderer.Get2DPosition(labelPos);
+		auto labelPos2D = TEN::CameraView::GetScreenPosition(labelPos);
 
 		// Draw label.
 		if (labelPos2D.has_value())

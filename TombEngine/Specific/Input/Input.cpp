@@ -13,6 +13,7 @@
 #include "Renderer/RendererEnums.h"
 #include "Sound/sound.h"
 #include "Specific/clock.h"
+#include "Specific/configuration.h"
 #include "Specific/EngineMain.h"
 #include "Specific/trutils.h"
 
@@ -248,7 +249,7 @@ namespace TEN::Input
 		if (ImGuiIsOverlayVisible())
 			relative = false;
 		else
-			relative = relative || g_Renderer.IsFullScreen();
+			relative = relative || !g_Configuration.EnableWindowedMode;
 
 		if (MouseRelativeMode == relative)
 			return;
@@ -834,7 +835,7 @@ namespace TEN::Input
 		float absX = 0.0f, absY = 0.0f;
 		SDL_GetMouseState(&absX, &absY);
 
-		auto screenRes = g_Renderer.GetScreenResolution();
+		auto screenRes = GetConfiguredScreenResolution();
 		auto areaRes = Vector2((float)screenRes.x, (float)screenRes.y);
 		auto areaPos = Vector2(absX, absY);
 		return (DISPLAY_SPACE_RES * (areaPos / areaRes));

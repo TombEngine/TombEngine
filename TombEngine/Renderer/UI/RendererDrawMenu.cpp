@@ -1395,7 +1395,7 @@ namespace TEN::Renderer
 			return;
 
 		UpdateCameraMatrices(&Camera, BLOCK(g_GameFlow->GetLevel(CurrentLevel)->GetFarView()));
-		Camera.DisableInterpolation = true;
+		_isCameraInterpolationSuspended = true;
 		DumpGameScene(SceneRenderMode::NoHud, g_GameFlow->GetSettings()->UI.MenuBackgroundBlur);
 		_graphicsSettingsChanged = false;
 	}

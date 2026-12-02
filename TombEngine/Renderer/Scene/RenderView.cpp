@@ -27,41 +27,41 @@ namespace TEN::Renderer
 	}
 
 	// Camera looking from the game camera position to its target, rolled around the view direction.
-	RenderViewCamera::RenderViewCamera(CAMERA_INFO* cam, float roll, float fov, float n, float f, int w, int h)
+	RenderViewCamera::RenderViewCamera(CAMERA_INFO* cam, float roll, float fov, float n, float f, int w, int h) :
+		RenderViewCamera(TEN::CameraView::GetCameraProjection(*cam, roll, fov, n, f, w, h))
 	{
-		RoomNumber = cam->pos.RoomNumber;
-		WorldPosition = Vector3(cam->pos.x, cam->pos.y, cam->pos.z);
+	}
 
-		auto target = Vector3(cam->target.x, cam->target.y, cam->target.z);
-		
-		// Safety clamps to avoid NaNs in view direction calculation.
-		auto rawDirection = target - WorldPosition;
-
-		// Camera exactly on its target: nudge the target so the view direction is defined.
-		if (rawDirection == Vector3::Zero)
-			target.y -= 10;
-
-		if (std::abs(rawDirection.x) < EPSILON && std::abs(rawDirection.z) < EPSILON)
-			target.x -= 1;
-
-		WorldDirection = target - WorldPosition;
-		WorldDirection.Normalize();
-		
-		// TEN uses Y down, so the up vector of the camera is -Y, rotated around the view direction by the roll.
-		Vector3 up = -Vector3::UnitY;
-		Matrix upRotation = Matrix::CreateFromAxisAngle(WorldDirection, roll);
-		up = Vector3::Transform(up, upRotation);
-		up.Normalize();
-
-		View = Matrix::CreateLookAt(WorldPosition, target, up);
-		Projection = Matrix::CreatePerspectiveFieldOfView(fov, w / (float)h, n, f);
-		ViewProjection = View * Projection;
-		ViewSize = { (float)w, (float)h };
-		InvViewSize = { 1.0f / w, 1.0f / h };
+	RenderViewCamera::RenderViewCamera(const TEN::CameraView::CameraProjection& projection)
+	{
+		RoomNumber = projection.RoomNumber;
+		WorldPosition = projection.Position;
+		WorldDirection = projection.Direction;
+		View = projection.View;
+		Projection = projection.Projection;
+		ViewProjection = projection.ViewProjection;
+		ViewSize = projection.ViewSize;
+		InvViewSize = Vector2(1.0f / projection.ViewSize.x, 1.0f / projection.ViewSize.y);
 		Frustum.Update(View, Projection);
-		NearPlane = n;
-		FarPlane = f;
-		FOV = fov;
+		NearPlane = projection.NearPlane;
+		FarPlane = projection.FarPlane;
+		FOV = projection.Fov;
+	}
+
+	TEN::CameraView::CameraProjection RenderViewCamera::GetProjection() const
+	{
+		auto projection = TEN::CameraView::CameraProjection{};
+		projection.Position = WorldPosition;
+		projection.Direction = WorldDirection;
+		projection.View = View;
+		projection.Projection = Projection;
+		projection.ViewProjection = ViewProjection;
+		projection.ViewSize = ViewSize;
+		projection.RoomNumber = RoomNumber;
+		projection.NearPlane = NearPlane;
+		projection.FarPlane = FarPlane;
+		projection.Fov = FOV;
+		return projection;
 	}
 
 	RenderViewCamera::RenderViewCamera(const Vector3& pos, const Vector3& dir, const Vector3& up, int room, int width, int height, float fov, float n, float f) 

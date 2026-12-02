@@ -332,6 +332,7 @@
     <ClInclude Include="Game\Lara\lara_tests.h" />
     <ClInclude Include="Game\Lara\lara_two_guns.h" />
     <ClInclude Include="Game\camera.h" />
+    <ClInclude Include="Game\CameraProjection.h" />
     <ClInclude Include="Game\collision\collide_item.h" />
     <ClInclude Include="Game\collision\collide_room.h" />
     <ClInclude Include="Game\collision\floordata.h" />
@@ -914,6 +915,7 @@
     <ClCompile Include="Game\Animation\Animation.cpp" />
     <ClCompile Include="Game\Animation\Commands.cpp" />
     <ClCompile Include="Game\camera.cpp" />
+    <ClCompile Include="Game\CameraProjection.cpp" />
     <ClCompile Include="Game\collision\collide_item.cpp" />
     <ClCompile Include="Game\collision\collide_room.cpp" />
     <ClCompile Include="Game\collision\floordata.cpp" />
