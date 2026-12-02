@@ -275,40 +275,6 @@ namespace TEN::Renderer
 			return SkinningMode::None;
 	}
 
-	// Rendered frames per game frame. Code advancing once per rendered frame divides its game frame step by it.
-	float Renderer::GetFramerateMultiplier() const
-	{
-		return (GetFrameRate() / (float)FPS);
-	}
-
-	// Measured rate of presented frames, which differs from the display refresh rate when the frames take longer than a
-	// refresh, or when the renderer presents without waiting for vertical sync.
-	float Renderer::GetFrameRate() const
-	{
-		if (!g_Configuration.EnableHighFramerate || _frameRate <= 0.0f)
-			return (float)FPS;
-
-		return std::clamp(_frameRate, (float)FPS, (float)GetScreenRefreshRate());
-	}
-
-	// Smoothed rate of presented frames, measured between consecutive presents.
-	void Renderer::UpdateFrameRate()
-	{
-		constexpr auto SMOOTHING		= 0.1f;
-		constexpr auto INTERVAL_MIN	= 1.0f / 1000.0f;
-		constexpr auto INTERVAL_MAX	= 0.25f;
-
-		// Intervals are clamped so a stall or a duplicate present does not skew the average.
-		auto now = std::chrono::steady_clock::now();
-		if (_lastFrameTime.time_since_epoch().count() != 0)
-		{
-			float interval = std::clamp(std::chrono::duration<float>(now - _lastFrameTime).count(), INTERVAL_MIN, INTERVAL_MAX);
-			_frameRate = (_frameRate <= 0.0f) ? (1.0f / interval) : Lerp(_frameRate, 1.0f / interval, SMOOTHING);
-		}
-
-		_lastFrameTime = now;
-	}
-
 	// Vulkan presents the latest frame on the window thread at vertical sync, so the game thread is not paced by it. Without
 	// pacing it draws frames faster than the display shows them, and the shown frames are sampled at uneven times, which
 	// makes continuous motion stutter. The game thread therefore starts frames one refresh interval apart.
@@ -317,7 +283,7 @@ namespace TEN::Renderer
 		if (!g_Configuration.EnableHighFramerate || !Backend::g_SceneRenderer.IsPresentedOnWindowThread() || !Backend::g_SceneRenderer.IsVsyncEnabled())
 			return;
 
-		auto interval = (unsigned long long)(1000000000.0 / GetScreenRefreshRate());
+		auto interval = (unsigned long long)(1000000000.0 / g_FrameClock.GetScreenRefreshRate());
 		auto deadline = _framePaceTime + interval;
 		auto now = SDL_GetTicksNS();
 
@@ -332,27 +298,9 @@ namespace TEN::Renderer
 		_framePaceTime = deadline;
 	}
 
-	// Interpolation between the previous and current game frame; zero while the game is frozen unless forced.
-	float Renderer::GetInterpolationFactor(bool forceRawValue) const
-	{
-		return (forceRawValue || g_GameFlow->CurrentFreezeMode == FreezeMode::None) ? _interpolationFactor : 0.0f;
-	}
-
 	Vector2i Renderer::GetScreenResolution() const
 	{
 		return Vector2i(_screenWidth, _screenHeight);
-	}
-
-	// Game logic runs at 30 frames per second; with high framerate, frames follow the display refresh rate.
-	int Renderer::GetScreenRefreshRate() const
-	{
-		constexpr auto REFRESH_RATE_DEFAULT = 60;
-
-		if (!g_Configuration.EnableHighFramerate)
-			return FPS;
-
-		const auto* mode = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(g_Platform->GetSDL3Window()));
-		return ((mode != nullptr && mode->refresh_rate > 0.0f) ? (int)std::round(mode->refresh_rate) : REFRESH_RATE_DEFAULT);
 	}
 
 	// Projects a world position to 2D display space; returns nullopt for points behind the camera.
@@ -439,7 +387,7 @@ namespace TEN::Renderer
 	// display item camera.
 	std::optional<std::pair<Vector2, Vector2>> Renderer::GetDisplayItemBounds(const DisplayItem& item) const
 	{
-		float alpha = GetInterpolationFactor(true);
+		float alpha = g_FrameClock.GetInterpolationFactor(true);
 
 		// World transforms.
 		auto pos    = item.GetInterpolatedPosition(alpha);

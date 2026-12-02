@@ -2193,7 +2193,7 @@ namespace TEN::Gui
 		else if (AmmoSelectorFadeDir == 1)
 		{
 			if (AmmoSelectorFadeVal < 128)
-				AmmoSelectorFadeVal += 32 / g_Renderer.GetFramerateMultiplier();
+				AmmoSelectorFadeVal += 32 / g_FrameClock.GetFramerateMultiplier();
 
 			if (AmmoSelectorFadeVal > 128)
 			{
@@ -2204,7 +2204,7 @@ namespace TEN::Gui
 		else if (AmmoSelectorFadeDir == 2)
 		{
 			if (AmmoSelectorFadeVal > 0)
-				AmmoSelectorFadeVal -= 32 / g_Renderer.GetFramerateMultiplier();
+				AmmoSelectorFadeVal -= 32 / g_FrameClock.GetFramerateMultiplier();
 
 			if (AmmoSelectorFadeVal < 0)
 			{
@@ -2812,7 +2812,7 @@ namespace TEN::Gui
 
 	void GuiController::SpinBack(EulerAngles& orient)
 	{
-		orient.Lerp(EulerAngles::Identity, 1.0f / (8.0f * g_Renderer.GetFramerateMultiplier()));
+		orient.Lerp(EulerAngles::Identity, 1.0f / (8.0f * g_FrameClock.GetFramerateMultiplier()));
 	}
 
 	void GuiController::DrawAmmoSelector()
@@ -2841,13 +2841,13 @@ namespace TEN::Gui
 				if (n == *CurrentAmmoType)
 				{
 					if (invObject->RotFlags & INV_ROT_X)
-						AmmoObjectList[n].Orientation.x += ANGLE(5.0f / g_Renderer.GetFramerateMultiplier());
+						AmmoObjectList[n].Orientation.x += ANGLE(5.0f / g_FrameClock.GetFramerateMultiplier());
 
 					if (invObject->RotFlags & INV_ROT_Y)
-						AmmoObjectList[n].Orientation.y += ANGLE(5.0f / g_Renderer.GetFramerateMultiplier());
+						AmmoObjectList[n].Orientation.y += ANGLE(5.0f / g_FrameClock.GetFramerateMultiplier());
 
 					if (invObject->RotFlags & INV_ROT_Z)
-						AmmoObjectList[n].Orientation.z += ANGLE(5.0f / g_Renderer.GetFramerateMultiplier());
+						AmmoObjectList[n].Orientation.z += ANGLE(5.0f / g_FrameClock.GetFramerateMultiplier());
 				}
 				else
 					SpinBack(AmmoObjectList[n].Orientation);
@@ -2901,7 +2901,7 @@ namespace TEN::Gui
 			if (CombineRingFadeDir == 1)
 			{
 				if (CombineRingFadeVal < 128)
-					CombineRingFadeVal += 32 / g_Renderer.GetFramerateMultiplier();
+					CombineRingFadeVal += 32 / g_FrameClock.GetFramerateMultiplier();
 
 				if (CombineRingFadeVal > 128)
 				{
@@ -2911,7 +2911,7 @@ namespace TEN::Gui
 			}
 			else if (CombineRingFadeDir == 2)
 			{
-				CombineRingFadeVal -= 32 / g_Renderer.GetFramerateMultiplier();
+				CombineRingFadeVal -= 32 / g_FrameClock.GetFramerateMultiplier();
 
 				if (CombineRingFadeVal <= 0)
 				{
@@ -2937,7 +2937,7 @@ namespace TEN::Gui
 		else if (NormalRingFadeDir == 1)
 		{
 			if (NormalRingFadeVal < 128)
-				NormalRingFadeVal += 32 / g_Renderer.GetFramerateMultiplier();
+				NormalRingFadeVal += 32 / g_FrameClock.GetFramerateMultiplier();
 
 			if (NormalRingFadeVal > 128)
 			{
@@ -2950,7 +2950,7 @@ namespace TEN::Gui
 		}
 		else if (NormalRingFadeDir == 2)
 		{
-			NormalRingFadeVal -= 32 / g_Renderer.GetFramerateMultiplier();
+			NormalRingFadeVal -= 32 / g_FrameClock.GetFramerateMultiplier();
 
 			if (NormalRingFadeVal <= 0)
 			{
@@ -3215,13 +3215,13 @@ namespace TEN::Gui
 				if (!i && !ring.ObjectListMovement) 
 				{
 					if (invObject.RotFlags & INV_ROT_X)
-						listObject.Orientation.x += ANGLE(5.0f / g_Renderer.GetFramerateMultiplier());
+						listObject.Orientation.x += ANGLE(5.0f / g_FrameClock.GetFramerateMultiplier());
 
 					if (invObject.RotFlags & INV_ROT_Y)
-						listObject.Orientation.y += ANGLE(5.0f / g_Renderer.GetFramerateMultiplier());
+						listObject.Orientation.y += ANGLE(5.0f / g_FrameClock.GetFramerateMultiplier());
 
 					if (invObject.RotFlags & INV_ROT_Z)
-						listObject.Orientation.z += ANGLE(5.0f / g_Renderer.GetFramerateMultiplier());
+						listObject.Orientation.z += ANGLE(5.0f / g_FrameClock.GetFramerateMultiplier());
 				}
 				else
 				{
@@ -3278,17 +3278,17 @@ namespace TEN::Gui
 				if (ring.NumObjectsInList != 1 && (ringType != RingTypes::Ammo || CombineRingFadeVal == 128))
 				{
 					if (ring.ObjectListMovement > 0)
-						ring.ObjectListMovement += ANGLE(45.0f / g_Renderer.GetFramerateMultiplier());
+						ring.ObjectListMovement += ANGLE(45.0f / g_FrameClock.GetFramerateMultiplier());
 
 					if (ring.ObjectListMovement < 0)
-						ring.ObjectListMovement -= ANGLE(45.0f / g_Renderer.GetFramerateMultiplier());
+						ring.ObjectListMovement -= ANGLE(45.0f / g_FrameClock.GetFramerateMultiplier());
 
 					if (IsHeld(In::MenuLeft))
 					{
 						if (!ring.ObjectListMovement)
 						{
 							SoundEffect(SFX_TR4_MENU_ROTATE, nullptr, SoundEnvironment::Always);
-							ring.ObjectListMovement += ANGLE(45.0f / g_Renderer.GetFramerateMultiplier());
+							ring.ObjectListMovement += ANGLE(45.0f / g_FrameClock.GetFramerateMultiplier());
 
 							if (AmmoSelectorFlag)
 								AmmoSelectorFadeDir = 2;
@@ -3300,7 +3300,7 @@ namespace TEN::Gui
 						if (!ring.ObjectListMovement)
 						{
 							SoundEffect(SFX_TR4_MENU_ROTATE, nullptr, SoundEnvironment::Always);
-							ring.ObjectListMovement -= ANGLE(45.0f / g_Renderer.GetFramerateMultiplier());
+							ring.ObjectListMovement -= ANGLE(45.0f / g_FrameClock.GetFramerateMultiplier());
 
 							if (AmmoSelectorFlag)
 								AmmoSelectorFadeDir = 2;

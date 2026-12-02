@@ -16,6 +16,7 @@
 #include "Renderer/Backend/SceneRenderer.h"
 #include "Scripting/Include/Flow/ScriptInterfaceFlowHandler.h"
 #include "Scripting/Include/ScriptInterfaceLevel.h"
+#include "Specific/clock.h"
 #include "Specific/level.h"
 
 using namespace TEN::Effects::Decal;
@@ -250,7 +251,7 @@ namespace TEN::Renderer
 					rendererStatic.PrevPose = nativeStatic.Pose;
 					rendererStatic.OriginalSphere = Statics[rendererStatic.ObjectNumber].visibilityBox.ToLocalBoundingSphere();
 
-					rendererStatic.Update(GetInterpolationFactor());
+					rendererStatic.Update(g_FrameClock.GetInterpolationFactor());
 				}
 			}
 

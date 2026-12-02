@@ -39,7 +39,27 @@ bool TestGlobalTimeInterval(unsigned int intervalGameFrames, unsigned int offset
 unsigned int SecToGameFrames(float sec);
 float		 GameFramesToSec(unsigned int gameFrames);
 
+// Timing of the rendered frames. The game sets the interpolation factor of each frame before drawing it, the renderer
+// records each present, and code advancing once per rendered frame reads the measured frame rate from here.
+class FrameClock
+{
+private:
+	float								  _interpolationFactor = 0.0f;
+	float								  _frameRate		   = 0.0f; // Presented frames per second, smoothed.
+	std::chrono::steady_clock::time_point _lastPresentTime	   = {};
+
+public:
+	void  SetInterpolationFactor(float factor);
+	float GetInterpolationFactor(bool forceRawValue = false) const;
+
+	void  RecordPresent();
+	float GetFrameRate() const;
+	float GetFramerateMultiplier() const;
+	int	  GetScreenRefreshRate() const;
+};
+
 extern HighFramerateSynchronizer g_Synchronizer;
+extern FrameClock				g_FrameClock;
 
 // Benchmark pixel comparison: one logic tick per rendered frame and no interpolation between ticks.
 extern bool g_IsFixedStep;

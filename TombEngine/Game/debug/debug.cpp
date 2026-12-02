@@ -9,6 +9,7 @@ namespace TEN::Debug
 {
 	constexpr auto MAX_LOG_FILES = 20;
 
+	static auto DebugPage = RendererDebugPage::None;
 	static auto startTime = std::chrono::high_resolution_clock::time_point{};
 	static auto prevString = std::string();
 
@@ -126,6 +127,16 @@ namespace TEN::Debug
 		logger->flush();
 
 		prevString = std::string(msg);
+	}
+
+	RendererDebugPage GetDebugPage()
+	{
+		return DebugPage;
+	}
+
+	void SetDebugPage(RendererDebugPage page)
+	{
+		DebugPage = page;
 	}
 
 	void StartDebugTimer()

@@ -4,6 +4,7 @@
 #include "Renderer/Backend/SceneRenderer.h"
 
 #include "Scripting/Include/Flow/ScriptInterfaceFlowHandler.h"
+#include "Specific/clock.h"
 #include "Specific/trutils.h"
 
 using namespace TEN::Utils;
@@ -21,7 +22,7 @@ namespace TEN::Renderer
 		if (_isLocked)
 			return;
 
-		if (!DebugMode || (_debugPage != page && page != RendererDebugPage::None))
+		if (!DebugMode || (GetDebugPage() != page && page != RendererDebugPage::None))
 			return;
 
 		AddString(string, pos, color, scale, FLAGS);
@@ -207,7 +208,7 @@ namespace TEN::Renderer
 
 		for (const auto& rString : _stringsToDraw)
 		{
-			auto drawPos = Vector2::Lerp(rString.PrevPosition, rString.Position, GetInterpolationFactor(true));
+			auto drawPos = Vector2::Lerp(rString.PrevPosition, rString.Position, g_FrameClock.GetInterpolationFactor(true));
 			if (rString.Flags & (int)PrintStringFlags::Outline)
 			{
 				texts.push_back(Backend::OverlayText{ rString.String, drawPos + Vector2(shadowOffset * rString.Scale),

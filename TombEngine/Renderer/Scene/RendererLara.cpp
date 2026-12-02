@@ -15,6 +15,7 @@
 #include "Math/Math.h"
 #include "Scripting/Include/Flow/ScriptInterfaceFlowHandler.h"
 #include "Scripting/Include/ScriptInterfaceLevel.h"
+#include "Specific/clock.h"
 #include "Specific/level.h"
 
 using namespace TEN::Animation;
@@ -100,9 +101,9 @@ void Renderer::CollectSortedPlayerHairFaces(RendererItem* itemToDraw, RendererRo
 
 			auto worldMatrix = 
 				Matrix::CreateFromQuaternion(
-					Quaternion::Lerp(segment.PrevOrientation, segment.Orientation, GetInterpolationFactor(forceValue))) *
+					Quaternion::Lerp(segment.PrevOrientation, segment.Orientation, g_FrameClock.GetInterpolationFactor(forceValue))) *
 				Matrix::CreateTranslation(
-					Vector3::Lerp(segment.PrevPosition, segment.Position, GetInterpolationFactor(forceValue)));
+					Vector3::Lerp(segment.PrevPosition, segment.Position, g_FrameClock.GetInterpolationFactor(forceValue)));
 
 			if (flipped)
 				worldMatrix = Matrix::CreateRotationY(PI) * worldMatrix;

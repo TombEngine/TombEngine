@@ -18,6 +18,7 @@
 #include "Renderer/Backend/SceneRenderer.h"
 #include "Scripting/Internal/TEN/Flow//Level/FlowLevel.h"
 #include "Specific/Benchmark.h"
+#include "Specific/clock.h"
 #include "Specific/configuration.h"
 #include "Specific/Input/InputAction.h"
 #include "Specific/level.h"
@@ -957,10 +958,10 @@ namespace TEN::Renderer
 		constexpr auto COUNT_STRING_INF	   = "Inf";
 		constexpr auto COUNT_STRING_OFFSET = Vector2(DISPLAY_SPACE_RES.x / 40, 0.0f);
 
-		auto pos = Vector2::Lerp(pickup.PrevPosition, pickup.Position, GetInterpolationFactor());
-		auto orient = EulerAngles::Lerp(pickup.PrevOrientation, pickup.Orientation, GetInterpolationFactor());
-		float scale = Lerp(pickup.PrevScale, pickup.Scale, GetInterpolationFactor());
-		float opacity = Lerp(pickup.PrevOpacity, pickup.Opacity, GetInterpolationFactor());
+		auto pos = Vector2::Lerp(pickup.PrevPosition, pickup.Position, g_FrameClock.GetInterpolationFactor());
+		auto orient = EulerAngles::Lerp(pickup.PrevOrientation, pickup.Orientation, g_FrameClock.GetInterpolationFactor());
+		float scale = Lerp(pickup.PrevScale, pickup.Scale, g_FrameClock.GetInterpolationFactor());
+		float opacity = Lerp(pickup.PrevOpacity, pickup.Opacity, g_FrameClock.GetInterpolationFactor());
 		int invObjectID = g_Gui.ConvertObjectToInventoryItem(pickup.ObjectID);
 
 		// Draw display pickup.
@@ -1027,7 +1028,7 @@ namespace TEN::Renderer
 		auto worldMatrix = scaleMatrix * rotMatrix * translationMatrix;
 
 		auto skinMode = GetSkinningMode(*moveableObject, object.skinIndex);
-		float interpolatedFrame = (float)GlobalCounter + GetInterpolationFactor();
+		float interpolatedFrame = (float)GlobalCounter + g_FrameClock.GetInterpolationFactor();
 		BeginUiObject(viewMatrix * projMatrix, color, g_DrawItems.GetAmbientLight(), GlobalCounter, interpolatedFrame, true);
 
 		if (skinMode == SkinningMode::Full && object.skinIndex >= 0)
@@ -1056,7 +1057,7 @@ namespace TEN::Renderer
 		if (!item.GetVisible())
 			return;
 
-		float alpha = GetInterpolationFactor(true);
+		float alpha = g_FrameClock.GetInterpolationFactor(true);
 		auto color = item.GetInterpolatedColor(alpha);
 
 		if (color.A() <= EPSILON)
@@ -1173,7 +1174,7 @@ namespace TEN::Renderer
 
 		static EulerAngles orient = EulerAngles::Identity;
 		static float scaler = 1.2f;
-		float multiplier = g_Renderer.GetFramerateMultiplier();
+		float multiplier = g_FrameClock.GetFramerateMultiplier();
 
 		short invItem = g_Gui.GetRing(RingTypes::Inventory).CurrentObjectList[g_Gui.GetRing(RingTypes::Inventory).CurrentObjectInList].InventoryItem;
 
@@ -1301,7 +1302,7 @@ namespace TEN::Renderer
 	// display items and strings on top.
 	void Renderer::RenderFreezeMode(float interpFactor, bool staticBackground)
 	{
-		_interpolationFactor = interpFactor;
+		g_FrameClock.SetInterpolationFactor(interpFactor);
 
 		if (staticBackground)
 		{

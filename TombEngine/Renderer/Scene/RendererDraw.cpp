@@ -34,6 +34,7 @@
 #include "Renderer/Structures/RendererSortableObject.h"
 #include "Game/Sky/SkyCloudSystem.h"
 #include "Scripting/Internal/TEN/Flow/Level/FlowLevel.h"
+#include "Specific/clock.h"
 #include "Specific/configuration.h"
 #include "Specific/level.h"
 #include "Specific/trutils.h"
@@ -152,7 +153,7 @@ namespace TEN::Renderer
 				relPos = Vector3(segment->x >> FP_SHIFT, segment->y >> FP_SHIFT, segment->z >> FP_SHIFT);
 				auto currentOutput = Vector3::Transform(relPos, translationMatrix);
 
-				auto absolutePos = Vector3::Lerp(prevOutput, currentOutput, GetInterpolationFactor());
+				auto absolutePos = Vector3::Lerp(prevOutput, currentOutput, g_FrameClock.GetInterpolationFactor());
 				absolutePoints[i] = absolutePos;
 			}
 
@@ -222,7 +223,7 @@ namespace TEN::Renderer
 				continue;
 
 			auto& mesh = *GetMesh(Objects[ID_FISH_EMITTER].meshIndex + fish.MeshIndex);
-			auto worldMatrix = Matrix::Lerp(fish.PrevTransform, fish.Transform, GetInterpolationFactor());
+			auto worldMatrix = Matrix::Lerp(fish.PrevTransform, fish.Transform, g_FrameClock.GetInterpolationFactor());
 
 			for (auto& bucket : mesh.Buckets)
 			{
@@ -284,7 +285,7 @@ namespace TEN::Renderer
 				auto& mesh = *GetMesh(Objects[p.ObjectID].meshIndex + clampedMeshIndex);
 
 				// Transform is identical for all polygons of the particle; compute it once.
-				auto worldMatrix = Matrix::Lerp(p.PrevTransform, p.Transform, GetInterpolationFactor());
+				auto worldMatrix = Matrix::Lerp(p.PrevTransform, p.Transform, g_FrameClock.GetInterpolationFactor());
 
 				for (auto& bucket : mesh.Buckets)
 				{
@@ -318,7 +319,7 @@ namespace TEN::Renderer
 			if (!bat.On)
 				continue;
 
-			auto transformMatrix = Matrix::Lerp(bat.PrevTransform, bat.Transform, GetInterpolationFactor());
+			auto transformMatrix = Matrix::Lerp(bat.PrevTransform, bat.Transform, g_FrameClock.GetInterpolationFactor());
 
 			for (auto& bucket : mesh.Buckets)
 			{
@@ -351,7 +352,7 @@ namespace TEN::Renderer
 			if (!beetle.On)
 				continue;
 
-			auto transformMatrix = Matrix::Lerp(beetle.PrevTransform, beetle.Transform, GetInterpolationFactor());
+			auto transformMatrix = Matrix::Lerp(beetle.PrevTransform, beetle.Transform, g_FrameClock.GetInterpolationFactor());
 
 			for (auto& bucket : mesh.Buckets)
 			{
@@ -386,7 +387,7 @@ namespace TEN::Renderer
 
 			// The wing animation mesh is selected per locust from its own counter.
 			auto& mesh = *GetMesh(Objects[ID_LOCUSTS].meshIndex + (-locust.Counter & 3));
-			auto transformMatrix = Matrix::Lerp(locust.PrevTransform, locust.Transform, GetInterpolationFactor());
+			auto transformMatrix = Matrix::Lerp(locust.PrevTransform, locust.Transform, g_FrameClock.GetInterpolationFactor());
 
 			for (auto& bucket : mesh.Buckets)
 			{
@@ -414,7 +415,7 @@ namespace TEN::Renderer
 		if (_isLocked)
 			return;
 
-		if (!DebugMode || (_debugPage != page && page != RendererDebugPage::None))
+		if (!DebugMode || (GetDebugPage() != page && page != RendererDebugPage::None))
 			return;
 
 		auto line = RendererLine3D{};
@@ -430,7 +431,7 @@ namespace TEN::Renderer
 		if (_isLocked)
 			return;
 
-		if (!DebugMode || (_debugPage != page && page != RendererDebugPage::None))
+		if (!DebugMode || (GetDebugPage() != page && page != RendererDebugPage::None))
 			return;
 
 		auto tri = RendererTriangle3D{};
@@ -445,7 +446,7 @@ namespace TEN::Renderer
 		if (_isLocked)
 			return;
 
-		if (!DebugMode || (_debugPage != page && page != RendererDebugPage::None))
+		if (!DebugMode || (GetDebugPage() != page && page != RendererDebugPage::None))
 			return;
 
 		auto rotMatrix = Matrix::CreateFromQuaternion(orient);
@@ -468,7 +469,7 @@ namespace TEN::Renderer
 		if (_isLocked)
 			return;
 
-		if (!DebugMode || (_debugPage != page && page != RendererDebugPage::None))
+		if (!DebugMode || (GetDebugPage() != page && page != RendererDebugPage::None))
 			return;
 
 		// Construct box.
@@ -564,7 +565,7 @@ namespace TEN::Renderer
 		if (_isLocked)
 			return;
 
-		if (!DebugMode || (_debugPage != page && page != RendererDebugPage::None))
+		if (!DebugMode || (GetDebugPage() != page && page != RendererDebugPage::None))
 			return;
 
 		auto box = BoundingBox((max + min) / 2, (max - min) / 2);
@@ -576,7 +577,7 @@ namespace TEN::Renderer
 		if (_isLocked)
 			return;
 
-		if (!DebugMode || (_debugPage != page && page != RendererDebugPage::None))
+		if (!DebugMode || (GetDebugPage() != page && page != RendererDebugPage::None))
 			return;
 
 		auto corners = std::array<Vector3, BOX_VERTEX_COUNT>{};
@@ -590,7 +591,7 @@ namespace TEN::Renderer
 		if (_isLocked)
 			return;
 
-		if (!DebugMode || (_debugPage != page && page != RendererDebugPage::None))
+		if (!DebugMode || (GetDebugPage() != page && page != RendererDebugPage::None))
 			return;
 
 		auto corners = std::array<Vector3, BOX_VERTEX_COUNT>{};
@@ -606,7 +607,7 @@ namespace TEN::Renderer
 		if (_isLocked)
 			return;
 
-		if (!DebugMode || (_debugPage != page && page != RendererDebugPage::None))
+		if (!DebugMode || (GetDebugPage() != page && page != RendererDebugPage::None))
 			return;
 
 		auto rotMatrix = Matrix::CreateFromQuaternion(orient);
@@ -658,7 +659,7 @@ namespace TEN::Renderer
 		if (_isLocked)
 			return;
 
-		if (!DebugMode || (_debugPage != page && page != RendererDebugPage::None))
+		if (!DebugMode || (GetDebugPage() != page && page != RendererDebugPage::None))
 			return;
 
 		auto rotMatrix = Matrix::CreateFromQuaternion(orient);
@@ -723,7 +724,7 @@ namespace TEN::Renderer
 		if (_isLocked)
 			return;
 
-		if (!DebugMode || (_debugPage != page && page != RendererDebugPage::None))
+		if (!DebugMode || (GetDebugPage() != page && page != RendererDebugPage::None))
 			return;
 
 		// Construct sphere.
@@ -798,7 +799,7 @@ namespace TEN::Renderer
 		if (_isLocked)
 			return;
 
-		if (!DebugMode || (_debugPage != page && page != RendererDebugPage::None))
+		if (!DebugMode || (GetDebugPage() != page && page != RendererDebugPage::None))
 			return;
 
 		AddDebugSphere(sphere.Center, sphere.Radius, color, page, isWireframe);
@@ -1127,8 +1128,8 @@ namespace TEN::Renderer
 		environment.CameraPosition = view.Camera.WorldPosition;
 		SetFrameFog(environment);
 		environment.Frame = GlobalCounter;
-		environment.InterpolatedFrame = (float)GlobalCounter + GetInterpolationFactor();
-		environment.InterpolationFactor = GetInterpolationFactor();
+		environment.InterpolatedFrame = (float)GlobalCounter + g_FrameClock.GetInterpolationFactor();
+		environment.InterpolationFactor = g_FrameClock.GetInterpolationFactor();
 		environment.IsCameraUnderwater = ((g_Level.Rooms[view.Camera.RoomNumber].flags & ENV_FLAG_WATER) != 0);
 		environment.IsAmbientOcclusionEnabled = (g_GameFlow->GetSettings()->Graphics.AmbientOcclusion && g_Configuration.EnableAmbientOcclusion);
 		environment.Tint = _postProcessTint;
@@ -1409,13 +1410,13 @@ namespace TEN::Renderer
 		auto sprite = RendererSpriteToDraw{};
 		sprite.Sprite = &_sprites[Objects[ID_DEFAULT_SPRITES].meshIndex + SPR_LENS_FLARE_3];
 		sprite.Type = SpriteType::CustomBillboard;
-		sprite.pos = renderView.Camera.WorldPosition + Vector3::Lerp(meteor.PrevPosition, meteor.Position, GetInterpolationFactor());
+		sprite.pos = renderView.Camera.WorldPosition + Vector3::Lerp(meteor.PrevPosition, meteor.Position, g_FrameClock.GetInterpolationFactor());
 		sprite.Rotation = 0;
 		sprite.Scale = 1;
 		sprite.Width = 2;
 		sprite.Height = 192;
 		sprite.ConstrainAxis = meteor.Direction;
-		sprite.color = Vector4(meteor.Color.x, meteor.Color.y, meteor.Color.z, Lerp(meteor.PrevFade, meteor.Fade, GetInterpolationFactor()) * alphaScale);
+		sprite.color = Vector4(meteor.Color.x, meteor.Color.y, meteor.Color.z, Lerp(meteor.PrevFade, meteor.Fade, g_FrameClock.GetInterpolationFactor()) * alphaScale);
 		sprite.c1 = sprite.c2 = sprite.c3 = sprite.c4 = sprite.color;
 		return sprite;
 	}
@@ -1540,7 +1541,7 @@ namespace TEN::Renderer
 	// Every present goes through here: the scene renderer composes its frame from the recorded 2D layer.
 	void Renderer::PresentFrame()
 	{
-		UpdateFrameRate();
+		g_FrameClock.RecordPresent();
 
 		if (Backend::g_SceneRenderer.IsActive())
 		{
@@ -1610,7 +1611,7 @@ namespace TEN::Renderer
 	// Blends the rendered camera between the previous and current game camera for high framerate.
 	void Renderer::InterpolateCamera(float interpFactor)
 	{
-		_interpolationFactor = interpFactor;
+		g_FrameClock.SetInterpolationFactor(interpFactor);
 
 		// Interpolation is skipped when disabled for the tick (camera cuts), to avoid sweeping between unrelated positions.
 		// Interpolate camera.

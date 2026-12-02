@@ -694,7 +694,7 @@ namespace TEN::Input
 		// Cycle pathfinding display.
 		static bool dbPathfindingCycle = true;
 		if (KeyMap[SDL_SCANCODE_TAB] && dbPathfindingCycle &&
-			g_Renderer.GetDebugPage() == RendererDebugPage::PathfindingStats)
+			GetDebugPage() == RendererDebugPage::PathfindingStats)
 		{
 			CyclePathfindingDisplay();
 		}

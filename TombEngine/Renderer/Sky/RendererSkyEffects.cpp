@@ -8,6 +8,7 @@
 #include "Renderer/Sky/SkyQuality.h"
 #include "Scripting/Include/Flow/ScriptInterfaceFlowHandler.h"
 #include "Scripting/Include/ScriptInterfaceLevel.h"
+#include "Specific/clock.h"
 #include "Specific/level.h"
 
 // CPU side of the sky effects: advances the cloud, atmosphere, god ray and dust storm state once per frame, fills
@@ -41,8 +42,8 @@ namespace TEN::Renderer
 	Matrix Renderer::GetHorizonWorldMatrix(int layer, const RenderView& view)
 	{
 		auto* level = g_GameFlow->GetLevel(CurrentLevel);
-		auto pos = Vector3::Lerp(level->GetHorizonPrevPosition(layer), level->GetHorizonPosition(layer), GetInterpolationFactor());
-		auto orient = EulerAngles::Lerp(level->GetHorizonPrevOrientation(layer), level->GetHorizonOrientation(layer), GetInterpolationFactor());
+		auto pos = Vector3::Lerp(level->GetHorizonPrevPosition(layer), level->GetHorizonPosition(layer), g_FrameClock.GetInterpolationFactor());
+		auto orient = EulerAngles::Lerp(level->GetHorizonPrevOrientation(layer), level->GetHorizonOrientation(layer), g_FrameClock.GetInterpolationFactor());
 		return (orient.ToRotationMatrix() * Matrix::CreateTranslation(pos) * Matrix::CreateTranslation(view.Camera.WorldPosition));
 	}
 
@@ -166,7 +167,7 @@ namespace TEN::Renderer
 	// motion of past frames. The 0.05 and 0.16 factors are the historical shader multipliers.
 	void Renderer::AdvanceCloudLayer(const CloudRenderSettings& settings, CloudRuntimeState& state)
 	{
-		float deltaTime = 1.0f / GetFrameRate();
+		float deltaTime = 1.0f / g_FrameClock.GetFrameRate();
 		float fbmScale = std::max(settings.AltoFbmScale, 0.001f);
 
 		if (!state.FreezeEvolution)

@@ -63,17 +63,17 @@ CollisionInfo LaraCollision = {};
 static void HandlePlayerDebug(const ItemInfo& item)
 {
 	// Collision stats.
-	if (g_Renderer.GetDebugPage() == RendererDebugPage::CollisionStats)
+	if (GetDebugPage() == RendererDebugPage::CollisionStats)
 	{
 		DrawNearbySectorFlags(item);
 	}
 	// Pathfinding stats.
-	else if (g_Renderer.GetDebugPage() == RendererDebugPage::PathfindingStats)
+	else if (GetDebugPage() == RendererDebugPage::PathfindingStats)
 	{
 		DrawPathfindingDebug(GetPointCollision(item).GetBottomSector().PathfindingBoxID);
 	}
 	// Collision mesh stats.
-	else if (g_Renderer.GetDebugPage() == RendererDebugPage::CollisionMeshStats)
+	else if (GetDebugPage() == RendererDebugPage::CollisionMeshStats)
 	{
 		auto bridgeItemNumbers = std::set<int>{};
 		const auto& room = g_Level.Rooms[Camera.pos.RoomNumber];
@@ -129,7 +129,7 @@ static void HandlePlayerDebug(const ItemInfo& item)
 		}
 	}
 	// Portal stats.
-	else if (g_Renderer.GetDebugPage() == RendererDebugPage::PortalStats)
+	else if (GetDebugPage() == RendererDebugPage::PortalStats)
 	{
 		const auto& room = g_Level.Rooms[Camera.pos.RoomNumber];
 		PrintDebugMessage("Portals in room %d: %d", Camera.pos.RoomNumber, room.Portals.size());

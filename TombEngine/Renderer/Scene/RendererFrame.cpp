@@ -15,6 +15,7 @@
 #include "Objects/Effects/LensFlare.h"
 #include "Renderer/Scene/RenderView.h"
 #include "Scripting/Include/Flow/ScriptInterfaceFlowHandler.h"
+#include "Specific/clock.h"
 #include "Specific/level.h"
 #include "Specific/trutils.h"
 
@@ -553,13 +554,13 @@ namespace TEN::Renderer
 			// Force interpolation only for player in player freeze mode.
 			bool forceValue = g_GameFlow->CurrentFreezeMode == FreezeMode::Player && item.ObjectNumber == ID_LARA;
 			// Fraction of the current game tick elapsed at render time; forceValue is true when the player is frozen but must keep interpolating.
-			float interpFactor = GetInterpolationFactor(forceValue);
+			float interpFactor = g_FrameClock.GetInterpolationFactor(forceValue);
 
 			newItem.InterpolatedPosition = Vector3::Lerp(newItem.PrevPosition, newItem.Position, interpFactor);
 			newItem.InterpolatedWorld = Matrix::Lerp(newItem.PrevWorld, newItem.World, interpFactor);
 			
 			for (int j = 0; j < BONE_COUNT_MAX; j++)
-				newItem.InterpolatedAnimationTransforms[j] = Matrix::Lerp(newItem.PrevAnimationTransforms[j], newItem.AnimationTransforms[j], GetInterpolationFactor(forceValue));
+				newItem.InterpolatedAnimationTransforms[j] = Matrix::Lerp(newItem.PrevAnimationTransforms[j], newItem.AnimationTransforms[j], g_FrameClock.GetInterpolationFactor(forceValue));
 
 			// Clip object by frustum only if it does not cast shadows and is not in mirror room, otherwise disappearing
 			// shadows or reflections may be seen if object gets out of frustum.
@@ -605,7 +606,7 @@ namespace TEN::Renderer
 			effect.PrevWorld = effect.World;
 		}
 
-		float interpFactor = GetInterpolationFactor();
+		float interpFactor = g_FrameClock.GetInterpolationFactor();
 		effect.InterpolatedPosition = Vector3::Lerp(effect.PrevPosition, effect.Position, interpFactor);
 		effect.InterpolatedWorld = Matrix::Lerp(effect.PrevWorld, effect.World, interpFactor);
 
@@ -640,7 +641,7 @@ namespace TEN::Renderer
 				rendererStatic.Color = nativeStatic.Color;
 				rendererStatic.OriginalSphere = Statics[rendererStatic.ObjectNumber].visibilityBox.ToLocalBoundingSphere();
 				rendererStatic.Pose = nativeStatic.Pose;
-				rendererStatic.Update(GetInterpolationFactor());
+				rendererStatic.Update(g_FrameClock.GetInterpolationFactor());
 
 				nativeStatic.Dirty = (rendererStatic.PrevPose != rendererStatic.Pose);
 			}

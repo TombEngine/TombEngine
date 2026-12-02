@@ -215,8 +215,6 @@ namespace TEN::Renderer
 
 		int _numInterleavedSortedGroups = 0;
 
-		RendererDebugPage _debugPage = RendererDebugPage::None;
-
 		// Times for debug
 
 		int _timeUpdate;
@@ -228,8 +226,6 @@ namespace TEN::Renderer
 		TEN::Benchmark::BenchmarkFrameStats _frameStats = {};
 		std::chrono::steady_clock::time_point _lastPresentTime = {};
 		const char* _benchmarkPassNames[TEN::Benchmark::BENCHMARK_GPU_PASSES_MAX] = {};
-		std::chrono::steady_clock::time_point _lastFrameTime   = {};
-		float                                 _frameRate       = 0.0f; // Presented frames per second, smoothed.
 		unsigned long long                    _framePaceTime   = 0;    // Start of the paced frame, in SDL nanosecond ticks.
 		float _fps;
 
@@ -309,10 +305,8 @@ namespace TEN::Renderer
 		// Transparency
 		std::vector<RendererSortKey> _sortKeysScratch;
 
-		// High framerate
+		// High framerate: the interpolation factor and the frame rate are read from g_FrameClock.
 
-		// Fraction of the current game tick elapsed at render time, set by InterpolateCamera (or RenderFreezeMode) and read through GetInterpolationFactor.
-		float _interpolationFactor = 0.0f;
 		bool  _graphicsSettingsChanged = false;
 
 		// Frame collection, lights and 2D layer helpers (RendererFrame.cpp, RendererHelper.cpp, RendererDraw.cpp, UI/).
@@ -348,7 +342,6 @@ namespace TEN::Renderer
 		void AddUiObjectMesh(const RendererMesh* mesh, const Matrix& world, const Matrix* bones = nullptr, int boneCount = 0);
 		void AddUiSkinMesh(const RendererObject& moveableObject, const RendererMesh* skinMesh, const Matrix& world);
 		void PresentFrame();
-		void UpdateFrameRate();
 		void PaceFrame();
 		void PrepareDynamicLight(RendererLight& light);
 		void PrepareLaserBarriers(RenderView& view);
@@ -689,11 +682,7 @@ namespace TEN::Renderer
 		std::string SaveScreenshot();
 		void SaveOldState();
 
-		float						GetFramerateMultiplier() const;
-		float						GetFrameRate() const;
-		float						GetInterpolationFactor(bool forceRawValue = false) const;
 		Vector2i					GetScreenResolution() const;
-		int							GetScreenRefreshRate() const;
 		std::optional<Vector2>		Get2DPosition(const Vector3& pos) const;
 		std::pair<Vector3, Vector3> GetRay(const Vector2& pos) const;
 		std::optional<std::pair<Vector2, Vector2>> GetDisplayItemBounds(const DisplayItem& item) const;
@@ -716,7 +705,6 @@ namespace TEN::Renderer
 		void SetGraphicsSettingsChanged();
 		void UpdateDumpScreenRenderTarget();
 
-		RendererDebugPage GetDebugPage() const;
 		void TogglePerformanceOverlay();
 		bool IsDebugOverlayVisible() const;
 	};

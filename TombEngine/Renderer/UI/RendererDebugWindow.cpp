@@ -769,7 +769,7 @@ namespace TEN::Renderer
 		int index = -1;
 		for (int i = 0; i < count; i++)
 		{
-			if (tabs[i].Page == _debugPage)
+			if (tabs[i].Page == GetDebugPage())
 				index = i;
 		}
 
@@ -800,7 +800,7 @@ namespace TEN::Renderer
 				index = -1;
 		}
 
-		_debugPage = (index >= 0) ? tabs[index].Page : RendererDebugPage::None;
+		SetDebugPage((index >= 0) ? tabs[index].Page : RendererDebugPage::None);
 		_debugPageSelectionFrames = 2;
 	}
 
@@ -819,13 +819,13 @@ namespace TEN::Renderer
 
 			if (hasTabBar)
 			{
-				auto flags = (isSelectionPending && tab.Page == _debugPage) ? ImGuiTabItemFlags_SetSelected : ImGuiTabItemFlags_None;
+				auto flags = (isSelectionPending && tab.Page == GetDebugPage()) ? ImGuiTabItemFlags_SetSelected : ImGuiTabItemFlags_None;
 				if (!ImGui::BeginTabItem(tab.Name, nullptr, flags))
 					continue;
 			}
 
 			if (!isSelectionPending)
-				_debugPage = tab.Page;
+				SetDebugPage(tab.Page);
 
 			(this->*tab.Draw)(view);
 			if (hasTabBar)
@@ -851,7 +851,7 @@ namespace TEN::Renderer
 		if (!BeginOverlayPanel("Debug pages", ImVec2(display.x - margin, margin), ImVec2(1.0f, 0.0f), ImVec2(width, 0.0f), ImVec2(width, height), &isOpen))
 		{
 			if (!isOpen)
-				_debugPage = RendererDebugPage::None;
+				SetDebugPage(RendererDebugPage::None);
 
 			return;
 		}
@@ -859,7 +859,7 @@ namespace TEN::Renderer
 		// Path of the current page and its position in the list.
 		for (int i = 0; i < (int)tabs.size(); i++)
 		{
-			if (tabs[i].Page == _debugPage)
+			if (tabs[i].Page == GetDebugPage())
 				ImGui::TextDisabled("%s > %s   (%d/%d)", tabs[i].Group, tabs[i].Name, i + 1, (int)tabs.size());
 		}
 
@@ -879,7 +879,7 @@ namespace TEN::Renderer
 
 				bool hasSelectedPage = false;
 				for (const auto& tab : tabs)
-					hasSelectedPage |= (strcmp(tab.Group, group) == 0 && tab.Page == _debugPage);
+					hasSelectedPage |= (strcmp(tab.Group, group) == 0 && tab.Page == GetDebugPage());
 
 				auto flags = (isSelectionPending && hasSelectedPage) ? ImGuiTabItemFlags_SetSelected : ImGuiTabItemFlags_None;
 				if (!ImGui::BeginTabItem(group, nullptr, flags))
@@ -900,7 +900,7 @@ namespace TEN::Renderer
 		ImGui::End();
 
 		if (!isOpen)
-			_debugPage = RendererDebugPage::None;
+			SetDebugPage(RendererDebugPage::None);
 	}
 
 	// Debug overlay: the performance panel, then the debug pages and messages while a page is active.
@@ -914,7 +914,7 @@ namespace TEN::Renderer
 		if (_isPerformanceOverlayVisible)
 			DrawPerformancePanel();
 
-		if (_debugPage == RendererDebugPage::None)
+		if (GetDebugPage() == RendererDebugPage::None)
 			return;
 
 		DrawDebugPagePanel(view);
@@ -932,6 +932,6 @@ namespace TEN::Renderer
 		if (!DebugMode || TEN::Benchmark::IsBenchmarkActive())
 			return false;
 
-		return (_isPerformanceOverlayVisible || _debugPage != RendererDebugPage::None);
+		return (_isPerformanceOverlayVisible || GetDebugPage() != RendererDebugPage::None);
 	}
 }

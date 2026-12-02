@@ -35,6 +35,7 @@
 #include "Renderer/Structures/RendererSprite2D.h"
 #include "Renderer/Structures/RendererSprite.h"
 #include "Scripting/Include/Flow/ScriptInterfaceFlowHandler.h"
+#include "Specific/clock.h"
 #include "Specific/level.h"
 
 using namespace TEN::Animation;
@@ -120,22 +121,22 @@ namespace TEN::Renderer
 				// Interpolate only if the beam is moving.
 				if (beam.IsDirty)
 				{
-					auto color = Color::Lerp(beam.OldColor, beamColor, GetInterpolationFactor());
+					auto color = Color::Lerp(beam.OldColor, beamColor, g_FrameClock.GetInterpolationFactor());
 
 					AddColoredQuad(
-						Vector3::Lerp(beam.OldVertices[i], v1, GetInterpolationFactor()),
+						Vector3::Lerp(beam.OldVertices[i], v1, g_FrameClock.GetInterpolationFactor()),
 						Vector3::Lerp(
 							beam.OldVertices[isLastSubdivision ? 0 : (i + 1)],
 							v2,
-							GetInterpolationFactor()),
+							g_FrameClock.GetInterpolationFactor()),
 						Vector3::Lerp(
 							beam.OldVertices[LaserBeamEffect::SUBDIVISION_COUNT + (isLastSubdivision ? 0 : (i + 1))],
 							v3,
-							GetInterpolationFactor()),
+							g_FrameClock.GetInterpolationFactor()),
 						Vector3::Lerp(
 							beam.OldVertices[LaserBeamEffect::SUBDIVISION_COUNT + i],
 							v4,
-							GetInterpolationFactor()),
+							g_FrameClock.GetInterpolationFactor()),
 						color, color, color, color,
 						BlendMode::Additive, view, SpriteRenderType::LaserBeam);
 				}
@@ -168,13 +169,13 @@ namespace TEN::Renderer
 						if (segment.Life <= 0.0f)
 							continue;
 
-						auto vertex0 = Vector3::Lerp(segment.PrevVertices[0], segment.Vertices[0], GetInterpolationFactor());
-						auto vertex1 = Vector3::Lerp(segment.PrevVertices[1], segment.Vertices[1], GetInterpolationFactor());
-						auto prevVertex0 = Vector3::Lerp(prevSegment.PrevVertices[0], prevSegment.Vertices[0], GetInterpolationFactor());
-						auto prevVertex1 = Vector3::Lerp(prevSegment.PrevVertices[1], prevSegment.Vertices[1], GetInterpolationFactor());
+						auto vertex0 = Vector3::Lerp(segment.PrevVertices[0], segment.Vertices[0], g_FrameClock.GetInterpolationFactor());
+						auto vertex1 = Vector3::Lerp(segment.PrevVertices[1], segment.Vertices[1], g_FrameClock.GetInterpolationFactor());
+						auto prevVertex0 = Vector3::Lerp(prevSegment.PrevVertices[0], prevSegment.Vertices[0], g_FrameClock.GetInterpolationFactor());
+						auto prevVertex1 = Vector3::Lerp(prevSegment.PrevVertices[1], prevSegment.Vertices[1], g_FrameClock.GetInterpolationFactor());
 
-						auto color = Vector4::Lerp(segment.PrevColor, segment.Color, GetInterpolationFactor());
-						auto prevColor = Vector4::Lerp(prevSegment.PrevColor, prevSegment.Color, GetInterpolationFactor());
+						auto color = Vector4::Lerp(segment.PrevColor, segment.Color, g_FrameClock.GetInterpolationFactor());
+						auto prevColor = Vector4::Lerp(prevSegment.PrevColor, prevSegment.Color, g_FrameClock.GetInterpolationFactor());
 
 						switch (streamer.GetFeatherMode())
 						{
@@ -241,14 +242,14 @@ namespace TEN::Renderer
 			if (laser.Life <= 0.0f)
 				continue;
 
-			auto color = Vector4::Lerp(laser.PrevColor, laser.Color, GetInterpolationFactor());
-			color.w = Lerp(laser.PrevOpacity, laser.Opacity, GetInterpolationFactor());
+			auto color = Vector4::Lerp(laser.PrevColor, laser.Color, g_FrameClock.GetInterpolationFactor());
+			color.w = Lerp(laser.PrevOpacity, laser.Opacity, g_FrameClock.GetInterpolationFactor());
 
-			auto laserTarget = Vector3::Lerp(laser.PrevTarget, laser.Target, GetInterpolationFactor());
+			auto laserTarget = Vector3::Lerp(laser.PrevTarget, laser.Target, g_FrameClock.GetInterpolationFactor());
 
 			// Knots are made relative to the laser target, so the range check below and the spline stay near the origin.
 			ElectricityKnots[0] = laserTarget;
-			ElectricityKnots[1] = Vector3::Lerp(laser.PrevOrigin, laser.Origin, GetInterpolationFactor());
+			ElectricityKnots[1] = Vector3::Lerp(laser.PrevOrigin, laser.Origin, g_FrameClock.GetInterpolationFactor());
 			
 			for (int j = 0; j < 2; j++)
 				ElectricityKnots[j] -= laserTarget;
@@ -295,13 +296,13 @@ namespace TEN::Renderer
 			if (arc.life <= 0)
 				continue;
 
-			ElectricityKnots[0] = Vector3::Lerp(arc.PrevPos1, arc.pos1, GetInterpolationFactor());
+			ElectricityKnots[0] = Vector3::Lerp(arc.PrevPos1, arc.pos1, g_FrameClock.GetInterpolationFactor());
 			// Knots 0 and 1, and 4 and 5, duplicate the arc end points.
-			ElectricityKnots[1] = Vector3::Lerp(arc.PrevPos1, arc.pos1, GetInterpolationFactor());
-			ElectricityKnots[2] = Vector3::Lerp(arc.PrevPos2, arc.pos2, GetInterpolationFactor());
-			ElectricityKnots[3] = Vector3::Lerp(arc.PrevPos3, arc.pos3, GetInterpolationFactor());
-			ElectricityKnots[4] = Vector3::Lerp(arc.PrevPos4, arc.pos4, GetInterpolationFactor());
-			ElectricityKnots[5] = Vector3::Lerp(arc.PrevPos4, arc.pos4, GetInterpolationFactor());
+			ElectricityKnots[1] = Vector3::Lerp(arc.PrevPos1, arc.pos1, g_FrameClock.GetInterpolationFactor());
+			ElectricityKnots[2] = Vector3::Lerp(arc.PrevPos2, arc.pos2, g_FrameClock.GetInterpolationFactor());
+			ElectricityKnots[3] = Vector3::Lerp(arc.PrevPos3, arc.pos3, g_FrameClock.GetInterpolationFactor());
+			ElectricityKnots[4] = Vector3::Lerp(arc.PrevPos4, arc.pos4, g_FrameClock.GetInterpolationFactor());
+			ElectricityKnots[5] = Vector3::Lerp(arc.PrevPos4, arc.pos4, g_FrameClock.GetInterpolationFactor());
 
 			// Knots are relative to the player position, matching the offset added back when building segments.
 			for (int j = 0; j < ElectricityKnots.size(); j++)
@@ -355,9 +356,9 @@ namespace TEN::Renderer
 						oldB = (arc.PrevLife * arc.PrevB) / 16;
 					}
 
-					r = (unsigned char)Lerp(oldR, r, GetInterpolationFactor());
-					g = (unsigned char)Lerp(oldG, g, GetInterpolationFactor());
-					b = (unsigned char)Lerp(oldB, b, GetInterpolationFactor());
+					r = (unsigned char)Lerp(oldR, r, g_FrameClock.GetInterpolationFactor());
+					g = (unsigned char)Lerp(oldG, g, g_FrameClock.GetInterpolationFactor());
+					b = (unsigned char)Lerp(oldB, b, g_FrameClock.GetInterpolationFactor());
 
 					AddSpriteBillboardConstrained(
 						&_sprites[Objects[ID_DEFAULT_SPRITES].meshIndex + SPR_LIGHTHING],
@@ -395,7 +396,7 @@ namespace TEN::Renderer
 			auto pos = Vector3::Lerp(
 				Vector3(firefly.PrevX, firefly.PrevY, firefly.PrevZ),
 				Vector3(firefly.Position.x, firefly.Position.y, firefly.Position.z),
-				GetInterpolationFactor());
+				g_FrameClock.GetInterpolationFactor());
 
 			// Disallow sprites out of bounds.
 			int spriteIndex = Objects[firefly.SpriteSeqID].meshIndex + firefly.SpriteID;
@@ -424,16 +425,16 @@ namespace TEN::Renderer
 				Vector3::Lerp(
 					Vector3(smoke.PrevPosition.x, smoke.PrevPosition.y, smoke.PrevPosition.z),
 					Vector3(smoke.position.x, smoke.position.y, smoke.position.z),
-					GetInterpolationFactor()),
+					g_FrameClock.GetInterpolationFactor()),
 				Vector4::Lerp(
 					Vector4(smoke.PrevShade / 255.0f, smoke.PrevShade / 255.0f, smoke.PrevShade / 255.0f, 1.0f),
 					Vector4(smoke.shade / 255.0f, smoke.shade / 255.0f, smoke.shade / 255.0f, 1.0f),
-					GetInterpolationFactor()),
-				TO_RAD(Lerp(smoke.PrevRotAng << 4, smoke.rotAng << 4, GetInterpolationFactor())),
-				Lerp(smoke.PrevScalar, smoke.scalar, GetInterpolationFactor()),
+					g_FrameClock.GetInterpolationFactor()),
+				TO_RAD(Lerp(smoke.PrevRotAng << 4, smoke.rotAng << 4, g_FrameClock.GetInterpolationFactor())),
+				Lerp(smoke.PrevScalar, smoke.scalar, g_FrameClock.GetInterpolationFactor()),
 				{
-					Lerp(smoke.PrevSize, smoke.size, GetInterpolationFactor()) * 4.0f,
-					Lerp(smoke.PrevSize, smoke.size, GetInterpolationFactor()) * 4.0f
+					Lerp(smoke.PrevSize, smoke.size, g_FrameClock.GetInterpolationFactor()) * 4.0f,
+					Lerp(smoke.PrevSize, smoke.size, g_FrameClock.GetInterpolationFactor()) * 4.0f
 				},
 				BlendMode::Additive, true, view);
 		}
@@ -446,7 +447,7 @@ namespace TEN::Renderer
 		{
 			auto oldFade = fire.PrevFade == 1 ? 1.0f : (float)(UCHAR_MAX - fire.PrevFade) / (float)UCHAR_MAX;
 			auto fade = fire.fade == 1 ? 1.0f : (float)(UCHAR_MAX - fire.fade) / (float)UCHAR_MAX;
-			fade = Lerp(oldFade, fade, GetInterpolationFactor());
+			fade = Lerp(oldFade, fade, g_FrameClock.GetInterpolationFactor());
 
 			for (int i = 0; i < MAX_SPARKS_FIRE; i++) 
 			{
@@ -465,7 +466,7 @@ namespace TEN::Renderer
 							spark->color.y / (float)UCHAR_MAX * fade,
 							spark->color.z / (float)UCHAR_MAX * fade,
 							1.0f),
-						GetInterpolationFactor());
+						g_FrameClock.GetInterpolationFactor());
 
 					// Influence flame color with object color via chroma modulation.
 					if (fire.color != NEUTRAL_COLOR)
@@ -484,16 +485,16 @@ namespace TEN::Renderer
 							fire.position.x + spark->position.x * fire.size / 2,
 							fire.position.y + spark->position.y * fire.size / 2,
 							fire.position.z + spark->position.z * fire.size / 2),
-						GetInterpolationFactor());
+						g_FrameClock.GetInterpolationFactor());
 
 					short prevOrientation = spark->PrevRotAng << 4;
 					short currentOrientation = spark->rotAng << 4;
-					auto orientation = TO_RAD(prevOrientation + Geometry::GetShortestAngle(prevOrientation, currentOrientation) * GetInterpolationFactor());
-					auto scalar = Lerp(spark->PrevScalar, spark->scalar, GetInterpolationFactor());
+					auto orientation = TO_RAD(prevOrientation + Geometry::GetShortestAngle(prevOrientation, currentOrientation) * g_FrameClock.GetInterpolationFactor());
+					auto scalar = Lerp(spark->PrevScalar, spark->scalar, g_FrameClock.GetInterpolationFactor());
 					auto size = Vector2::Lerp(
 						Vector2(fire.PrevSize * spark->PrevSize, fire.PrevSize * spark->PrevSize),
 						Vector2(fire.size * spark->size, fire.size * spark->size),
-						GetInterpolationFactor());
+						g_FrameClock.GetInterpolationFactor());
 
 					AddSpriteBillboard(&_sprites[spark->def], position, color, orientation, scalar, size, BlendMode::Additive, true, view);
 
@@ -528,7 +529,7 @@ namespace TEN::Renderer
 				auto pos = Vector3::Lerp(
 					Vector3(particle.PrevX, particle.PrevY, particle.PrevZ),
 					Vector3(particle.x, particle.y, particle.z),
-					GetInterpolationFactor());
+					g_FrameClock.GetInterpolationFactor());
 
 				if (particle.flags & SP_FX)
 				{
@@ -554,8 +555,8 @@ namespace TEN::Renderer
 						newEffect.PrevWorld = newEffect.World;
 					}
 
-					newEffect.InterpolatedPosition = Vector3::Lerp(newEffect.PrevPosition, newEffect.Position, GetInterpolationFactor());
-					newEffect.InterpolatedWorld = Matrix::Lerp(newEffect.PrevWorld, newEffect.World, GetInterpolationFactor());
+					newEffect.InterpolatedPosition = Vector3::Lerp(newEffect.PrevPosition, newEffect.Position, g_FrameClock.GetInterpolationFactor());
+					newEffect.InterpolatedWorld = Matrix::Lerp(newEffect.PrevWorld, newEffect.World, g_FrameClock.GetInterpolationFactor());
 
 					pos += newEffect.InterpolatedPosition;
 
@@ -682,7 +683,7 @@ namespace TEN::Renderer
 				auto pos = Vector3::Lerp(
 					Vector3(particle.PrevX, particle.PrevY, particle.PrevZ),
 					Vector3(particle.x, particle.y, particle.z),
-					GetInterpolationFactor());
+					g_FrameClock.GetInterpolationFactor());
 
 				auto axis = Vector3(particle.xVel, particle.yVel, particle.zVel);
 				axis.Normalize();
@@ -735,7 +736,7 @@ namespace TEN::Renderer
 				}
 			}
 
-			color = (unsigned char)Lerp(prevColor, color, GetInterpolationFactor());
+			color = (unsigned char)Lerp(prevColor, color, g_FrameClock.GetInterpolationFactor());
 
 			float xInner;
 			float zInner;
@@ -748,8 +749,8 @@ namespace TEN::Renderer
 			float yInner = splash.Position.y;
 			float yOuter = splash.Position.y - splash.height;
 
-			float innerRadius = Lerp(splash.PrevInnerRadius, splash.InnerRadius, GetInterpolationFactor());
-			float outerRadius = Lerp(splash.PrevOuterRadius, splash.OuterRadius, GetInterpolationFactor());
+			float innerRadius = Lerp(splash.PrevInnerRadius, splash.InnerRadius, g_FrameClock.GetInterpolationFactor());
+			float outerRadius = Lerp(splash.PrevOuterRadius, splash.OuterRadius, g_FrameClock.GetInterpolationFactor());
 
 			for (int i = 0; i < POINT_COUNT; i++) 
 			{
@@ -799,11 +800,11 @@ namespace TEN::Renderer
 
 			AddSpriteBillboard(
 				&_sprites[Objects[ID_DEFAULT_SPRITES].meshIndex + bubble.SpriteIndex],
-				Vector3::Lerp(bubble.PrevPosition, bubble.Position, GetInterpolationFactor()),
-				Vector4::Lerp(bubble.PrevColor, bubble.Color, GetInterpolationFactor()),
+				Vector3::Lerp(bubble.PrevPosition, bubble.Position, g_FrameClock.GetInterpolationFactor()),
+				Vector4::Lerp(bubble.PrevColor, bubble.Color, g_FrameClock.GetInterpolationFactor()),
 				0.0f,
 				1.0f,
-				Vector2::Lerp(bubble.PrevSize, bubble.Size, GetInterpolationFactor()) / 2,
+				Vector2::Lerp(bubble.PrevSize, bubble.Size, g_FrameClock.GetInterpolationFactor()) / 2,
 				BlendMode::Additive, true, view);
 		}
 	}
@@ -829,10 +830,10 @@ namespace TEN::Renderer
 
 			AddSpriteBillboardConstrained(
 				&_sprites[Objects[ID_DRIP_SPRITE].meshIndex],
-				Vector3::Lerp(drip.PrevPosition, drip.Position, GetInterpolationFactor()),
-				Vector4::Lerp(drip.PrevColor, drip.Color, GetInterpolationFactor()),
-				0.0f, 1.0f, Vector2::Lerp(drip.PrevSize, drip.Size, GetInterpolationFactor()),
-				BlendMode::Additive, -Vector3::Lerp(prevAxis, axis, GetInterpolationFactor()), false, view);
+				Vector3::Lerp(drip.PrevPosition, drip.Position, g_FrameClock.GetInterpolationFactor()),
+				Vector4::Lerp(drip.PrevColor, drip.Color, g_FrameClock.GetInterpolationFactor()),
+				0.0f, 1.0f, Vector2::Lerp(drip.PrevSize, drip.Size, g_FrameClock.GetInterpolationFactor()),
+				BlendMode::Additive, -Vector3::Lerp(prevAxis, axis, g_FrameClock.GetInterpolationFactor()), false, view);
 		}
 	}
 
@@ -857,9 +858,9 @@ namespace TEN::Renderer
 
 			AddSpriteBillboardConstrainedLookAt(
 				&_sprites[ripple.SpriteIndex],
-				Vector3::Lerp(ripple.PrevPosition, ripple.Position, GetInterpolationFactor()),
-				Vector4::Lerp(oldColor, color, GetInterpolationFactor()),
-				0.0f, 1.0f, Vector2(Lerp(ripple.PrevSize, ripple.Size, GetInterpolationFactor()) * 2),
+				Vector3::Lerp(ripple.PrevPosition, ripple.Position, g_FrameClock.GetInterpolationFactor()),
+				Vector4::Lerp(oldColor, color, g_FrameClock.GetInterpolationFactor()),
+				0.0f, 1.0f, Vector2(Lerp(ripple.PrevSize, ripple.Size, g_FrameClock.GetInterpolationFactor()) * 2),
 				BlendMode::Additive, ripple.Normal, true, view);
 		}
 	}
@@ -885,12 +886,12 @@ namespace TEN::Renderer
 
 			AddSpriteBillboard(
 				&_sprites[uwBlood.SpriteIndex],
-				Vector3::Lerp(uwBlood.PrevPosition, uwBlood.Position, GetInterpolationFactor()),
-				Vector4::Lerp(oldColor, color, GetInterpolationFactor()),
+				Vector3::Lerp(uwBlood.PrevPosition, uwBlood.Position, g_FrameClock.GetInterpolationFactor()),
+				Vector4::Lerp(oldColor, color, g_FrameClock.GetInterpolationFactor()),
 				0.0f, 1.0f,
 				Vector2(
-					Lerp(uwBlood.PrevSize, uwBlood.Size, GetInterpolationFactor()),
-					Lerp(uwBlood.PrevSize, uwBlood.Size, GetInterpolationFactor())) * 2 * bloodSize,
+					Lerp(uwBlood.PrevSize, uwBlood.Size, g_FrameClock.GetInterpolationFactor()),
+					Lerp(uwBlood.PrevSize, uwBlood.Size, g_FrameClock.GetInterpolationFactor())) * 2 * bloodSize,
 				bloodBlendMode, true, view);
 		}
 	}
@@ -927,8 +928,8 @@ namespace TEN::Renderer
 
 			auto pos = Vector3(shockwave->x, shockwave->y, shockwave->z);
 
-			float innerRadius = Lerp(shockwave->PrevInnerRad, shockwave->innerRad, GetInterpolationFactor());
-			float outerRadius = Lerp(shockwave->PrevOuterRad, shockwave->outerRad, GetInterpolationFactor());
+			float innerRadius = Lerp(shockwave->PrevInnerRad, shockwave->innerRad, g_FrameClock.GetInterpolationFactor());
+			float outerRadius = Lerp(shockwave->PrevOuterRad, shockwave->outerRad, g_FrameClock.GetInterpolationFactor());
 
 			// First edge of the ring.
 			if (shockwave->style == (int)ShockwaveStyle::Normal)
@@ -1097,16 +1098,16 @@ namespace TEN::Renderer
 					Vector3::Lerp(
 						Vector3(blood->PrevPosition.x, blood->PrevPosition.y, blood->PrevPosition.z),
 						Vector3(blood->x, blood->y, blood->z),
-						GetInterpolationFactor()),
+						g_FrameClock.GetInterpolationFactor()),
 					Vector4::Lerp(
 						DrawEffectHelpers::ScaleBloodColor(bloodColor, blood->PrevShade / 255.0f),
 						DrawEffectHelpers::ScaleBloodColor(bloodColor, blood->shade / 255.0f),
-						GetInterpolationFactor()),
-					TO_RAD(Lerp(blood->PrevRotAng << 4, blood->rotAng << 4, GetInterpolationFactor())),
+						g_FrameClock.GetInterpolationFactor()),
+					TO_RAD(Lerp(blood->PrevRotAng << 4, blood->rotAng << 4, g_FrameClock.GetInterpolationFactor())),
 					1.0f,
 					Vector2(
-						Lerp(blood->PrevSize, blood->size, GetInterpolationFactor()) * 8.0f,
-						Lerp(blood->PrevSize, blood->size, GetInterpolationFactor()) * 8.0f) * bloodSize,
+						Lerp(blood->PrevSize, blood->size, g_FrameClock.GetInterpolationFactor()) * 8.0f,
+						Lerp(blood->PrevSize, blood->size, g_FrameClock.GetInterpolationFactor()) * 8.0f) * bloodSize,
 					bloodBlendMode, true, view);
 			}
 		}
@@ -1126,8 +1127,8 @@ namespace TEN::Renderer
 			if (!part.Enabled)
 				continue;
 
-			auto pos  = Vector3::Lerp(part.PrevPosition, part.Position, GetInterpolationFactor());
-			auto size = Lerp(part.PrevSize, part.Size, GetInterpolationFactor());
+			auto pos  = Vector3::Lerp(part.PrevPosition, part.Position, g_FrameClock.GetInterpolationFactor());
+			auto size = Lerp(part.PrevSize, part.Size, g_FrameClock.GetInterpolationFactor());
 
 			// Underwater dust does not need clustering.
 			if (part.Type == WeatherType::None)
@@ -1299,13 +1300,13 @@ namespace TEN::Renderer
 
 			AddSpriteBillboard(
 				&_sprites[Objects[ID_SMOKE_SPRITES].meshIndex + smoke.sprite],
-				Vector3::Lerp(smoke.PrevPosition, smoke.position, GetInterpolationFactor()),
-				Vector4::Lerp(smoke.PrevColor, smoke.color, GetInterpolationFactor()),
-				Lerp(smoke.PrevRotation, smoke.rotation, GetInterpolationFactor()),
+				Vector3::Lerp(smoke.PrevPosition, smoke.position, g_FrameClock.GetInterpolationFactor()),
+				Vector4::Lerp(smoke.PrevColor, smoke.color, g_FrameClock.GetInterpolationFactor()),
+				Lerp(smoke.PrevRotation, smoke.rotation, g_FrameClock.GetInterpolationFactor()),
 				1.0f,
 				Vector2(
-					Lerp(smoke.PrevSize, smoke.size, GetInterpolationFactor()),
-					Lerp(smoke.PrevSize, smoke.size, GetInterpolationFactor())),
+					Lerp(smoke.PrevSize, smoke.size, g_FrameClock.GetInterpolationFactor()),
+					Lerp(smoke.PrevSize, smoke.size, g_FrameClock.GetInterpolationFactor())),
 				BlendMode::AlphaBlend, true, view);
 		}
 	}
@@ -1326,7 +1327,7 @@ namespace TEN::Renderer
 			s.PrevVelocity.Normalize(prevVelocity);
 			s.velocity.Normalize(velocity);
 
-			velocity = Vector3::Lerp(prevVelocity, velocity, GetInterpolationFactor());
+			velocity = Vector3::Lerp(prevVelocity, velocity, g_FrameClock.GetInterpolationFactor());
 			velocity.Normalize();
 
 			float normalizedLife = s.age / s.life;
@@ -1335,7 +1336,7 @@ namespace TEN::Renderer
 
 			AddSpriteBillboardConstrained(
 				&_sprites[Objects[ID_SPARK_SPRITE].meshIndex],
-				Vector3::Lerp(s.PrevPosition, s.pos, GetInterpolationFactor()),
+				Vector3::Lerp(s.PrevPosition, s.pos, g_FrameClock.GetInterpolationFactor()),
 				color, 
 				0, 1,
 				Vector2(
@@ -1360,13 +1361,13 @@ namespace TEN::Renderer
 
 			AddSpriteBillboard(
 				&_sprites[Objects[ID_EXPLOSION_SPRITES].meshIndex + exp.sprite], 
-				Vector3::Lerp(exp.oldPos, exp.pos, GetInterpolationFactor()),
-				Vector4::Lerp(exp.oldTint, exp.tint, GetInterpolationFactor()),
-				Lerp(exp.oldRotation, exp.rotation, GetInterpolationFactor()),
+				Vector3::Lerp(exp.oldPos, exp.pos, g_FrameClock.GetInterpolationFactor()),
+				Vector4::Lerp(exp.oldTint, exp.tint, g_FrameClock.GetInterpolationFactor()),
+				Lerp(exp.oldRotation, exp.rotation, g_FrameClock.GetInterpolationFactor()),
 				1.0f,
 				Vector2(
-					Lerp(exp.oldSize, exp.size, GetInterpolationFactor()),
-					Lerp(exp.oldSize, exp.size, GetInterpolationFactor())),
+					Lerp(exp.oldSize, exp.size, g_FrameClock.GetInterpolationFactor()),
+					Lerp(exp.oldSize, exp.size, g_FrameClock.GetInterpolationFactor())),
 				BlendMode::Additive, true, view);
 		}
 	}
@@ -1385,11 +1386,11 @@ namespace TEN::Renderer
 
 			AddSpriteBillboard(
 				&_sprites[Objects[part.sequence].meshIndex + part.sprite],
-				Vector3::Lerp(part.PrevWorldPosition, part.worldPosition, GetInterpolationFactor()),
+				Vector3::Lerp(part.PrevWorldPosition, part.worldPosition, g_FrameClock.GetInterpolationFactor()),
 				Color(1.0f, 1.0f, 1.0f), 0, 1.0f,
 				Vector2(
-					Lerp(part.PrevSize, part.size, GetInterpolationFactor()),
-					Lerp(part.PrevSize, part.size, GetInterpolationFactor()) / 2),
+					Lerp(part.PrevSize, part.size, g_FrameClock.GetInterpolationFactor()),
+					Lerp(part.PrevSize, part.size, g_FrameClock.GetInterpolationFactor()) / 2),
 				BlendMode::AlphaBlend, true, view);
 		}
 	}
@@ -1426,14 +1427,14 @@ namespace TEN::Renderer
 				if (Objects[p.ObjectID].nmeshes >= 0)
 					continue;
 
-				auto interpPos = Vector3::Lerp(p.PrevPosition, p.Position, GetInterpolationFactor());
+				auto interpPos = Vector3::Lerp(p.PrevPosition, p.Position, g_FrameClock.GetInterpolationFactor());
 
 				float dist = Vector3::Distance(interpPos, view.Camera.WorldPosition);
 				if (dist > DEFAULT_RENDER_DISTANCE)
 					continue;
 
-				auto interpSize     = Lerp(p.PrevSize, p.Size, GetInterpolationFactor());
-				auto interpRotation = Lerp(p.PrevRotation, p.Rotation, GetInterpolationFactor());
+				auto interpSize     = Lerp(p.PrevSize, p.Size, g_FrameClock.GetInterpolationFactor());
+				auto interpRotation = Lerp(p.PrevRotation, p.Rotation, g_FrameClock.GetInterpolationFactor());
 
 				int spriteCount        = std::max(1, abs(Objects[p.ObjectID].nmeshes));
 				int clampedSpriteIndex = std::clamp(p.SubIndex, 0, spriteCount - 1);

@@ -51,6 +51,12 @@ namespace TEN::Debug
 		}
 	};
 
+	// Debug page shown by the debug overlay. Game code reads it to decide which debug information to draw; the
+	// renderer changes it from the page shortcuts and the tabs of its debug window.
+
+	RendererDebugPage GetDebugPage();
+	void			  SetDebugPage(RendererDebugPage page);
+
 	// Timers
 
 	void StartDebugTimer();
