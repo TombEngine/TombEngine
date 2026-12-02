@@ -8,6 +8,7 @@
 #include "Game/control/box.h"
 #include "Game/control/control.h"
 #include "Game/control/lot.h"
+#include "Game/Hud/Hud.h"
 #include "Game/items.h"
 #include "Game/Lara/lara.h"
 #include "Game/Lara/lara_helpers.h"
@@ -296,20 +297,17 @@ namespace TEN::Entities::Generic
 		return pos;
 	}
 
-	int LadderObject::GetAttachmentHeight(int positionY, int topOffset, int baseOffset) const
+	int LadderObject::GetAttachmentHeight(int positionY, int topOffset) const
 	{
-		int step = (int)LADDER_STEP_HEIGHT;
-		int baseY = GetBasePosition().y + baseOffset;
+		constexpr int STEP = (int)LADDER_STEP_HEIGHT;
 
-		// Snap to the closest rung.
-		int relY = positionY - baseY;
-
-		// Never grab above the height where the top dismount can fire.
-		int topGrabY = _topY + topOffset;
-		int targetY = baseY + std::max(relY, topGrabY);
+		// Never grab above the height where the top dismount can fire. Both values are in the same (world)
+		// space, so the limit does not need to be rebased onto the requested position.
+		int topGrabY = GetTopPosition().y + topOffset;
+		int targetY = std::max(positionY, topGrabY);
 
 		// Re-anchor the result to the grid.
-		int output = (int)RoundToStep((float)targetY, (float)step);
+		int output = (int)RoundToStep((float)targetY, (float)STEP);
 
 		// Global height. Callers convert it to the collided item's space via (result - itemY).
 		return output;
@@ -542,7 +540,7 @@ namespace TEN::Entities::Generic
 
 	static void SetPlayerLadderAirGrabInteraction(ItemInfo& interactor, ItemInfo&)
 	{
-		SetAnimation(&interactor, LA_LADDER_MOUNT_JUMP_UP);
+		SetAnimation(&interactor, LA_LADDER_MOUNT_JUMP_UP, 0, 4);
 		interactor.Animation.IsAirborne = false;
 	}
 
@@ -649,7 +647,7 @@ namespace TEN::Entities::Generic
 			auto& ladder = GetLadderObject(ladderItem);
 
 			// Snap her feet to the rung closest to her current height.
-			int attachmentY = ladder.GetAttachmentHeight(playerItem.Pose.Position.y, LARA_HEIGHT_STRETCH + LADDER_STEP_HEIGHT, -LARA_HEIGHT_STRETCH);
+			int attachmentY = ladder.GetAttachmentHeight(playerItem.Pose.Position.y, LARA_HEIGHT_STRETCH + LADDER_STEP_HEIGHT);
 			auto extraPosOffset = Vector3i(0, attachmentY - ladderItem.Pose.Position.y, bounds.Z1);
 
 			SetInteraction(playerItem, ladderItem, LadderMountFrontBasis, SetPlayerLadderAirGrabInteraction, InteractionBasisType::Latch, extraPosOffset);
@@ -661,7 +659,7 @@ namespace TEN::Entities::Generic
 			auto& ladder = GetLadderObject(ladderItem);
 
 			// Snap her feet to the rung closest to her current height.
-			int attachmentY = ladder.GetAttachmentHeight(playerItem.Pose.Position.y, LARA_HEIGHT_STRETCH + LADDER_STEP_HEIGHT, -LARA_HEIGHT_STRETCH);
+			int attachmentY = ladder.GetAttachmentHeight(playerItem.Pose.Position.y, LARA_HEIGHT_STRETCH + LADDER_STEP_HEIGHT);
 			auto extraPosOffset = Vector3i(0, attachmentY - ladderItem.Pose.Position.y, bounds.Z2);
 
 			SetInteraction(playerItem, ladderItem, LadderMountBackBasis, SetPlayerLadderAirGrabInteraction, InteractionBasisType::Latch, extraPosOffset);
@@ -672,7 +670,7 @@ namespace TEN::Entities::Generic
 			auto& ladder = GetLadderObject(ladderItem);
 
 			// Snap her feet to the rung closest to her current height.
-			int attachmentY = ladder.GetAttachmentHeight(playerItem.Pose.Position.y, LARA_HEIGHT_STRETCH + LADDER_STEP_HEIGHT, -LARA_HEIGHT_STRETCH);
+			int attachmentY = ladder.GetAttachmentHeight(playerItem.Pose.Position.y, LARA_HEIGHT_STRETCH + LADDER_STEP_HEIGHT);
 			auto extraPosOffset = Vector3i(0, attachmentY - ladderItem.Pose.Position.y, bounds.Z1);
 
 			SetInteraction(playerItem, ladderItem, LadderMountFrontBasis, SetPlayerLadderAirReachInteraction, InteractionBasisType::Latch, extraPosOffset);
@@ -684,7 +682,7 @@ namespace TEN::Entities::Generic
 			auto& ladder = GetLadderObject(ladderItem);
 
 			// Snap her feet to the rung closest to her current height.
-			int attachmentY = ladder.GetAttachmentHeight(playerItem.Pose.Position.y, LARA_HEIGHT_STRETCH + LADDER_STEP_HEIGHT, -LARA_HEIGHT_STRETCH);
+			int attachmentY = ladder.GetAttachmentHeight(playerItem.Pose.Position.y, LARA_HEIGHT_STRETCH + LADDER_STEP_HEIGHT);
 			auto extraPosOffset = Vector3i(0, attachmentY - ladderItem.Pose.Position.y, bounds.Z2);
 
 			SetInteraction(playerItem, ladderItem, LadderMountBackBasis, SetPlayerLadderAirReachInteraction, InteractionBasisType::Latch, extraPosOffset);
@@ -735,6 +733,8 @@ namespace TEN::Entities::Generic
 
 		if (g_Renderer.GetDebugPage() == RendererDebugPage::CollisionStats)
 			DrawLadderDebug(ladderItem);
+
+		g_Hud.InteractionHighlighter.Test(*playerItem, ladderItem);
 
 		// Try to mount the ladder.
 		auto mountType = GetLadderMountType(ladderItem, *playerItem);

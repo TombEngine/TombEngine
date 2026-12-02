@@ -31,9 +31,9 @@ namespace TEN::Entities::Generic
 		Vector3i GetBasePosition() const;
 		Vector3i GetTopPosition() const;
 
-		// Resolves a world Y position to the rung the player should snap to. Never returns a height above
-		// the point where the top dismount can fire.
-		int GetAttachmentHeight(int positionY, int topOffset = 0, int bottomOffset = 0) const;
+		// Resolves a world Y position to the rung the player should snap to. Her feet are never placed higher
+		// than the ladder top plus topOffset.
+		int GetAttachmentHeight(int positionY, int topOffset = 0) const;
 
 		// Test whether a world Y position lies between the top and the bottom of the ladder stack.
 		bool IsHeightWithin(int positionY) const;
