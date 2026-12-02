@@ -37,6 +37,10 @@ namespace TEN::Entities::Generic
 	constexpr auto LADDER_STEP_HEIGHT = CLICK(0.5f);
 	constexpr auto PLAYER_MOUNT_LEAN_ANGLE_THRESHOLD = LARA_LEAN_MAX;
 
+	// Largest vertical offset an air grab may apply. The grab bypasses gravity and snaps her straight onto
+	// the rung, so a bigger offset would read as a teleport.
+	constexpr auto AIR_GRAB_SNAP_DIST_MAX = CLICK(1);
+
 	enum class LadderMountType
 	{
 		None,
@@ -410,6 +414,15 @@ namespace TEN::Entities::Generic
 		return true;
 	}
 
+	// The air grab snaps her onto the rung resolved by GetAttachmentHeight, so only allow it while that
+	// rung is close enough to her current height.
+	static bool TestLadderAirGrabReach(const LadderObject& ladder, const ItemInfo& playerItem)
+	{
+		int attachmentY = ladder.GetAttachmentHeight(playerItem.Pose.Position.y, LARA_HEIGHT_STRETCH + LADDER_STEP_HEIGHT);
+
+		return (abs(attachmentY - playerItem.Pose.Position.y) <= AIR_GRAB_SNAP_DIST_MAX);
+	}
+
 	static LadderMountType GetLadderMountType(ItemInfo& ladderItem, const ItemInfo& playerItem)
 	{
 		auto bounds = GameBoundingBox(&ladderItem);
@@ -420,6 +433,10 @@ namespace TEN::Entities::Generic
 		if (TestLadderMount(ladderItem, playerItem, LadderMountContext::Air))
 		{
 			if (playerItem.Animation.Velocity.y <= 0.0f)
+				return LadderMountType::None;
+
+			// Reject grabs that would need a large vertical snap.
+			if (!TestLadderAirGrabReach(GetLadderObject(ladderItem), playerItem))
 				return LadderMountType::None;
 
 			bool isJumpUp = (playerItem.Animation.ActiveState == LS_JUMP_UP);
