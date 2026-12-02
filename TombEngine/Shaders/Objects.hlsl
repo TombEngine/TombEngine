@@ -289,9 +289,8 @@ InventoryOutput PSInventory(PixelInput input)
     return output;
 }
 
-// Shadow map pass: writes the light space depth; the alpha test keeps cut-out geometry out of the shadow.
-float PSShadow(PixelInput input) : SV_TARGET
+// Shadow map pass: the depth buffer holds the light space depth; the alpha test keeps cut-out geometry out of the shadow.
+void PSShadow(PixelInput input)
 {
     clip(SampleColorMap(ApplyUVScroll(input.UV, input.UVScroll)).a - AlphaThreshold);
-    return input.Position.z;
 }

@@ -1,6 +1,6 @@
 // Shadow map ("Shadow map" in FRAME_PASSES, the first pass of the frame): the shadow casting objects are drawn into
-// the six faces of an omnidirectional cube map around the shadow light (point or spot), stored as an R32 float array
-// of the configured size. The scene pass samples it through the shadow uniforms, which also carry the frontend shadow
+// the six faces of an omnidirectional cube map around the shadow light (point or spot), stored as a depth array of the
+// configured size and sampled with a comparison sampler. The scene pass samples it through the shadow uniforms, which also carry the frontend shadow
 // spheres. Skipped when shadows are disabled or no caster was collected.
 
 #include "framework.h"
@@ -23,52 +23,62 @@ namespace TEN::Renderer::Backend
     // Near plane of the cube face projections, in world units.
     constexpr auto SHADOW_NEAR_PLANE = 16.0f;
 
-    // Shadow pixel shader of objects, the dummy shadow map and the shadow map of the default size.
+    // Shadow pixel shader of objects, the comparison sampler, the dummy shadow map and the shadow map of the default size.
     bool SceneRenderer::CreateShadowResources()
     {
         _objectsShadowPixelShader = LoadShader(*_device, _shaderDirectory, "Objects", "PSShadow");
         if (_objectsShadowPixelShader == nullptr)
             return false;
 
-        // Bound in place of the shadow map while the shadow map itself is the render target.
+        // Bilinear LessOrEqual comparison: each tap filters the lit fraction of four texels.
+        auto samplerDesc = SamplerDesc{};
+        samplerDesc.MipFilter = Filter::Nearest;
+        samplerDesc.AddressU = samplerDesc.AddressV = samplerDesc.AddressW = AddressMode::ClampToEdge;
+        samplerDesc.EnableCompare = true;
+        samplerDesc.Compare = CompareOp::LessOrEqual;
+        samplerDesc.MaxLod = 0.0f;
+        samplerDesc.Name = "ShadowComparison";
+        _shadowSampler = _device->CreateSampler(samplerDesc);
+
+        // Bound in place of the shadow map while the shadow map itself is the depth target.
+        _dummyShadowMap = CreateShadowDepthArray(1, "Shadow.Dummy");
+
+        // Color array bound in place of the sky reflections when no material reflects the sky.
         auto dummyDesc = TextureDesc{};
         dummyDesc.Type = TextureType::Texture2DArray;
-        dummyDesc.DepthOrLayers = 6;
-        dummyDesc.Format = PixelFormat::R32Float;
+        dummyDesc.DepthOrLayers = 2;
+        dummyDesc.Format = PixelFormat::RGBA8Unorm;
         dummyDesc.Usage = TextureUsage::ColorTarget | TextureUsage::Sampler;
-        dummyDesc.Name = "Shadow.Dummy";
-        _dummyShadowMap = _device->CreateTexture(dummyDesc);
+        dummyDesc.Name = "Dummy.TextureArray";
+        _dummyTextureArray = _device->CreateTexture(dummyDesc);
 
-        return (_dummyShadowMap != nullptr && EnsureShadowMap(GameConfiguration::DEFAULT_SHADOW_MAP_SIZE));
+        return (_shadowSampler != nullptr && _dummyShadowMap != nullptr && _dummyTextureArray != nullptr &&
+                EnsureShadowMap(GameConfiguration::DEFAULT_SHADOW_MAP_SIZE));
     }
 
-    // One R32 float layer per cube face, plus a depth buffer reused by every face. SDL GPU does not allow depth
-    // array targets, so the depth is written as color and compared in the shader. Recreated when the size changes.
+    // Six depth layers, one per cube face, written as depth targets and sampled by the comparison sampler.
+    std::unique_ptr<ITexture> SceneRenderer::CreateShadowDepthArray(int size, const char* name)
+    {
+        auto desc = TextureDesc{};
+        desc.Type = TextureType::Texture2DArray;
+        desc.Width = size;
+        desc.Height = size;
+        desc.DepthOrLayers = 6;
+        desc.Format = PixelFormat::D32Float;
+        desc.Usage = TextureUsage::DepthStencilTarget | TextureUsage::Sampler;
+        desc.Name = name;
+        return _device->CreateTexture(desc);
+    }
+
+    // Recreated when the configured size changes.
     bool SceneRenderer::EnsureShadowMap(int size)
     {
         size = std::max(size, 64);
         if (_shadowMap != nullptr && _shadowMap->GetDesc().Width == size)
             return true;
 
-        auto desc = TextureDesc{};
-        desc.Type = TextureType::Texture2DArray;
-        desc.Width = size;
-        desc.Height = size;
-        desc.DepthOrLayers = 6;
-        desc.Format = PixelFormat::R32Float;
-        desc.Usage = TextureUsage::ColorTarget | TextureUsage::Sampler;
-        desc.Name = "Shadow.CubeMap";
-        _shadowMap = _device->CreateTexture(desc);
-
-        auto depthDesc = TextureDesc{};
-        depthDesc.Width = size;
-        depthDesc.Height = size;
-        depthDesc.Format = PixelFormat::D32Float;
-        depthDesc.Usage = TextureUsage::DepthStencilTarget;
-        depthDesc.Name = "Shadow.Depth";
-        _shadowDepth = _device->CreateTexture(depthDesc);
-
-        return (_shadowMap != nullptr && _shadowDepth != nullptr);
+        _shadowMap = CreateShadowDepthArray(size, "Shadow.CubeMap");
+        return (_shadowMap != nullptr);
     }
 
     // Shadow caster rules: the object must cast shadows, and with the player-only setting only objects
@@ -166,7 +176,7 @@ namespace TEN::Renderer::Backend
     }
 
     // Six passes, one per cube face, with the instanced draws of the opaque and alpha tested shadow caster buckets.
-    // Each face writes its projected depth to its color layer; the depth buffer is shared and discarded.
+    // Each face writes the depth layer of the shadow map.
     void SceneRenderer::RenderShadowMap(ICommandBuffer& commandBuffer)
     {
         if (!_shadowUniforms.CastShadows)
@@ -185,17 +195,13 @@ namespace TEN::Renderer::Backend
             faceUniforms.ViewProjection = _shadowUniforms.LightViewProjections[face];
             commandBuffer.PushUniforms(RHI::ShaderStage::Vertex, 0, &faceUniforms, sizeof(faceUniforms));
 
-            auto colorTarget = ColorTargetInfo{};
-            colorTarget.Texture = _shadowMap.get();
-            colorTarget.Layer = face;
             // Cleared to 1.0, the far value, for texels no caster covers.
-            colorTarget.ClearColor[0] = 1.0f;
-
             auto depthTarget = DepthTargetInfo{};
-            depthTarget.Texture = _shadowDepth.get();
-            depthTarget.Store = StoreOp::DontCare;
+            depthTarget.Texture = _shadowMap.get();
+            depthTarget.Layer = face;
+            depthTarget.ClearDepth = 1.0f;
 
-            auto* renderPass = commandBuffer.BeginRenderPass(&colorTarget, 1, &depthTarget);
+            auto* renderPass = commandBuffer.BeginRenderPass(nullptr, 0, &depthTarget);
             renderPass->BindPipeline(pipeline);
             renderPass->BindVertexStorageBuffers(0, storageBuffers, 4);
             BindScenePixelStorage(*renderPass);

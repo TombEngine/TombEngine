@@ -187,7 +187,8 @@ namespace TEN::Renderer::Backend
         _objectsShadowPixelShader = nullptr;
         _shadowMap = nullptr;
         _dummyShadowMap = nullptr;
-        _shadowDepth = nullptr;
+        _shadowSampler = nullptr;
+        _dummyTextureArray = nullptr;
         _postProcessPipeline = nullptr;
         _postProcessVertexShader = nullptr;
         _postProcessPixelShader = nullptr;
@@ -751,12 +752,13 @@ namespace TEN::Renderer::Backend
 
         // The prepass writes view normals, emissive and a copy of the depth; the inventory writes color and emissive into the
         // 2D layer. Distortion accumulates in a half resolution target without depth; the post-process rejects occluded texels.
+        // The shadow map is a depth array without color targets.
         bool isDistortion = (modeIndex == (int)BlendMode::Distortion);
         auto colorFormat = _device->GetSwapchainFormat();
-        desc.NumColorTargets = isPrepass ? 3 : (isInventory ? 2 : 1);
+        desc.NumColorTargets = isShadow ? 0 : (isPrepass ? 3 : (isInventory ? 2 : 1));
         desc.ColorTargets[0].Format = (isPrepass || isParaboloid) ? PixelFormat::RGBA8Unorm :
-            (isShadow ? PixelFormat::R32Float : (isHorizonMask ? PixelFormat::R11G11B10Float : colorFormat));
-        desc.ColorTargets[0].Blend = GetBlendState((isPrepass || isShadow) ? BlendMode::Opaque : (isAlphaEdge ? BlendMode::AlphaBlend : (BlendMode)modeIndex));
+            (isHorizonMask ? PixelFormat::R11G11B10Float : colorFormat);
+        desc.ColorTargets[0].Blend = GetBlendState(isPrepass ? BlendMode::Opaque : (isAlphaEdge ? BlendMode::AlphaBlend : (BlendMode)modeIndex));
         desc.ColorTargets[1].Format = PixelFormat::RGBA8Unorm;
         desc.ColorTargets[1].Blend = GetBlendState(BlendMode::Opaque);
         desc.ColorTargets[2].Format = PixelFormat::R32Float;
@@ -775,7 +777,7 @@ namespace TEN::Renderer::Backend
 
         // Opaque objects get a small depth bias toward the camera, equal in the prepass and the opaque pass so that Equal still matches.
         // Geometry coplanar with a room surface (floor patches) won the depth tie in the legacy renderer; the finer depth buffer no longer ties.
-        if (isObjects && modeIndex == (int)BlendMode::Opaque)
+        if (isObjects && !isShadow && modeIndex == (int)BlendMode::Opaque)
         {
             desc.Rasterizer.EnableDepthBias = true;
             desc.Rasterizer.DepthBiasConstant = -64.0f;
@@ -1232,7 +1234,7 @@ namespace TEN::Renderer::Backend
         auto* shadowMap = _isRenderingShadowMap ? _dummyShadowMap.get() : _shadowMap.get();
         auto* caustics = (_causticsTexture != nullptr) ? _causticsTexture : _whiteTexture.get();
         auto* reflections = _hasReflectiveMaterials ? _reflectionTarget.get() : _blackTexture.get();
-        auto* skyReflections = _hasSkyReflectiveMaterials ? _skyReflectionTarget.get() : _dummyShadowMap.get();
+        auto* skyReflections = _hasSkyReflectiveMaterials ? _skyReflectionTarget.get() : _dummyTextureArray.get();
         TextureSamplerBinding bindings[9] =
         {
             { (colorOverride != nullptr) ? colorOverride : getMap(MaterialMap::Color), sampler },
@@ -1240,7 +1242,7 @@ namespace TEN::Renderer::Backend
             { getMap(MaterialMap::ORSH), sampler },
             { (emissiveOverride != nullptr) ? emissiveOverride : getMap(MaterialMap::Emissive), sampler },
             { ambientOcclusion, _linearClampSampler.get() },
-            { shadowMap, _pointClampSampler.get() },
+            { shadowMap, _shadowSampler.get() },
             { caustics, sampler },
             { reflections, _linearClampSampler.get() },
             { skyReflections, _linearClampSampler.get() }
@@ -1261,6 +1263,31 @@ namespace TEN::Renderer::Backend
             return 0.0f;
 
         return (bucket.BlendMode == BlendMode::AlphaTest) ? ALPHA_TEST_THRESHOLD : 0.0f;
+    }
+
+    // The glow pass runs only when a collected draw of the frame can write emissive light. Decided at collection, so the
+    // shadow pass, which binds the same buckets, cannot enable it.
+    bool SceneRenderer::HasVisibleEmissiveDraws(const RenderView& view) const
+    {
+        if (!_hasEmissiveMaps)
+            return false;
+
+        for (const auto& draw : _objectDraws)
+        {
+            if (HasEmissiveMaterial(draw.Bucket->MaterialIndex))
+                return true;
+        }
+
+        for (const auto* room : view.RoomsToDraw)
+        {
+            for (const auto& bucket : room->Buckets)
+            {
+                if (bucket.NumIndices > 0 && HasEmissiveMaterial(bucket.MaterialIndex))
+                    return true;
+            }
+        }
+
+        return false;
     }
 
     // Sets the per draw state of a bucket: pixel and vertex draw uniforms and the texture arrays of its page. The pipeline
@@ -1287,10 +1314,6 @@ namespace TEN::Renderer::Backend
             commandBuffer.PushUniforms(RHI::ShaderStage::Pixel, 1, &pixelUniforms, sizeof(pixelUniforms));
             state.PixelUniforms = pixelUniforms;
         }
-
-        // The glow pass runs only when a draw of the frame can write emissive light.
-        if (HasEmissiveMaterial(bucket.MaterialIndex))
-            _hasVisibleEmissive = true;
 
         // While a background video plays, video sets show the whole frame, also as emissive if the material has one.
         int videoSet = GetVideoSet(bucket);
@@ -2393,6 +2416,9 @@ namespace TEN::Renderer::Backend
             roomInfo.IsForcedAlphaTest = draw.IsForcedAlphaTest;
             BindBucket(commandBuffer, renderPass, bucket, pages, draw.BlendMode, draw.IsRoom ? (unsigned int)_roomLightCount : 0, roomInfo, state);
 
+            if (GetDrawableInstanceCount(draw.Instance, 1) == 0)
+                continue;
+
             CountDraw(draw.IsRoom ? DrawCategory::SortedRooms : ((draw.Source == MeshSource::Statics) ? DrawCategory::SortedStatics : DrawCategory::SortedMoveables), draw.IndexCount / 3);
             renderPass.DrawIndexed(draw.IndexCount, 1, draw.FirstIndex, _geometrySections[(int)draw.Source].BaseVertex, draw.Instance);
         }
@@ -2805,6 +2831,13 @@ namespace TEN::Renderer::Backend
         { "Upscale", &SceneRenderer::_isUpscaleActive, &SceneRenderer::RenderUpscale }
     };
 
+    // Pixel slot 2 holds the shadow uniforms read by rooms and objects, but the screen space, sky and post-process passes
+    // push their own blocks there. Restoring it after every pass lets each pass rely on the scene state at its start.
+    void SceneRenderer::RestoreSceneUniforms(ICommandBuffer& commandBuffer)
+    {
+        commandBuffer.PushUniforms(RHI::ShaderStage::Pixel, 2, &_shadowUniforms, sizeof(_shadowUniforms));
+    }
+
     // The sky pass cleared the target and drew the sky.
     void SceneRenderer::RenderScenePass(ICommandBuffer& commandBuffer)
     {
@@ -2819,8 +2852,6 @@ namespace TEN::Renderer::Backend
 
         auto* renderPass = commandBuffer.BeginRenderPass(&colorTarget, 1, &depthTarget);
 
-        // The sky passes use pixel slot 2 too: restore the shadow uniforms read by rooms and objects.
-        commandBuffer.PushUniforms(RHI::ShaderStage::Pixel, 2, &_shadowUniforms, sizeof(_shadowUniforms));
         DrawRooms(commandBuffer, *renderPass, ScenePass::Opaque);
         DrawObjects(commandBuffer, *renderPass, ScenePass::Opaque);
         DrawObjects(commandBuffer, *renderPass, ScenePass::Opaque, true);
@@ -2958,10 +2989,10 @@ namespace TEN::Renderer::Backend
         PrepareShadows(environment, environment.InterpolationFactor);
         _hasDistortion = HasDistortionDraws(view);
         _isDofActive = IsDOFActive(environment);
-        _hasVisibleEmissive = false;
+        _hasVisibleEmissive = HasVisibleEmissiveDraws(view);
 
-        // The shadow uniforms are the largest block of pixel slot 2, so they also cover the passes before the scene.
-        commandBuffer->PushUniforms(RHI::ShaderStage::Pixel, 2, &_shadowUniforms, sizeof(_shadowUniforms));
+        // Every pass starts with the scene uniforms; RestoreSceneUniforms puts them back after each one.
+        RestoreSceneUniforms(*commandBuffer);
 
         // Record the passes. They read the view and environment through these members, valid until the end of the call.
         _frameView = &view;
@@ -2977,6 +3008,7 @@ namespace TEN::Renderer::Backend
             int passDrawCalls = _frameStats.DrawCalls;
             commandBuffer->PushDebugGroup(pass.Name);
             (this->*pass.Execute)(*commandBuffer);
+            RestoreSceneUniforms(*commandBuffer);
             commandBuffer->PopDebugGroup();
             _frameStats.Passes.push_back(ScenePassStats{ pass.Name, GetMilliseconds(passStartTime, std::chrono::steady_clock::now()), _frameStats.DrawCalls - passDrawCalls });
         }
@@ -3003,15 +3035,6 @@ namespace TEN::Renderer::Backend
             {
                 auto occlusionPath = _screenshotPath.substr(0, _screenshotPath.find_last_of('.')) + "_AO.png";
                 SaveTextureToPng(*_device, _ssaoTarget.get(), occlusionPath);
-            }
-
-            if (_shadowUniforms.CastShadows)
-            {
-                for (int face = 0; face < 6; face++)
-                {
-                    auto shadowPath = _screenshotPath.substr(0, _screenshotPath.find_last_of('.')) + "_Shadow" + std::to_string(face) + ".png";
-                    SaveTextureToPng(*_device, _shadowMap.get(), shadowPath, face);
-                }
             }
         }
     }

@@ -222,8 +222,25 @@ namespace TEN::Renderer::Backend
     }
 
     // Indexed draw of a bucket from the level buffers bound by BindLevelGeometry, counted in the frame statistics.
+    // Instances past the instance index stream cannot be drawn, so the range is cut there; the overflow is logged once.
+    int SceneRenderer::GetDrawableInstanceCount(int firstInstance, int instanceCount)
+    {
+        int count = std::max(std::min(instanceCount, INSTANCE_INDEX_COUNT - firstInstance), 0);
+        if (count < instanceCount && !_hasInstanceOverflow)
+        {
+            TENLog("Scene renderer: more than " + std::to_string(INSTANCE_INDEX_COUNT) + " instances in a frame, the excess is not drawn.", LogLevel::Warning);
+            _hasInstanceOverflow = true;
+        }
+
+        return count;
+    }
+
     void SceneRenderer::DrawBucket(IRenderPass& renderPass, MeshSource source, const RendererBucket& bucket, int instanceCount, int firstInstance)
     {
+        instanceCount = GetDrawableInstanceCount(firstInstance, instanceCount);
+        if (instanceCount == 0)
+            return;
+
         const auto& section = _geometrySections[(int)source];
 
         // Shadow map draws are counted under one category regardless of the mesh source.

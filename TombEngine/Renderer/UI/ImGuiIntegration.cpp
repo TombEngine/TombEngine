@@ -4,16 +4,57 @@
 #include "framework.h"
 #include "Renderer/UI/ImGuiIntegration.h"
 
-#include <imgui.h>
 #include <backends/imgui_impl_sdl3.h>
+#include <imgui.h>
+#include <mutex>
 
 namespace TEN::Renderer
 {
 	static bool       s_Initialized    = false;
-	static bool       s_OverlayVisible = false;
+	static std::atomic<bool> s_OverlayVisible = false;
 	static float      s_UiScale        = 0.0f;
 	static int        s_FontGeneration = 0;
 	static ImGuiStyle s_BaseStyle      = {};
+
+	// SDL events arrive on the window thread, while ImGui runs on the game thread: events are queued here and fed
+	// to ImGui by ImGuiNewFrame, and the capture flags of the last frame are published for the window thread.
+	struct QueuedEvent
+	{
+		SDL_Event   Event = {};
+		std::string Text  = {}; // Copy of the text of text input events, which SDL frees after the poll.
+	};
+
+	constexpr auto EVENT_QUEUE_SIZE_MAX = 1024;
+
+	static std::mutex               s_EventMutex          = {};
+	static std::vector<QueuedEvent> s_EventQueue          = {};
+	static std::vector<QueuedEvent> s_EventBatch          = {};
+	static std::atomic<bool>        s_WantCaptureMouse    = false;
+	static std::atomic<bool>        s_WantCaptureKeyboard = false;
+
+	// Replays the queued events on the game thread. While the overlay is hidden they are dropped, so the ImGui input
+	// queue does not grow without frames.
+	static void FlushEventQueue(bool isOverlayVisible)
+	{
+		{
+			auto lock = std::lock_guard<std::mutex>(s_EventMutex);
+			s_EventBatch.swap(s_EventQueue);
+			s_EventQueue.clear();
+		}
+
+		if (isOverlayVisible)
+		{
+			for (auto& queued : s_EventBatch)
+			{
+				if (queued.Event.type == SDL_EVENT_TEXT_INPUT)
+					queued.Event.text.text = queued.Text.c_str();
+
+				ImGui_ImplSDL3_ProcessEvent(&queued.Event);
+			}
+		}
+
+		s_EventBatch.clear();
+	}
 
 	// The font is rebuilt at the size of the scale, in steps of 0.5 from 1080 lines up, so text stays readable at high
 	// resolutions; the renderer uploads the font atlas again when the generation changes.
@@ -96,12 +137,25 @@ namespace TEN::Renderer
 
 	void ImGuiNewFrame()
 	{
-		if (!s_Initialized || !s_OverlayVisible)
+		if (!s_Initialized)
 			return;
+
+		bool isOverlayVisible = s_OverlayVisible;
+		FlushEventQueue(isOverlayVisible);
+		if (!isOverlayVisible)
+		{
+			s_WantCaptureMouse = false;
+			s_WantCaptureKeyboard = false;
+			return;
+		}
 
 		ImGui_ImplSDL3_NewFrame();
 		UpdateUiScale(ImGui::GetIO().DisplaySize.y);
 		ImGui::NewFrame();
+
+		const auto& io = ImGui::GetIO();
+		s_WantCaptureMouse = io.WantCaptureMouse;
+		s_WantCaptureKeyboard = io.WantCaptureKeyboard;
 	}
 
 	void ImGuiRenderFrame()
@@ -117,26 +171,36 @@ namespace TEN::Renderer
 		if (!s_Initialized)
 			return false;
 
-		ImGui_ImplSDL3_ProcessEvent(&event);
+		// Called on the window thread: the event is queued for the game thread, which owns the ImGui context.
+		{
+			auto lock = std::lock_guard<std::mutex>(s_EventMutex);
+			if (s_EventQueue.size() < EVENT_QUEUE_SIZE_MAX)
+			{
+				auto queued = QueuedEvent{ event, {} };
+				if (event.type == SDL_EVENT_TEXT_INPUT && event.text.text != nullptr)
+					queued.Text = event.text.text;
 
-		// Only consume the event when the overlay actually has focus, otherwise
-		// gameplay keeps receiving input as before.
+				s_EventQueue.push_back(std::move(queued));
+			}
+		}
+
+		// Only consume the event when the overlay has focus, otherwise gameplay keeps receiving input as before. The
+		// capture flags come from the last ImGui frame.
 		if (!s_OverlayVisible)
 			return false;
 
-		const auto& io = ImGui::GetIO();
 		switch (event.type)
 		{
 		case SDL_EVENT_MOUSE_MOTION:
 		case SDL_EVENT_MOUSE_BUTTON_DOWN:
 		case SDL_EVENT_MOUSE_BUTTON_UP:
 		case SDL_EVENT_MOUSE_WHEEL:
-			return io.WantCaptureMouse;
+			return s_WantCaptureMouse;
 
 		case SDL_EVENT_KEY_DOWN:
 		case SDL_EVENT_KEY_UP:
 		case SDL_EVENT_TEXT_INPUT:
-			return io.WantCaptureKeyboard;
+			return s_WantCaptureKeyboard;
 
 		default:
 			return false;

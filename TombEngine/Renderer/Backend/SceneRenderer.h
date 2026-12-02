@@ -707,9 +707,10 @@ namespace TEN::Renderer::Backend
 
         // Shadow map (SceneRendererShadows.cpp).
         std::unique_ptr<RHI::IShader>           _objectsShadowPixelShader = nullptr;
-        std::unique_ptr<RHI::ITexture>          _shadowMap                = nullptr;
+        std::unique_ptr<RHI::ITexture>          _shadowMap                = nullptr; // Depth array, one layer per cube face.
         std::unique_ptr<RHI::ITexture>          _dummyShadowMap           = nullptr;
-        std::unique_ptr<RHI::ITexture>          _shadowDepth              = nullptr;
+        std::unique_ptr<RHI::ISampler>          _shadowSampler            = nullptr; // LessOrEqual comparison.
+        std::unique_ptr<RHI::ITexture>          _dummyTextureArray        = nullptr; // Bound in place of absent color arrays.
         std::vector<ObjectDraw>                 _shadowDraws              = {};
         GpuShadowUniforms                       _shadowUniforms           = {};
         Frustum                                 _shadowFaceFrustums[6]    = {};
@@ -830,6 +831,7 @@ namespace TEN::Renderer::Backend
         std::vector<ObjectDraw>       _gunFlashDraws        = {};
         std::vector<ObjectDraw>       _mirrorDraws          = {};
         std::vector<InstanceOrigin>   _instanceOrigins      = {}; // One per instance.
+        bool                          _hasInstanceOverflow  = false; // Set once the instance capacity was exceeded, to log it once.
         InstanceOrigin                _currentOrigin        = {}; // Assigned to the instances being added.
         std::vector<unsigned char>    _decalData           = {};
 
@@ -994,6 +996,7 @@ namespace TEN::Renderer::Backend
         void SetGeometrySection(MeshSource source, int regionOffset, int baseVertex, int vertexCount, const std::vector<int>& indices);
         bool CreateLevelGeometry(const LevelGeometry& geometry);
         void BindLevelGeometry(RHI::IRenderPass& renderPass, MeshSource source, bool hasInstanceStream);
+        int  GetDrawableInstanceCount(int firstInstance, int instanceCount);
         void DrawBucket(RHI::IRenderPass& renderPass, MeshSource source, const Structures::RendererBucket& bucket, int instanceCount, int firstInstance);
         bool IsRoomBucketVisible(const Structures::RendererBucket& bucket) const;
         bool IsRoomBucketInPortals(const Structures::RendererBucket& bucket, const Structures::RendererRoom& room, const Matrix& viewProjection) const;
@@ -1149,10 +1152,12 @@ namespace TEN::Renderer::Backend
         bool CreatePostProcessResources();
         void RenderPostProcess(RHI::ICommandBuffer& commandBuffer);
         bool HasDistortionDraws(const RenderView& view) const;
+        bool HasVisibleEmissiveDraws(const RenderView& view) const;
         void RenderDistortion(RHI::ICommandBuffer& commandBuffer);
 
         // Shadow map (SceneRendererShadows.cpp).
         bool         CreateShadowResources();
+        std::unique_ptr<RHI::ITexture> CreateShadowDepthArray(int size, const char* name);
         bool         EnsureShadowMap(int size);
         bool         IsShadowCaster(int objectID) const;
         unsigned int GetShadowReceiverMask(int objectID) const;
@@ -1232,6 +1237,7 @@ namespace TEN::Renderer::Backend
         unsigned long long GetBucketSortKey(MeshSource source, const Structures::RendererBucket& bucket) const;
         // Fills _objectDrawOrder only; _objectDraws keeps its collection order for the passes that depend on it.
         void SortObjectDraws();
+        void RestoreSceneUniforms(RHI::ICommandBuffer& commandBuffer);
         void RenderScenePass(RHI::ICommandBuffer& commandBuffer);
 
     public:

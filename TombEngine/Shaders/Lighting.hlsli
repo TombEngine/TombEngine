@@ -25,6 +25,16 @@
 #define ROOM_LIGHT_COEFF 0.7f
 #define SPEC_FACTOR      64.0f
 
+// Smallest attenuation range: lights with equal inner and outer bounds fall off as a step instead of dividing by zero,
+// whose NaN saturate filters on D3D but not on GLSL and MSL.
+#define LIGHT_RANGE_MIN 0.001f
+
+// Attenuation range kept away from zero with its sign, so levels with inverted bounds keep their legacy falloff.
+float GetSafeLightRange(float range)
+{
+    return (abs(range) < LIGHT_RANGE_MIN) ? LIGHT_RANGE_MIN : range;
+}
+
 // Linear attenuation, full at In and zero at Out, times the Lambert term.
 float GetPointLightFalloff(float3 position, float3 normal, GpuLight light)
 {
@@ -32,7 +42,7 @@ float GetPointLightFalloff(float3 position, float3 normal, GpuLight light)
     float  distance = length(lightVector);
     float3 lightDirection = normalize(lightVector);
 
-    float attenuation = saturate((light.Out - distance) / (light.Out - light.In));
+    float attenuation = saturate((light.Out - distance) / GetSafeLightRange(light.Out - light.In));
     float d = saturate(dot(normal, lightDirection));
     return attenuation * d;
 }
@@ -50,7 +60,7 @@ float3 DoShadowLight(float3 position, float3 normal, GpuLight light)
     float distance = length(lightVector);
     float3 lightDirection = normalize(lightVector);
 
-    float attenuation = saturate((light.Out - distance) / (light.Out - light.In));
+    float attenuation = saturate((light.Out - distance) / GetSafeLightRange(light.Out - light.In));
     float d = saturate(dot(normal, lightDirection));
 
     float absolute = light.Color.x * light.Intensity * attenuation;
@@ -67,8 +77,8 @@ float GetSpotLightFalloff(float3 position, float3 normal, GpuLight light)
     float3 lightDirection = normalize(lightVector);
 
     float cosine = dot(lightDirection, light.Direction);
-    float angleAttenuation = saturate((cosine - light.OutRange) / (light.InRange - light.OutRange));
-    float distanceAttenuation = saturate((light.Out - distance) / (light.Out - light.In));
+    float angleAttenuation = saturate((cosine - light.OutRange) / GetSafeLightRange(light.InRange - light.OutRange));
+    float distanceAttenuation = saturate((light.Out - distance) / GetSafeLightRange(light.Out - light.In));
 
     float d = saturate(dot(normal, -lightDirection));
     return angleAttenuation * distanceAttenuation * d;
@@ -132,8 +142,8 @@ float3 DoSpecularSpot(float3 position, float3 normal, float3 cameraDirection, Gp
     float3 lightDirection = normalize(light.Position - position);
 
     float cosine = dot(-lightDirection, light.Direction);
-    float angleAttenuation = saturate((cosine - light.OutRange) / (light.InRange - light.OutRange));
-    float distanceAttenuation = saturate((light.Out - lightDistance) / (light.Out - light.In));
+    float angleAttenuation = saturate((cosine - light.OutRange) / GetSafeLightRange(light.InRange - light.OutRange));
+    float distanceAttenuation = saturate((light.Out - lightDistance) / GetSafeLightRange(light.Out - light.In));
 
     return angleAttenuation * distanceAttenuation * GetSpecularTerm(lightDirection, normal, cameraDirection, strength, roughness) *
            light.Color * GetSpecularIntensity(light, strength, specular);

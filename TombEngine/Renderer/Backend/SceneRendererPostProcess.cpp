@@ -114,10 +114,6 @@ namespace TEN::Renderer::Backend
     {
         const auto& view = *_frameView;
 
-        // Slot 2 is shared with the screen space and sky passes: room and object shaders read the shadow uniforms.
-        // It must be pushed again here because the screen space passes push their own uniforms to the same slot.
-        commandBuffer.PushUniforms(RHI::ShaderStage::Pixel, 2, &_shadowUniforms, sizeof(_shadowUniforms));
-
         auto colorTarget = ColorTargetInfo{};
         colorTarget.Texture = _distortionTarget.get();
 
