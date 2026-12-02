@@ -12,6 +12,7 @@
 #include "Game/effects/DisplaySprite.h"
 #include "Game/effects/hair.h"
 #include "Game/effects/tomb4fx.h"
+#include "Game/effects/ViewEffects.h"
 #include "Game/effects/weather.h"
 #include "Game/effects/ParticleGroup.h"
 #include "Game/Gui.h"
@@ -1132,10 +1133,10 @@ namespace TEN::Renderer
 		environment.InterpolationFactor = g_FrameClock.GetInterpolationFactor();
 		environment.IsCameraUnderwater = ((g_Level.Rooms[view.Camera.RoomNumber].flags & ENV_FLAG_WATER) != 0);
 		environment.IsAmbientOcclusionEnabled = (g_GameFlow->GetSettings()->Graphics.AmbientOcclusion && g_Configuration.EnableAmbientOcclusion);
-		environment.Tint = _postProcessTint;
+		environment.Tint = TEN::Effects::ViewEffects::GetPostProcessTint();
 		environment.Gamma = g_Configuration.Gamma;
-		environment.ColorScheme = (int)_postProcessMode;
-		environment.ColorSchemeStrength = _postProcessStrength;
+		environment.ColorScheme = (int)TEN::Effects::ViewEffects::GetPostProcessMode();
+		environment.ColorSchemeStrength = TEN::Effects::ViewEffects::GetPostProcessStrength();
 		environment.ScreenFade = ScreenFadeCurrent;
 		environment.CinematicBarsHeight = CinematicBarsHeight;
 		environment.AntialiasingMode = (int)g_Configuration.AntialiasingMode;
@@ -1186,10 +1187,11 @@ namespace TEN::Renderer
 		}
 
 		// Depth of field, lens flares, debug primitives and shadows.
-		environment.DofMode = (int)_currentDOF.Mode;
-		environment.DofDistance = _currentDOF.Distance;
-		environment.DofRange = _currentDOF.Range;
-		environment.DofStrength = _currentDOF.Strength;
+		auto dof = _dofOverride.value_or(TEN::Effects::ViewEffects::GetCurrentDOF());
+		environment.DofMode = (int)dof.Mode;
+		environment.DofDistance = dof.Distance;
+		environment.DofRange = dof.Range;
+		environment.DofStrength = dof.Strength;
 
 		float cloudOcclusion = GetLensFlareCloudOcclusion();
 		environment.LensFlareCount = std::min((int)view.LensFlaresToDraw.size(), Backend::LENS_FLARES_MAX);
@@ -1227,12 +1229,10 @@ namespace TEN::Renderer
 	void Renderer::DumpGameScene(SceneRenderMode renderMode, float blur)
 	{
 		if (blur > EPSILON)
-			SetDOF({ DOFMode::Full, 0, 0, blur }, false);
+			_dofOverride = DOFState{ DOFMode::Full, 0.0f, 0.0f, std::clamp(blur, 0.0f, 1.0f) };
 
 		RenderScene(_gameCamera, renderMode);
-
-		if (blur > EPSILON)
-			RestoreDOF();
+		_dofOverride = std::nullopt;
 	}
 
 	// Collects the faces with sorted blend modes of rooms, moveables, effects, swarms, particle groups and statics.

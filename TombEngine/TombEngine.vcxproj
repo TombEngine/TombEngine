@@ -361,6 +361,7 @@
     <ClInclude Include="Game\effects\smoke.h" />
     <ClInclude Include="Game\effects\spark.h" />
     <ClInclude Include="Game\effects\tomb4fx.h" />
+    <ClInclude Include="Game\effects\ViewEffects.h" />
     <ClInclude Include="Game\effects\weather.h" />
     <ClInclude Include="Game\gui.h" />
     <ClInclude Include="Game\itemdata\creature_info.h" />
@@ -952,6 +953,7 @@
     <ClCompile Include="Game\effects\Splash.cpp" />
     <ClCompile Include="Game\effects\Streamer.cpp" />
     <ClCompile Include="Game\effects\tomb4fx.cpp" />
+    <ClCompile Include="Game\effects\ViewEffects.cpp" />
     <ClCompile Include="Game\effects\weather.cpp" />
     <ClCompile Include="Game\gui.cpp" />
     <ClCompile Include="Game\GuiObjects.cpp" />

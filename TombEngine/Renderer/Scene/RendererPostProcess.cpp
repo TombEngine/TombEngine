@@ -6,8 +6,8 @@
 
 using namespace TEN::Sky;
 
-// Post-process state set by the game code (color scheme, strength, tint, depth of field) and lens flare colors,
-// passed to the scene renderer with the frame environment.
+// Lens flare colors, passed to the scene renderer with the frame environment. The post-process and depth of field
+// state is owned by the game (Game/effects/ViewEffects.h).
 
 namespace TEN::Renderer
 {
@@ -45,59 +45,4 @@ namespace TEN::Renderer
 		sunBelowFade = sunBelowFade * sunBelowFade * (3.0f - 2.0f * sunBelowFade);
 		return flareColor * cloudOcclusion * sunBelowFade;
 	}
-
-	// Plain accessors for the post-process state; the scene renderer reads it when building the frame environment.
-	PostProcessMode Renderer::GetPostProcessMode()
-	{
-		return _postProcessMode;
-	}
-
-	float Renderer::GetPostProcessStrength()
-	{
-		return _postProcessStrength;
-	}
-
-	Vector3 Renderer::GetPostProcessTint()
-	{
-		return _postProcessTint;
-	}
-
-	void Renderer::SetPostProcessMode(PostProcessMode mode)
-	{
-		_postProcessMode = mode;
-	}
-
-	void Renderer::SetPostProcessStrength(float strength)
-	{
-		_postProcessStrength = strength;
-	}
-
-	void Renderer::SetPostProcessTint(Vector3 tint)
-	{
-		_postProcessTint = tint;
-	}
-
-	// Returns the saved state, not the temporary one in use by the frame.
-	DOFState Renderer::GetDOF() const 
-	{
-		return _lastDOF;
-	}
-
-	// Sets the depth of field of the next frames; saved states are restored by RestoreDOF after temporary overrides.
-	void Renderer::SetDOF(const DOFState& state, bool save)
-	{
-		_currentDOF.Mode     = state.Mode;
-		_currentDOF.Distance = state.Distance;
-		_currentDOF.Range    = std::max(0.0f, state.Range);
-		_currentDOF.Strength = std::clamp(state.Strength, 0.0f, 1.0f);
-
-		if (save)
-			_lastDOF = _currentDOF;
-	}
-
-	void Renderer::RestoreDOF()
-	{
-		_currentDOF = _lastDOF;
-	}
-
 }

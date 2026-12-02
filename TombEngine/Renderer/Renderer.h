@@ -295,13 +295,8 @@ namespace TEN::Renderer
 
 		bool _isLocked = false;
 
-		// Post-process
-
-		PostProcessMode _postProcessMode = PostProcessMode::None;
-		float _postProcessStrength = 1.0f;
-		Vector3 _postProcessTint = (Vector3)NEUTRAL_COLOR;
-		DOFState _currentDOF;
-		DOFState _lastDOF;
+		// Depth of field of the scene dumped behind menus, used instead of the game one while set.
+		std::optional<DOFState> _dofOverride = std::nullopt;
 
 		// Transparency
 		std::vector<RendererSortKey> _sortKeysScratch;
@@ -690,17 +685,6 @@ namespace TEN::Renderer
 		void AddDisplaySprite(const RendererSprite& sprite, const Vector2& pos2D, short orient, const Vector2& size, const Vector4& color,
 			int priority, BlendMode blendMode, const Vector2& aspectCorrection, RenderView& renderView);
 		void CollectDisplaySprites(RenderView& renderView);
-
-		// Post-process and depth of field settings.
-		PostProcessMode	GetPostProcessMode();
-		void			SetPostProcessMode(PostProcessMode mode);
-		float			GetPostProcessStrength();
-		void			SetPostProcessStrength(float strength);
-		Vector3			GetPostProcessTint();
-		void			SetPostProcessTint(Vector3 color);
-		DOFState		GetDOF() const;
-		void			SetDOF(const DOFState& state, bool save = true);
-		void			RestoreDOF();
 
 		void SetGraphicsSettingsChanged();
 		void UpdateDumpScreenRenderTarget();

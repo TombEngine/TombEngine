@@ -8,6 +8,7 @@
 #include "Game/control/los.h"
 #include "Game/effects/debris.h"
 #include "Game/effects/effects.h"
+#include "Game/effects/ViewEffects.h"
 #include "Game/effects/weather.h"
 #include "Game/items.h"
 #include "Game/Lara/lara.h"
@@ -1620,7 +1621,7 @@ void PrepareCamera()
 		UseSpotCam = false;
 		AlterFOV(LastFOV);
 		AlterRoll(0);
-		g_Renderer.RestoreDOF();
+		TEN::Effects::ViewEffects::RestoreDOF();
 	}
 }
 

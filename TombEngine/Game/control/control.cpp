@@ -27,6 +27,7 @@
 #include "Game/effects/Splash.h"
 #include "Game/effects/Streamer.h"
 #include "Game/effects/tomb4fx.h"
+#include "Game/effects/ViewEffects.h"
 #include "Game/effects/weather.h"
 #include "Game/gui.h"
 #include "Game/Hud/Hud.h"
@@ -601,10 +602,7 @@ void CleanUp()
 
 	// Clear all remaining renderer data.
 	g_Renderer.ClearScene();
-	g_Renderer.SetPostProcessMode(PostProcessMode::None);
-	g_Renderer.SetPostProcessStrength(1.0f);
-	g_Renderer.SetPostProcessTint((Vector3)NEUTRAL_COLOR);
-	g_Renderer.SetDOF({});
+	TEN::Effects::ViewEffects::ResetViewEffects();
 
 	// Reset Itemcamera
 	ClearObjCamera();

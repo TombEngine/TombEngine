@@ -2,6 +2,7 @@
 #include "Scripting/Internal/TEN/View/ViewHandler.h"
 
 #include "Game/camera.h"
+#include "Game/effects/ViewEffects.h"
 #include "Game/effects/weather.h"
 #include "Game/Lara/lara.h"
 #include "Game/Lara/Optics.h"
@@ -221,28 +222,28 @@ namespace TEN::Scripting::View
 
 	static std::pair<PostProcessMode, float> GetPostProcess()
 	{
-		return std::pair(g_Renderer.GetPostProcessMode(), g_Renderer.GetPostProcessStrength());
+		return std::pair(TEN::Effects::ViewEffects::GetPostProcessMode(), TEN::Effects::ViewEffects::GetPostProcessStrength());
 	}
 
 	static void SetPostProcess(PostProcessMode mode, TypeOrNil<float> strength)
 	{
-		g_Renderer.SetPostProcessMode(mode);
-		g_Renderer.SetPostProcessStrength(std::clamp((float)ValueOr<float>(strength, 1.0), 0.0f, 1.0f));
+		TEN::Effects::ViewEffects::SetPostProcessMode(mode);
+		TEN::Effects::ViewEffects::SetPostProcessStrength(std::clamp((float)ValueOr<float>(strength, 1.0), 0.0f, 1.0f));
 	}
 
 	static void SetPostProcessMode(PostProcessMode mode)
 	{
-		g_Renderer.SetPostProcessMode(mode);
+		TEN::Effects::ViewEffects::SetPostProcessMode(mode);
 	}
 
 	static void SetPostProcessStrength(TypeOrNil<float> strength)
 	{
-		g_Renderer.SetPostProcessStrength(std::clamp((float)ValueOr<float>(strength, 1.0), 0.0f, 1.0f));
+		TEN::Effects::ViewEffects::SetPostProcessStrength(std::clamp((float)ValueOr<float>(strength, 1.0), 0.0f, 1.0f));
 	}
 
 	static ScriptColor GetPostProcessTint()
 	{
-		return (ScriptColor)g_Renderer.GetPostProcessTint();
+		return (ScriptColor)TEN::Effects::ViewEffects::GetPostProcessTint();
 	}
 
 	static void SetPostProcessTint(const ScriptColor& color)
@@ -254,12 +255,12 @@ namespace TEN::Scripting::View
 		vec.x = std::clamp(vec.x, 0.0f, 1.0f);
 		vec.y = std::clamp(vec.y, 0.0f, 1.0f);
 		vec.z = std::clamp(vec.z, 0.0f, 1.0f);
-		g_Renderer.SetPostProcessTint(vec);
+		TEN::Effects::ViewEffects::SetPostProcessTint(vec);
 	}
 
 	static std::tuple<DOFMode, float, float, float> GetDOF()
 	{
-		auto state = g_Renderer.GetDOF();
+		auto state = TEN::Effects::ViewEffects::GetDOF();
 		return std::make_tuple(state.Mode, state.Distance, state.Range, state.Strength);
 	}
 
@@ -270,7 +271,7 @@ namespace TEN::Scripting::View
 		state.Range    = ValueOr<float>(range, BLOCK(2));
 		state.Strength = ValueOr<float>(strength, 0.2f);
 		state.Mode     = mode;
-		g_Renderer.SetDOF(state);
+		TEN::Effects::ViewEffects::SetDOF(state);
 	}
 
 	void Register(sol::state* state, sol::table& parent)
