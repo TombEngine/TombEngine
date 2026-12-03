@@ -29,6 +29,10 @@ namespace TEN::Renderer::Structures
 		BoundingSphere OriginalSphere;
 		BoundingSphere Sphere;
 
+		// Revision of the game static last copied; the copy repeats while the pose still interpolates between ticks.
+		unsigned int Revision		 = 0;
+		bool		 IsUpdatePending = true;
+
 		// Rebuilds the interpolated world matrix and sphere, and requests a light refresh.
 		void Update(float interpolationFactor)
 		{

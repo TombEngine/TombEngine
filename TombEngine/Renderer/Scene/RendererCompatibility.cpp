@@ -240,7 +240,7 @@ namespace TEN::Renderer
 					auto& rendererStatic = rendererRoom.Statics[l];
 					auto& nativeStatic = room.mesh[l];
 
-					nativeStatic.Dirty = true;
+					rendererStatic.IsUpdatePending = true;
 
 					rendererStatic.ObjectNumber = nativeStatic.Slot;
 					rendererStatic.RoomNumber = nativeStatic.RoomNumber;

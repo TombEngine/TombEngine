@@ -15,6 +15,7 @@
 #include "Specific/clock.h"
 #include "Specific/configuration.h"
 #include "Specific/EngineMain.h"
+#include "Specific/Screenshot.h"
 #include "Specific/trutils.h"
 
 using namespace TEN::Gui;
@@ -658,7 +659,7 @@ namespace TEN::Input
 		static bool dbScreenshot = true;
 		bool screenshotKey = KeyMap[SDL_SCANCODE_PRINTSCREEN] || KeyMap[SDL_SCANCODE_F12];
 		if (screenshotKey && dbScreenshot)
-			g_Renderer.SaveScreenshot();
+			SaveScreenshot();
 		dbScreenshot = !screenshotKey;
 
 		// Toggle fullscreen.

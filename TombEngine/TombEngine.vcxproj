@@ -882,6 +882,7 @@
     <ClInclude Include="Specific\clock.h" />
     <ClInclude Include="Specific\configuration.h" />
     <ClInclude Include="Specific\Serialization\flatbuffers\ten_configuration_generated.h" />
+    <ClInclude Include="Specific\Screenshot.h" />
     <ClInclude Include="Specific\Structures\fast_vector.h" />
     <ClInclude Include="Specific\level.h" />
     <ClInclude Include="Specific\memory\LinearArrayBuffer.h" />
@@ -1435,6 +1436,7 @@
     <ClCompile Include="Specific\Platform\LinuxSubsystem.cpp" />
     <ClCompile Include="Specific\Platform\MacOSSubsystem.cpp" />
     <ClCompile Include="Specific\Platform\WindowsSubsystem.cpp" />
+    <ClCompile Include="Specific\Screenshot.cpp" />
     <ClCompile Include="Specific\Structures\RGBAColor8Byte.cpp" />
     <ClCompile Include="Specific\Structures\BitField.cpp" />
     <ClCompile Include="Specific\Structures\BoundingVolumeHierarchy.cpp" />

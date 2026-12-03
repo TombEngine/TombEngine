@@ -2636,7 +2636,7 @@ static void ParseLevel(const Save::SaveGame* s, bool hubMode)
 		staticObj.Color = ToVector4(savedStaticObj.color());
 		staticObj.HitPoints = savedStaticObj.hit_points();
 		staticObj.Flags = savedStaticObj.flags();
-		staticObj.Dirty = true;
+		staticObj.Revision++;
 
 		// Load per-instance properties.
 		ParsePropertyMap(savedStaticObj.properties(), staticObj.Properties);

@@ -635,7 +635,7 @@ namespace TEN::Renderer
 			auto& rendererStatic = rendererRoom.Statics[i];
 			auto& nativeStatic = nativeRoom.mesh[i];
 
-			if (nativeStatic.Dirty || _invalidateCache)
+			if (rendererStatic.IsUpdatePending || rendererStatic.Revision != nativeStatic.Revision || _invalidateCache)
 			{
 				rendererStatic.ObjectNumber = nativeStatic.Slot;
 				rendererStatic.Color = nativeStatic.Color;
@@ -643,7 +643,8 @@ namespace TEN::Renderer
 				rendererStatic.Pose = nativeStatic.Pose;
 				rendererStatic.Update(g_FrameClock.GetInterpolationFactor());
 
-				nativeStatic.Dirty = (rendererStatic.PrevPose != rendererStatic.Pose);
+				rendererStatic.Revision = nativeStatic.Revision;
+				rendererStatic.IsUpdatePending = (rendererStatic.PrevPose != rendererStatic.Pose);
 			}
 
 			if (!(nativeStatic.Flags & StaticMeshFlags::SM_VISIBLE))

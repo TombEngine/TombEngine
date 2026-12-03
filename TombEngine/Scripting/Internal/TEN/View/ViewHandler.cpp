@@ -25,6 +25,7 @@
 #include "Scripting/Internal/TEN/View/DOFModes.h"
 #include "Specific/clock.h"
 #include "Specific/configuration.h"
+#include "Specific/Screenshot.h"
 #include "Specific/Video/Video.h"
 #include "Specific/trutils.h"
 
@@ -206,12 +207,11 @@ namespace TEN::Scripting::View
 
 	static TypeOrNil<std::string> SaveScreenshot()
 	{
-		auto path = g_Renderer.SaveScreenshot();
-
-		if (path.empty())
+		auto fileName = ::SaveScreenshot();
+		if (!fileName.has_value())
 			return sol::nil;
-		else
-			return path;
+
+		return *fileName;
 	}
 
 	static float GetAspectRatio()

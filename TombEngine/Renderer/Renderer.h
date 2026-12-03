@@ -629,10 +629,8 @@ namespace TEN::Renderer
 		void DrawObjectIn3DSpace(const DisplayItem& item);
 		void SetLoadingScreen(const std::string& fileName);
 		RendererImage LoadImage(const std::string& path);
-		std::string SaveScreenshot();
+		void RequestScreenshot(const std::string& path);
 		void SaveOldState();
-
-		std::optional<std::pair<Vector2, Vector2>> GetDisplayItemBounds(const DisplayItem& item) const;
 
 		void AddDisplaySprite(const RendererSprite& sprite, const Vector2& pos2D, short orient, const Vector2& size, const Vector4& color,
 			int priority, BlendMode blendMode, const Vector2& aspectCorrection, RenderView& renderView);
