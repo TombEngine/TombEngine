@@ -43,6 +43,138 @@ using TEN::Renderer::g_Renderer;
 
 constexpr auto ITEM_DEATH_TIMEOUT = 4 * FPS;
 
+void OffsetBlendData::SetLinear(const Vector3& posOffset, const EulerAngles& orientOffset, float vel, short turnRate, float delayInSec)
+{
+	Mode = OffsetBlendMode::Linear;
+	IsActive = true;
+	TimeDelay = (int)std::round(delayInSec * (float)FPS);
+
+	PosOffset = posOffset;
+	OrientOffset = orientOffset;
+	Vel = std::max(vel, 0.0f);
+	TurnRate = (short)std::max((int)turnRate, 0);
+}
+
+void OffsetBlendData::SetSmooth(const Vector3& posOffset, const EulerAngles& orientOffset, float alpha, float delayInSec)
+{
+	alpha = std::clamp(alpha, 0.0f, 1.0f);
+
+	Mode = OffsetBlendMode::Smooth;
+	IsActive = true;
+	TimeDelay = (int)std::round(delayInSec * (float)FPS);
+	PosOffset = posOffset;
+	OrientOffset = orientOffset;
+	Alpha = alpha;
+}
+
+void OffsetBlendData::Clear()
+{
+	*this = {};
+}
+
+void OffsetBlendData::DrawDebug() const
+{
+	g_Renderer.PrintDebugMessage("IsActive: %d", IsActive);
+	g_Renderer.PrintDebugMessage("TimeAcive: %d", TimeActive);
+	g_Renderer.PrintDebugMessage("DelayTime: %d", TimeDelay);
+	g_Renderer.PrintDebugMessage("PosOffset: %.3f, %.3f, %.3f", PosOffset.x, PosOffset.y, PosOffset.z);
+	g_Renderer.PrintDebugMessage("OrientOffset: %.3f, %.3f, %.3f", TO_DEGREES(OrientOffset.x), TO_DEGREES(OrientOffset.y), TO_DEGREES(OrientOffset.z));
+	g_Renderer.PrintDebugMessage("Alpha: %.3f", Alpha);
+}
+
+void ItemInfo::HandleOffsetBlend()
+{
+	constexpr auto TIME_ACTIVE_MAX = 3.0f;
+
+	// Offset blend inactive; return early.
+	if (!OffsetBlend.IsActive)
+		return;
+
+	// Update time delay.
+	if (OffsetBlend.TimeDelay > 0)
+	{
+		OffsetBlend.TimeDelay--;
+		if (OffsetBlend.TimeDelay < 0)
+			OffsetBlend.TimeDelay = 0;
+
+		return;
+	}
+
+	// Update time active.
+	OffsetBlend.TimeActive++;
+
+	// Handle offset blend.
+	bool isPosStepStalled = false;
+	switch (OffsetBlend.Mode)
+	{
+	default:
+	case OffsetBlendMode::Linear:
+	{
+		// Calculate position step at constant speed.
+		auto posOffsetStep = Vector3::Zero;
+		if (OffsetBlend.Vel > 0.0f)
+		{
+			float dist = OffsetBlend.PosOffset.Length();
+			posOffsetStep = (dist > OffsetBlend.Vel) ? (OffsetBlend.PosOffset * (OffsetBlend.Vel / dist)) : OffsetBlend.PosOffset;
+		}
+		auto posOffsetStepI = Vector3i(posOffsetStep);
+
+		// Calculate orientation step at constant turn rate.
+		auto orientOffsetStep = EulerAngles::Identity;
+		if (OffsetBlend.TurnRate > 0)
+		{
+			auto prevOrient = OffsetBlend.OrientOffset;
+			OffsetBlend.OrientOffset = EulerAngles::InterpolateConstant(OffsetBlend.OrientOffset, EulerAngles::Identity, OffsetBlend.TurnRate);
+			orientOffsetStep = prevOrient - OffsetBlend.OrientOffset;
+		}
+
+		// Apply offsets.
+		Pose.Position += posOffsetStepI;
+		Pose.Orientation += orientOffsetStep;
+
+		// Update offsets.
+		OffsetBlend.PosOffset -= posOffsetStep;
+
+		// A sub-unit remainder can never be applied step by step, so finish once the step stalls.
+		isPosStepStalled = (posOffsetStepI == Vector3i::Zero);
+	}
+	break;
+
+	case OffsetBlendMode::Smooth:
+	{
+		// Calculate offset steps.
+		auto posOffsetStep = Vector3i(Vector3::Lerp(Vector3::Zero, OffsetBlend.PosOffset, OffsetBlend.Alpha));
+		auto orientOffsetStep = EulerAngles::Lerp(EulerAngles::Identity, OffsetBlend.OrientOffset, OffsetBlend.Alpha);
+
+		// TODO: Raycast to test for obstructions.
+		//if (raycastFail)
+		//	OffsetBlend.TimeActive = TIME_ACTIVE_MAX;
+
+		// Apply offsets.
+		Pose.Position += posOffsetStep;
+		Pose.Orientation += orientOffsetStep;
+
+		// Update offsets.
+		OffsetBlend.PosOffset -= posOffsetStep.ToVector3();
+		OffsetBlend.OrientOffset -= orientOffsetStep;
+
+		// A sub-unit remainder can never be applied step by step, so finish once the step stalls.
+		isPosStepStalled = (posOffsetStep == Vector3i::Zero);
+	}
+	break;
+	}
+
+	// Offset blending complete; apply remaining offset and clear.
+	if (((isPosStepStalled || OffsetBlend.PosOffset.Length() <= EPSILON) &&
+		EulerAngles::Compare(OffsetBlend.OrientOffset, EulerAngles::Identity)) ||
+		OffsetBlend.TimeActive >= (int)round(TIME_ACTIVE_MAX * (float)FPS))
+	{
+		Pose.Position += OffsetBlend.PosOffset;
+		Pose.Orientation += OffsetBlend.OrientOffset;
+		OffsetBlend.Clear();
+	}
+}
+
 float MoveableAnimBlendData::GetAlpha() const
 {
 	float curveX = (FrameCount != 0) ? ((float)FrameNumber / (float)FrameCount) : 0.0f;
