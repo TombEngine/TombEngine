@@ -50,7 +50,7 @@ namespace TEN::Collision::Interaction
 		return Pose(pos, orient);
 	}
 
-	// Test whether an angle falls within a constraint range
+	// Test whether an angle falls within a constraint range.
 	static bool TestOrientConstraint(short delta, short min, short max)
 	{
 		// Treat the range as going from min to max in the positive direction (wrap-safe).
