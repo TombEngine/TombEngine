@@ -36,7 +36,9 @@ namespace TEN::Renderer::Backend
         unsigned int LensFlareCount      = 0;
         unsigned int IsGlowActive        = 0;
         unsigned int IsDofActive         = 0;
-        unsigned int Padding[3]          = {};
+        unsigned int ToneMapper          = 0;
+        float        Exposure            = 1.0f;
+        unsigned int Padding             = 0;
         Vector4      LensFlarePositions[LENS_FLARES_MAX] = {}; // Normalized device xy, depth.
         Vector4      LensFlareColors[LENS_FLARES_MAX]    = {};
     };
@@ -149,6 +151,8 @@ namespace TEN::Renderer::Backend
         uniforms.Time = _time;
         uniforms.IsGlowActive = _hasVisibleEmissive ? 1 : 0;
         uniforms.IsDofActive = _isDofActive ? (unsigned int)GetDOFLayers(environment) : 0;
+        uniforms.ToneMapper = (unsigned int)_toneMapping.Operator;
+        uniforms.Exposure = _toneMapping.Exposure;
 
         // Flares are projected here to normalized device coordinates (w is the clip space divisor); the frontend collection already dropped those behind the camera.
         for (int i = 0; i < environment.LensFlareCount; i++)

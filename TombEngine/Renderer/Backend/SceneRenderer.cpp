@@ -755,9 +755,10 @@ namespace TEN::Renderer::Backend
         // 2D layer. Distortion accumulates in a half resolution target without depth; the post-process rejects occluded texels.
         // The shadow map is a depth array without color targets.
         bool isDistortion = (modeIndex == (int)BlendMode::Distortion);
-        auto colorFormat = _device->GetSwapchainFormat();
+        // The 2D layer of the inventory is after the tone mapping; the scene and the sky reflections are before it.
+        auto colorFormat = isInventory ? _device->GetSwapchainFormat() : (isDistortion ? PixelFormat::RGBA8Unorm : SCENE_COLOR_FORMAT);
         desc.NumColorTargets = isShadow ? 0 : (isPrepass ? 3 : (isInventory ? 2 : 1));
-        desc.ColorTargets[0].Format = (isPrepass || isParaboloid) ? PixelFormat::RGBA8Unorm :
+        desc.ColorTargets[0].Format = isPrepass ? PixelFormat::RGBA8Unorm :
             (isHorizonMask ? PixelFormat::R11G11B10Float : colorFormat);
         desc.ColorTargets[0].Blend = GetBlendState(isPrepass ? BlendMode::Opaque : (isAlphaEdge ? BlendMode::AlphaBlend : (BlendMode)modeIndex));
         desc.ColorTargets[1].Format = PixelFormat::RGBA8Unorm;
@@ -902,19 +903,21 @@ namespace TEN::Renderer::Backend
         auto colorDesc = TextureDesc{};
         colorDesc.Width = width;
         colorDesc.Height = height;
-        colorDesc.Format = _device->GetSwapchainFormat();
+        colorDesc.Format = SCENE_COLOR_FORMAT;
         colorDesc.Usage = TextureUsage::ColorTarget | TextureUsage::Sampler;
         colorDesc.Name = "Scene.Color";
         _sceneTarget = _device->CreateTexture(colorDesc);
 
-        // Distortion is low frequency: half resolution and no depth.
+        // Distortion is low frequency: half resolution and no depth. It holds the [0, 1] distortion payload, not colors.
         auto distortionDesc = colorDesc;
-        distortionDesc.Format = _device->GetSwapchainFormat();
+        distortionDesc.Format = PixelFormat::RGBA8Unorm;
         distortionDesc.Width = std::max(width / 2, 1);
         distortionDesc.Height = std::max(height / 2, 1);
         distortionDesc.Name = "Scene.Distortion";
         _distortionTarget = _device->CreateTexture(distortionDesc);
 
+        // The post-process writes the tone mapped frame, in the swapchain format from here to the presentation.
+        colorDesc.Format = _device->GetSwapchainFormat();
         colorDesc.Name = "PostProcess.Result";
         _antialiasingSource = _device->CreateTexture(colorDesc);
 

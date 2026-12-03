@@ -13,7 +13,7 @@ namespace TEN::Renderer::Backend
 {
     constexpr auto SKY_REFLECTION_MAP_SIZE = 512;
 
-    // Two layer RGBA8 array holding the front and back hemispheres of the paraboloid map.
+    // Two layer array of the scene color format holding the front and back hemispheres of the paraboloid map.
     bool SceneRenderer::CreateSkyReflectionResources()
     {
         auto desc = TextureDesc{};
@@ -21,7 +21,7 @@ namespace TEN::Renderer::Backend
         desc.Width = SKY_REFLECTION_MAP_SIZE;
         desc.Height = SKY_REFLECTION_MAP_SIZE;
         desc.DepthOrLayers = 2;
-        desc.Format = PixelFormat::RGBA8Unorm;
+        desc.Format = SCENE_COLOR_FORMAT;
         desc.Usage = TextureUsage::ColorTarget | TextureUsage::Sampler;
         desc.Name = "SkyReflections";
         _skyReflectionTarget = _device->CreateTexture(desc);

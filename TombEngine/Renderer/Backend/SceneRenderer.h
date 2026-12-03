@@ -150,6 +150,24 @@ namespace TEN::Renderer::Backend
         int         DrawCalls = 0;
     };
 
+    // Format of the scene color before the tone mapping of the post-process: lighting, sky, distortion, glow, depth of
+    // field and reflections. RGBA16Float keeps the values above 1 for HDR; RGBA8Unorm keeps the linear LDR output.
+    constexpr auto SCENE_COLOR_FORMAT = RHI::PixelFormat::RGBA8Unorm;
+
+    // Operator of the post-process that maps the scene color to the [0, 1] output. Values match PostProcess.hlsl.
+    enum class ToneMapper
+    {
+        None,     // Linear: values above 1 are clipped.
+        Reinhard,
+        Aces
+    };
+
+    struct ToneMappingSettings
+    {
+        ToneMapper Operator = ToneMapper::None;
+        float      Exposure = 1.0f; // Scale of the scene color before the operator.
+    };
+
     // Elapsed time between two steady clock points, used by every CPU timer of the frame statistics.
     float GetMilliseconds(std::chrono::steady_clock::time_point start, std::chrono::steady_clock::time_point end);
 
@@ -569,6 +587,9 @@ namespace TEN::Renderer::Backend
         std::unique_ptr<RHI::IGraphicsPipeline> _dofPipelines[DOF_PASS_COUNT]      = {};
         std::unique_ptr<RHI::ITexture>          _dofTargets[DOF_TARGET_COUNT]      = {}; // Near blur and far blur.
         bool                                    _isDofActive                       = false;
+
+        // Tone mapping of the post-process; the defaults keep the scene color unchanged.
+        ToneMappingSettings _toneMapping = {};
 
         // SMAA antialiasing (SceneRendererSMAA.cpp).
         static constexpr int SMAA_PRESET_COUNT = 2; // Medium and ultra.

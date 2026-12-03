@@ -18,6 +18,11 @@
 
 #define LENS_FLARES_MAX 8
 
+// Matches the ToneMapper enum of SceneRenderer.h.
+#define TONE_MAPPER_NONE     0
+#define TONE_MAPPER_REINHARD 1
+#define TONE_MAPPER_ACES     2
+
 // Filled by SceneRendererPostProcess.cpp. The Padding fields keep the 16 byte alignment of the arrays that follow.
 TEN_PS_UNIFORMS(PostProcessUniforms, 2)
 {
@@ -36,9 +41,9 @@ TEN_PS_UNIFORMS(PostProcessUniforms, 2)
     uint   LensFlareCount;
     uint   IsGlowActive;
     uint   IsDofActive; // Bit 0 far blur, bit 1 near blur.
-    uint   Padding0;
-    uint   Padding1;
-    uint   Padding2;
+    uint   ToneMapper;
+    float  Exposure;
+    uint   Padding;
     float4 LensFlarePositions[LENS_FLARES_MAX]; // Normalized device xy, depth.
     float4 LensFlareColors[LENS_FLARES_MAX];
 };
@@ -241,6 +246,21 @@ float3 ApplyLensFlares(float3 color, float2 uv)
 
 // Steps: cinematic bars, distortion, depth of field, glow, lens flares, color scheme and fade,
 // tint and gamma.
+// Maps the scene color to [0, 1] after the exposure. With no operator, the final saturate clips the values above 1.
+float3 ApplyToneMapping(float3 color)
+{
+    color *= Exposure;
+
+    if (ToneMapper == TONE_MAPPER_REINHARD)
+        return color / (1.0f + color);
+
+    // Narkowicz fit of the ACES filmic curve.
+    if (ToneMapper == TONE_MAPPER_ACES)
+        return saturate((color * (2.51f * color + 0.03f)) / (color * (2.43f * color + 0.59f) + 0.14f));
+
+    return color;
+}
+
 float4 PS(FullscreenPixelInput input) : SV_Target
 {
     // Cinematic bars take the given fraction of the viewport height at the top and at the bottom.
@@ -275,6 +295,7 @@ float4 PS(FullscreenPixelInput input) : SV_Target
     if (LensFlareCount > 0)
         color = ApplyLensFlares(color, input.UV);
 
+    color = ApplyToneMapping(color);
     color = ApplyColorScheme(color) * ScreenFade;
 
     // Neutral tint is 0.5, compensated by the color modulation scale.

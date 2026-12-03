@@ -28,7 +28,7 @@ namespace TEN::Renderer::Backend
 
     static_assert(sizeof(DofUniforms) == 48, "DofUniforms must match DOF.hlsl.");
 
-    // One fullscreen pipeline per DOF step, all writing half resolution RGBA8 targets.
+    // One fullscreen pipeline per DOF step, all writing half resolution targets of the scene color format.
     bool SceneRenderer::CreateDOFResources()
     {
         const char* entryPoints[DOF_PASS_COUNT] = { "PSDownsample", "PSFarBlur", "PSNearDilate", "PSNearBlur" };
@@ -43,7 +43,7 @@ namespace TEN::Renderer::Backend
             if (_dofPixelShaders[i] == nullptr)
                 return false;
 
-            _dofPipelines[i] = CreateFullscreenPipeline(_dofVertexShader.get(), _dofPixelShaders[i].get(), PixelFormat::RGBA8Unorm, (std::string("DOF.") + entryPoints[i]).c_str());
+            _dofPipelines[i] = CreateFullscreenPipeline(_dofVertexShader.get(), _dofPixelShaders[i].get(), SCENE_COLOR_FORMAT, (std::string("DOF.") + entryPoints[i]).c_str());
             if (_dofPipelines[i] == nullptr)
                 return false;
         }
@@ -57,7 +57,7 @@ namespace TEN::Renderer::Backend
         auto desc = TextureDesc{};
         desc.Width = std::max(width / 2, 1);
         desc.Height = std::max(height / 2, 1);
-        desc.Format = PixelFormat::RGBA8Unorm;
+        desc.Format = SCENE_COLOR_FORMAT;
         desc.Usage = TextureUsage::ColorTarget | TextureUsage::Sampler;
 
         for (int i = 0; i < DOF_TARGET_COUNT; i++)

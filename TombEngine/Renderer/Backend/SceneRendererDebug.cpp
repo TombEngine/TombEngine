@@ -38,7 +38,7 @@ namespace TEN::Renderer::Backend
         desc.DepthStencil.EnableDepthWrite = false;
         desc.DepthFormat = PixelFormat::D32Float;
         desc.NumColorTargets = 1;
-        desc.ColorTargets[0].Format = _device->GetSwapchainFormat();
+        desc.ColorTargets[0].Format = SCENE_COLOR_FORMAT;
         desc.ColorTargets[0].Blend = GetBlendState(BlendMode::Additive);
 
         desc.Primitive = RHI::PrimitiveType::LineList;

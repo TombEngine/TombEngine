@@ -43,7 +43,7 @@ namespace TEN::Renderer::Backend
         desc.DepthStencil.EnableDepthWrite = false;
         desc.DepthFormat = PixelFormat::D32Float;
         desc.NumColorTargets = 1;
-        desc.ColorTargets[0].Format = _device->GetSwapchainFormat();
+        desc.ColorTargets[0].Format = SCENE_COLOR_FORMAT;
         desc.Name = "AtmosphericSky";
         _atmosphericSkyPipeline = _device->CreateGraphicsPipeline(desc);
 

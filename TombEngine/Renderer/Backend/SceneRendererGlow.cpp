@@ -23,7 +23,7 @@ namespace TEN::Renderer::Backend
         Vector2 Direction = Vector2::Zero;
     };
 
-    // Downscale and blur write RGBA8 targets; the combine pipeline writes the swapchain format for the overlay.
+    // Downscale and blur write targets of the scene color format; the combine pipeline writes the swapchain format for the overlay.
     bool SceneRenderer::CreateGlowResources()
     {
         _glowVertexShader = LoadShader(*_device, _shaderDirectory, "Glow", "VS");
@@ -33,8 +33,8 @@ namespace TEN::Renderer::Backend
         if (_glowVertexShader == nullptr || _glowDownscaleShader == nullptr || _glowBlurShader == nullptr || _glowCombineShader == nullptr)
             return false;
 
-        _glowDownscalePipeline = CreateFullscreenPipeline(_glowVertexShader.get(), _glowDownscaleShader.get(), PixelFormat::RGBA8Unorm, "Glow.Downscale");
-        _glowBlurPipeline = CreateFullscreenPipeline(_glowVertexShader.get(), _glowBlurShader.get(), PixelFormat::RGBA8Unorm, "Glow.Blur");
+        _glowDownscalePipeline = CreateFullscreenPipeline(_glowVertexShader.get(), _glowDownscaleShader.get(), SCENE_COLOR_FORMAT, "Glow.Downscale");
+        _glowBlurPipeline = CreateFullscreenPipeline(_glowVertexShader.get(), _glowBlurShader.get(), SCENE_COLOR_FORMAT, "Glow.Blur");
         _glowCombinePipeline = CreateFullscreenPipeline(_glowVertexShader.get(), _glowCombineShader.get(), _device->GetSwapchainFormat(), "Glow.Combine");
         return (_glowDownscalePipeline != nullptr && _glowBlurPipeline != nullptr && _glowCombinePipeline != nullptr);
     }
@@ -45,7 +45,7 @@ namespace TEN::Renderer::Backend
         auto desc = TextureDesc{};
         desc.Width = std::max(width / GLOW_DOWNSCALE_FACTOR, 1);
         desc.Height = std::max(height / GLOW_DOWNSCALE_FACTOR, 1);
-        desc.Format = PixelFormat::RGBA8Unorm;
+        desc.Format = SCENE_COLOR_FORMAT;
         desc.Usage = TextureUsage::ColorTarget | TextureUsage::Sampler;
         desc.Name = "Glow";
         return desc;

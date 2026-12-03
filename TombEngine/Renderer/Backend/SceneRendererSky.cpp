@@ -48,7 +48,7 @@ namespace TEN::Renderer::Backend
         _cloudRaymarchPipeline = _device->CreateGraphicsPipeline(desc);
 
         desc.PixelShader = _cloudCompositePixelShader.get();
-        desc.ColorTargets[0].Format = _device->GetSwapchainFormat();
+        desc.ColorTargets[0].Format = SCENE_COLOR_FORMAT;
         desc.Name = "Clouds.Composite";
         _cloudCompositePipeline = _device->CreateGraphicsPipeline(desc);
 
@@ -331,7 +331,7 @@ namespace TEN::Renderer::Backend
         _godRayPipeline = _device->CreateGraphicsPipeline(desc);
 
         desc.PixelShader = _godRayCompositePixelShader.get();
-        desc.ColorTargets[0].Format = _device->GetSwapchainFormat();
+        desc.ColorTargets[0].Format = SCENE_COLOR_FORMAT;
         desc.ColorTargets[0].Blend = GetBlendState(BlendMode::Additive);
         desc.Name = "GodRays.Composite";
         _godRayCompositePipeline = _device->CreateGraphicsPipeline(desc);
@@ -423,7 +423,7 @@ namespace TEN::Renderer::Backend
         desc.DepthStencil.EnableDepthWrite = false;
         desc.DepthFormat = PixelFormat::D32Float;
         desc.NumColorTargets = 1;
-        desc.ColorTargets[0].Format = _device->GetSwapchainFormat();
+        desc.ColorTargets[0].Format = SCENE_COLOR_FORMAT;
         desc.ColorTargets[0].Blend = GetBlendState(BlendMode::AlphaBlend);
         desc.Name = "DustStorm";
         _dustStormPipeline = _device->CreateGraphicsPipeline(desc);
