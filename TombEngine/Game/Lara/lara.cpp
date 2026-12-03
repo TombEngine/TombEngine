@@ -68,10 +68,9 @@ static bool HandlePlayerWalkInteractionMovement(ItemInfo& playerItem)
 	auto& player = GetLaraInfo(playerItem);
 	const auto& interactable = g_Level.Items[player.Context.InteractedItem];
 
-	// Calculate interaction position.
-	auto rotMatrix = interactable.Pose.Orientation.ToRotationMatrix();
-	auto relInteractPos = Vector3::Transform(player.Context.WalkInteraction.Basis->PosOffset.ToVector3(), rotMatrix);
-	auto interactPos = interactable.Pose.Position + Vector3i(relInteractPos);
+	// Calculate interaction pose.
+	auto interactPose = TEN::Collision::Interaction::GetInteractionTargetPose(interactable, *player.Context.WalkInteraction.Basis);
+	auto interactPos = interactPose.Position;
 
 	// Get point collision.
 	auto pointColl = GetPointCollision(interactPos, playerItem.RoomNumber);
@@ -128,10 +127,7 @@ static bool HandlePlayerWalkInteractionMovement(ItemInfo& playerItem)
 		playerItem.Pose.Position = interactPos;
 	}
 
-	// Calculate interaction orientation.
-	auto interactOrient = player.Context.WalkInteraction.Basis->OrientOffset.has_value() ?
-		(interactable.Pose.Orientation + *player.Context.WalkInteraction.Basis->OrientOffset) :
-		interactable.Pose.Orientation;
+	auto interactOrient = interactPose.Orientation;
 
 	// 4) Rotate.
 	playerItem.Pose.Orientation.InterpolateConstant(interactOrient, TURN_RATE);
@@ -142,13 +138,53 @@ static bool HandlePlayerWalkInteractionMovement(ItemInfo& playerItem)
 	return true;
 }
 
-static void HandlePlayerWalkInteraction(ItemInfo& playerItem)
+static bool IsPlayerWalkInteractionAnim(const ItemInfo& playerItem)
+{
+	switch (playerItem.Animation.AnimNumber)
+	{
+	case LA_WALK:
+	case LA_WALK_BACK:
+	case LA_SIDESTEP_RIGHT:
+	case LA_SIDESTEP_LEFT:
+		return true;
+
+	default:
+		return false;
+	}
+}
+
+static void ClearPlayerWalkInteractionData(ItemInfo& playerItem)
 {
 	auto& player = GetLaraInfo(playerItem);
 
+	player.Context.WalkInteraction.IsComplete = false;
+	player.Context.WalkInteraction.TimeActive = 0;
+	player.Context.WalkInteraction.Basis = std::nullopt;
+	player.Context.WalkInteraction.Routine = nullptr;
+}
+
+static void ResetPlayerWalkInteraction(ItemInfo& playerItem, bool freeHands)
+{
+	auto& player = GetLaraInfo(playerItem);
+
+	player.Control.IsMoving = false;
+	if (freeHands)
+		player.Control.HandStatus = HandStatus::Free;
+
+	player.Context.InteractedItem = NO_VALUE;
+	ClearPlayerWalkInteractionData(playerItem);
+}
+
+static void HandlePlayerWalkInteraction(ItemInfo& playerItem)
+{
+	constexpr auto WALK_INTERACTION_TIMEOUT = 10 * FPS;
+
+	auto& player = GetLaraInfo(playerItem);
+	auto& walk = player.Context.WalkInteraction;
+
 	// No walk interaction is active; don't touch state shared with legacy interactions.
-	if (!player.Context.WalkInteraction.Basis.has_value() ||
-		player.Context.WalkInteraction.Routine == nullptr)
+	if (!walk.Basis.has_value() ||
+		walk.Routine == nullptr)
 	{
 		return;
 	}
@@ -156,41 +192,43 @@ static void HandlePlayerWalkInteraction(ItemInfo& playerItem)
 	// Interacted item was cleared elsewhere; cancel walk interaction.
 	if (player.Context.InteractedItem == NO_VALUE)
 	{
-		player.Context.WalkInteraction.IsComplete = false;
-		player.Context.WalkInteraction.Basis = std::nullopt;
-		player.Context.WalkInteraction.Routine = nullptr;
+		ResetPlayerWalkInteraction(playerItem, true);
 		return;
 	}
+
+	// Abort if the player is dead, has left the walk animation, or has timed out.
+	if (playerItem.HitPoints <= 0 ||
+		(player.Control.IsMoving && !IsPlayerWalkInteractionAnim(playerItem)) ||
+		(player.Control.IsMoving && walk.TimeActive >= WALK_INTERACTION_TIMEOUT))
+	{
+		ResetPlayerWalkInteraction(playerItem, true);
+		return;
+	}
+
+	walk.TimeActive++;
 
 	auto& interactable = g_Level.Items[player.Context.InteractedItem];
 
 	// Abort interaction if the target position cannot be reached.
 	if (!HandlePlayerWalkInteractionMovement(playerItem))
 	{
-		player.Control.IsMoving = false;
-		player.Control.HandStatus = HandStatus::Free;
-
-		player.Context.InteractedItem = NO_VALUE;
-		player.Context.WalkInteraction.IsComplete = false;
-		player.Context.WalkInteraction.Basis = std::nullopt;
-		player.Context.WalkInteraction.Routine = nullptr;
+		ResetPlayerWalkInteraction(playerItem, true);
 		return;
 	}
 
 	// Interaction complete; call routine and reset context.
-	if (player.Context.WalkInteraction.IsComplete)
+	if (walk.IsComplete)
 	{
-		player.Context.WalkInteraction.Routine(playerItem, interactable);
+		walk.Routine(playerItem, interactable);
 		player.Control.IsMoving = false;
 		player.Control.HandStatus = HandStatus::Busy;
 
-		player.Context.WalkInteraction.IsComplete = false;
-		player.Context.WalkInteraction.Basis = std::nullopt;
-		player.Context.WalkInteraction.Routine = nullptr;
+		ClearPlayerWalkInteractionData(playerItem);
 	}
 	else
 	{
 		player.Context.InteractedItem = interactable.Index;
+		player.Control.Count.PositionAdjust = 0;
 	}
 }
 

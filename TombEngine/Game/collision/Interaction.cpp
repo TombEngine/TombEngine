@@ -43,6 +43,13 @@ namespace TEN::Collision::Interaction
 		OrientConstraint = orientConstraint;
 	};
 
+	Pose GetInteractionTargetPose(const ItemInfo& interactable, const InteractionBasis& basis)
+	{
+		auto pos = Geometry::TranslatePoint(interactable.Pose.Position, interactable.Pose.Orientation, basis.PosOffset);
+		auto orient = basis.OrientOffset.has_value() ? (interactable.Pose.Orientation + *basis.OrientOffset) : interactable.Pose.Orientation;
+		return Pose(pos, orient);
+	}
+
 	// Test whether an angle falls within a constraint range
 	static bool TestOrientConstraint(short delta, short min, short max)
 	{
@@ -96,12 +103,11 @@ namespace TEN::Collision::Interaction
 		constexpr auto OFFSET_BLEND_ALPHA = 0.2f;
 
 		// Calculate targets.
-		auto targetPos = Geometry::TranslatePoint(interactable.Pose.Position, interactable.Pose.Orientation, basis.PosOffset);
-		auto targetOrient = basis.OrientOffset.has_value() ? (interactable.Pose.Orientation + *basis.OrientOffset) : interactable.Pose.Orientation;
+		auto targetPose = GetInteractionTargetPose(interactable, basis);
 
 		// Calculate absolute offsets.
-		auto absPosOffset = (targetPos - interactor.Pose.Position).ToVector3();
-		auto absOrientOffset = targetOrient - interactor.Pose.Orientation;
+		auto absPosOffset = (targetPose.Position - interactor.Pose.Position).ToVector3();
+		auto absOrientOffset = targetPose.Orientation - interactor.Pose.Orientation;
 
 		// Set interactor parameters.
 		interactor.Animation.Velocity = Vector3::Zero;
@@ -141,6 +147,7 @@ namespace TEN::Collision::Interaction
 			player.Control.HandStatus = HandStatus::Busy;
 			player.Context.InteractedItem = interactable.Index;
 			player.Context.WalkInteraction.IsComplete = false;
+			player.Context.WalkInteraction.TimeActive = 0;
 			player.Context.WalkInteraction.Basis = basis;
 			player.Context.WalkInteraction.Routine = routine;
 			return;
@@ -176,7 +183,8 @@ namespace TEN::Collision::Interaction
 
 		case InteractionBasisType::Walk:
 		{
-			float dist = Vector3i::Distance(interactor.Pose.Position, interactable.Pose.Position);
+			auto targetPos = Geometry::TranslatePoint(interactable.Pose.Position, interactable.Pose.Orientation, resolvedBasis.PosOffset);
+			float dist = Vector3i::Distance(interactor.Pose.Position, targetPos);
 			if (dist > WALK_DIST_MIN)
 			{
 				SetWalkInteraction(interactor, interactable, resolvedBasis, routine);

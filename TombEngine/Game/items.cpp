@@ -47,9 +47,12 @@ void OffsetBlendData::SetLinear(const Vector3& posOffset, const EulerAngles& ori
 {
 	Mode = OffsetBlendMode::Linear;
 	IsActive = true;
-	TimeDelay = (int)std::round(delayInSec / (float)FPS);
-	PosOffset = posOffset / vel;
-	OrientOffset = orientOffset / turnRate;
+	TimeDelay = (int)std::round(delayInSec * (float)FPS);
+
+	PosOffset = posOffset;
+	OrientOffset = orientOffset;
+	Vel = std::max(vel, 0.0f);
+	TurnRate = (short)std::max((int)turnRate, 0);
 }
 
 void OffsetBlendData::SetSmooth(const Vector3& posOffset, const EulerAngles& orientOffset, float alpha, float delayInSec)
@@ -58,7 +61,7 @@ void OffsetBlendData::SetSmooth(const Vector3& posOffset, const EulerAngles& ori
 
 	Mode = OffsetBlendMode::Smooth;
 	IsActive = true;
-	TimeDelay = (int)std::round(delayInSec / (float)FPS);
+	TimeDelay = (int)std::round(delayInSec * (float)FPS);
 	PosOffset = posOffset;
 	OrientOffset = orientOffset;
 	Alpha = alpha;
@@ -106,9 +109,36 @@ void ItemInfo::HandleOffsetBlend()
 	{
 	default:
 	case OffsetBlendMode::Linear:
-		// TODO
+	{
+		// Calculate position step at constant speed.
+		auto posOffsetStep = Vector3::Zero;
+		if (OffsetBlend.Vel > 0.0f)
+		{
+			float dist = OffsetBlend.PosOffset.Length();
+			posOffsetStep = (dist > OffsetBlend.Vel) ? (OffsetBlend.PosOffset * (OffsetBlend.Vel / dist)) : OffsetBlend.PosOffset;
+		}
+		auto posOffsetStepI = Vector3i(posOffsetStep);
 
-		break;
+		// Calculate orientation step at constant turn rate.
+		auto orientOffsetStep = EulerAngles::Identity;
+		if (OffsetBlend.TurnRate > 0)
+		{
+			auto prevOrient = OffsetBlend.OrientOffset;
+			OffsetBlend.OrientOffset = EulerAngles::InterpolateConstant(OffsetBlend.OrientOffset, EulerAngles::Identity, OffsetBlend.TurnRate);
+			orientOffsetStep = prevOrient - OffsetBlend.OrientOffset;
+		}
+
+		// Apply offsets.
+		Pose.Position += posOffsetStepI;
+		Pose.Orientation += orientOffsetStep;
+
+		// Update offsets.
+		OffsetBlend.PosOffset -= posOffsetStep;
+
+		// A sub-unit remainder can never be applied step by step, so finish once the step stalls.
+		isPosStepStalled = (posOffsetStepI == Vector3i::Zero);
+	}
+	break;
 
 	case OffsetBlendMode::Smooth:
 	{

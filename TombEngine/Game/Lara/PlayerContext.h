@@ -15,6 +15,7 @@ namespace TEN::Entities::Player
 	struct PlayerWalkInteractionData
 	{
 		bool IsComplete = false;
+		int	 TimeActive = 0; // Time in game frames.
 
 		std::optional<InteractionBasis> Basis = std::nullopt;
 		InteractionRoutine				Routine = nullptr;
