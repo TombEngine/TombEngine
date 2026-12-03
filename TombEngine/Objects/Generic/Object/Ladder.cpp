@@ -41,30 +41,38 @@ namespace TEN::Entities::Generic
 	// the rung, so a bigger offset would read as a teleport.
 	constexpr auto AIR_GRAB_SNAP_DIST_MAX = CLICK(1);
 
-	enum class LadderMountType
-	{
-		None,
-		TopFront,
-		TopBack,
-		TopFrontBack,
-		TopBackBack,
-		Front,
-		Back,
-		Left,
-		Right,
-		JumpUp,
-		JumpUpBack,
-		JumpReach,
-		JumpReachBack,
-		Water,
-		WaterBack
-	};
+	// Sentinel state for a mount row that accepts any player state.
+	constexpr auto ANY_PLAYER_STATE = -1;
 
 	enum class LadderMountContext
 	{
 		Air,
 		Ground,
 		Water
+	};
+
+	// The face the player is standing on. Front is the ladder's local +Z side.
+	enum class LadderFace
+	{
+		Front,
+		Back
+	};
+
+	// Mount shapes are authored for the ladder's front face; the back face is derived by mirroring.
+	enum class LadderMountShape
+	{
+		Front,
+		Left,
+		Right,
+		TopFront,
+		TopBack
+	};
+
+	enum class LadderAttachHeight
+	{
+		PlayerOrigin, // Keep the player's current height.
+		StackTop, // Top of the ladder stack.
+		Rung // Snap to the rung nearest the player.
 	};
 
 	const auto LadderMountedPlayerStates = std::vector<int>
@@ -103,12 +111,9 @@ namespace TEN::Entities::Generic
 	};
 
 	const auto LadderMountedOffset2D = Vector3i(0, 0, -LARA_RADIUS * 1.5f);
-	const auto LadderMountedOffsetBack2D = Vector3i(0, 0, LARA_RADIUS * 1.5f);
 
 	const auto LadderMountedOffsetTopFront2D = Vector3i(0, 0, 137.0f);
 	const auto LadderMountedOffsetTopBack2D = Vector3i(0, 0, 165.0f);
-	const auto LadderMountedOffsetTopFrontBack2D = Vector3i(0, 0, -137.0f);
-	const auto LadderMountedOffsetTopBackBack2D = Vector3i(0, 0, -165.0f);
 	const auto LadderInteractBounds2D = GameBoundingBox(
 		-BLOCK(0.25f), BLOCK(0.25f),
 		0, 0,
@@ -130,68 +135,61 @@ namespace TEN::Entities::Generic
 		-BLOCK(3 / 8.0f), 0);
 	const auto LadderInteractLeftBox2D = LadderInteractLeftBounds2D.ToBoundingOrientedBox(Pose::Zero);
 
-	const auto LadderMountTopFrontBasis = InteractionBasis(
-		LadderMountedOffsetTopFront2D,
-		EulerAngles(0, ANGLE(180.0f), 0),
-		LadderInteractBox2D,
-		std::pair(
-			EulerAngles(-PLAYER_MOUNT_LEAN_ANGLE_THRESHOLD, ANGLE(180.0f) - LARA_GRAB_THRESHOLD, -PLAYER_MOUNT_LEAN_ANGLE_THRESHOLD),
-			EulerAngles(PLAYER_MOUNT_LEAN_ANGLE_THRESHOLD, ANGLE(180.0f) + LARA_GRAB_THRESHOLD, PLAYER_MOUNT_LEAN_ANGLE_THRESHOLD)));
+	struct LadderMountShapeDef
+	{
+		Vector3i PosOffset;
+		short FacingYaw;
+		BoundingOrientedBox Box;
+	};
 
-	const auto LadderMountTopBackBasis = InteractionBasis(
-		LadderMountedOffsetTopBack2D,
-		LadderInteractBox2D,
-		std::pair(
-			EulerAngles(-PLAYER_MOUNT_LEAN_ANGLE_THRESHOLD, -LARA_GRAB_THRESHOLD, -PLAYER_MOUNT_LEAN_ANGLE_THRESHOLD),
-			EulerAngles(PLAYER_MOUNT_LEAN_ANGLE_THRESHOLD, LARA_GRAB_THRESHOLD, PLAYER_MOUNT_LEAN_ANGLE_THRESHOLD)));
+	static LadderMountShapeDef GetLadderMountShapeDef(LadderMountShape shape)
+	{
+		switch (shape)
+		{
+		default:
+		case LadderMountShape::Front:
+			return LadderMountShapeDef{ LadderMountedOffset2D, 0, LadderInteractBox2D };
 
-	// Back-side top mounts. A double-sided ladder can be mounted over the top from either face; these are
-	// the mirrored counterparts of the front-side top mounts and reuse the same animations.
-	const auto LadderMountTopFrontBackBasis = InteractionBasis(
-		LadderMountedOffsetTopFrontBack2D,
-		LadderInteractBox2D,
-		std::pair(
-			EulerAngles(-PLAYER_MOUNT_LEAN_ANGLE_THRESHOLD, -LARA_GRAB_THRESHOLD, -PLAYER_MOUNT_LEAN_ANGLE_THRESHOLD),
-			EulerAngles(PLAYER_MOUNT_LEAN_ANGLE_THRESHOLD, LARA_GRAB_THRESHOLD, PLAYER_MOUNT_LEAN_ANGLE_THRESHOLD)));
+		case LadderMountShape::Left:
+			return LadderMountShapeDef{ LadderMountedOffset2D + Vector3i(-BLOCK(0.25f), 0, 0), ANGLE(90.0f), LadderInteractLeftBox2D };
 
-	const auto LadderMountTopBackBackBasis = InteractionBasis(
-		LadderMountedOffsetTopBackBack2D,
-		EulerAngles(0, ANGLE(180.0f), 0),
-		LadderInteractBox2D,
-		std::pair(
-			EulerAngles(-PLAYER_MOUNT_LEAN_ANGLE_THRESHOLD, ANGLE(180.0f) - LARA_GRAB_THRESHOLD, -PLAYER_MOUNT_LEAN_ANGLE_THRESHOLD),
-			EulerAngles(PLAYER_MOUNT_LEAN_ANGLE_THRESHOLD, ANGLE(180.0f) + LARA_GRAB_THRESHOLD, PLAYER_MOUNT_LEAN_ANGLE_THRESHOLD)));
+		case LadderMountShape::Right:
+			return LadderMountShapeDef{ LadderMountedOffset2D + Vector3i(BLOCK(0.25f), 0, 0), ANGLE(-90.0f), LadderInteractRightBox2D };
 
-	const auto LadderMountFrontBasis = InteractionBasis(
-		LadderMountedOffset2D,
-		LadderInteractBox2D,
-		std::pair(
-			EulerAngles(-PLAYER_MOUNT_LEAN_ANGLE_THRESHOLD, -LARA_GRAB_THRESHOLD, -PLAYER_MOUNT_LEAN_ANGLE_THRESHOLD),
-			EulerAngles(PLAYER_MOUNT_LEAN_ANGLE_THRESHOLD, LARA_GRAB_THRESHOLD, PLAYER_MOUNT_LEAN_ANGLE_THRESHOLD)));
+		case LadderMountShape::TopFront:
+			return LadderMountShapeDef{ LadderMountedOffsetTopFront2D, ANGLE(180.0f), LadderInteractBox2D };
 
-	const auto LadderMountBackBasis = InteractionBasis(
-		LadderMountedOffsetBack2D,
-		EulerAngles(0, ANGLE(180.0f), 0),
-		LadderInteractBox2D,
-		std::pair(
-			EulerAngles(-PLAYER_MOUNT_LEAN_ANGLE_THRESHOLD, ANGLE(180.0f) - LARA_GRAB_THRESHOLD, -PLAYER_MOUNT_LEAN_ANGLE_THRESHOLD),
-			EulerAngles(PLAYER_MOUNT_LEAN_ANGLE_THRESHOLD, ANGLE(180.0f) + LARA_GRAB_THRESHOLD, PLAYER_MOUNT_LEAN_ANGLE_THRESHOLD)));
+		case LadderMountShape::TopBack:
+			return LadderMountShapeDef{ LadderMountedOffsetTopBack2D, 0, LadderInteractBox2D };
+		}
+	}
 
-	const auto LadderMountLeftBasis = InteractionBasis(
-		LadderMountedOffset2D + Vector3i(-BLOCK(0.25f), 0, 0),
-		EulerAngles(0, ANGLE(90.0f), 0),
-		LadderInteractLeftBox2D,
-		std::pair(
-			EulerAngles(-PLAYER_MOUNT_LEAN_ANGLE_THRESHOLD, ANGLE(90.0f) - LARA_GRAB_THRESHOLD, -PLAYER_MOUNT_LEAN_ANGLE_THRESHOLD),
-			EulerAngles(PLAYER_MOUNT_LEAN_ANGLE_THRESHOLD, ANGLE(90.0f) + LARA_GRAB_THRESHOLD, PLAYER_MOUNT_LEAN_ANGLE_THRESHOLD)));
+	// A back-face basis is the front-face basis rotated 180 degrees about Y. Only the offset and box centre
+	// need mirroring because every mount box is axis-aligned and TestInteraction ignores box orientation.
+	static InteractionBasis MakeLadderMountBasis(LadderMountShape shape, LadderFace face)
+	{
+		auto def = GetLadderMountShapeDef(shape);
 
-	const auto LadderMountRightBasis = InteractionBasis(
-		LadderMountedOffset2D + Vector3i(BLOCK(0.25f), 0, 0),
-		EulerAngles(0, ANGLE(-90.0f), 0),
-		LadderInteractRightBox2D,
-		std::pair(
-			EulerAngles(-PLAYER_MOUNT_LEAN_ANGLE_THRESHOLD, ANGLE(-90.0f) - LARA_GRAB_THRESHOLD, -PLAYER_MOUNT_LEAN_ANGLE_THRESHOLD),
-			EulerAngles(PLAYER_MOUNT_LEAN_ANGLE_THRESHOLD, ANGLE(-90.0f) + LARA_GRAB_THRESHOLD, PLAYER_MOUNT_LEAN_ANGLE_THRESHOLD)));
+		if (face == LadderFace::Back)
+		{
+			def.PosOffset.x = -def.PosOffset.x;
+			def.PosOffset.z = -def.PosOffset.z;
+			def.Box.Center.x = -def.Box.Center.x;
+			def.Box.Center.z = -def.Box.Center.z;
+			def.FacingYaw = (short)(def.FacingYaw + ANGLE(180.0f));
+		}
+
+		auto yawMin = (short)(def.FacingYaw - LARA_GRAB_THRESHOLD);
+		auto yawMax = (short)(def.FacingYaw + LARA_GRAB_THRESHOLD);
+
+		return InteractionBasis(
+			def.PosOffset,
+			EulerAngles(0, def.FacingYaw, 0),
+			def.Box,
+			std::pair(
+				EulerAngles(-PLAYER_MOUNT_LEAN_ANGLE_THRESHOLD, yawMin, -PLAYER_MOUNT_LEAN_ANGLE_THRESHOLD),
+				EulerAngles(PLAYER_MOUNT_LEAN_ANGLE_THRESHOLD, yawMax, PLAYER_MOUNT_LEAN_ANGLE_THRESHOLD)));
+	}
 
 	// Bounds must be queried from the object rather than the item: an item's AnimObjectID is only armed by
 	// its own Initialize() call, so probing a neighbour that hasn't been initialized yet would return empty
@@ -357,6 +355,105 @@ namespace TEN::Entities::Generic
 		g_Renderer.AddDebugBox(stackBox, Vector4(0, 1, 0, 1), RendererDebugPage::None);
 	}
 
+	static InteractionRoutine MakeLadderMountRoutine(int animNumber, bool leavesWater, int blendFrameCount = 0)
+	{
+		return [animNumber, leavesWater, blendFrameCount](ItemInfo& interactor, ItemInfo&)
+		{
+			SetAnimation(interactor, animNumber, 0, blendFrameCount);
+			interactor.Animation.IsAirborne = false;
+
+			// She is leaving the water to grab the ladder.
+			if (leavesWater)
+				GetLaraInfo(interactor).Control.WaterStatus = WaterStatus::Dry;
+		};
+	}
+
+	struct LadderMountDef
+	{
+		LadderMountContext Context;
+		LadderFace Face;
+		int RequiredState;
+		InteractionBasis Basis;
+		InteractionRoutine Routine;
+		InteractionBasisType BasisType;
+		LadderAttachHeight Height;
+		int RungReach;
+	};
+
+	struct LadderMountParams
+	{
+		int RungReach = 0;
+		int RequiredState = ANY_PLAYER_STATE;
+		bool LeavesWater = false;
+		int BlendFrameCount = 0;
+	};
+
+	static LadderMountDef Mount(LadderMountContext context, LadderMountShape shape, LadderFace face, int animNumber,
+		InteractionBasisType basisType, LadderAttachHeight height, const LadderMountParams& params = {})
+	{
+		return LadderMountDef
+		{
+			context, face, params.RequiredState,
+			MakeLadderMountBasis(shape, face),
+			MakeLadderMountRoutine(animNumber, params.LeavesWater, params.BlendFrameCount),
+			basisType, height, params.RungReach
+		};
+	}
+
+	// Every ladder mount. Within a context, the first row whose interaction box contains the player wins.
+	static const auto LadderMounts = []()
+	{
+		constexpr auto AIR_REACH = (int)(LARA_HEIGHT_STRETCH + LADDER_STEP_HEIGHT);
+		constexpr auto WATER_REACH = (int)(LADDER_STEP_HEIGHT * 4);
+
+		auto mounts = std::vector<LadderMountDef>{};
+
+		// Air. Jump up and jump reach are told apart by player state.
+		for (auto face : { LadderFace::Front, LadderFace::Back })
+		{
+			mounts.push_back(Mount(LadderMountContext::Air, LadderMountShape::Front, face,
+				LA_LADDER_MOUNT_JUMP_UP, InteractionBasisType::Latch, LadderAttachHeight::Rung,
+				{ AIR_REACH, LS_JUMP_UP, false, 4 }));
+			mounts.push_back(Mount(LadderMountContext::Air, LadderMountShape::Front, face,
+				LA_LADDER_MOUNT_JUMP_REACH, InteractionBasisType::Latch, LadderAttachHeight::Rung,
+				{ AIR_REACH, LS_REACH }));
+		}
+
+		// Water.
+		for (auto face : { LadderFace::Front, LadderFace::Back })
+		{
+			mounts.push_back(Mount(LadderMountContext::Water, LadderMountShape::Front, face,
+				LA_LADDER_MOUNT_WATER, InteractionBasisType::Latch, LadderAttachHeight::Rung,
+				{ WATER_REACH, ANY_PLAYER_STATE, true }));
+		}
+
+		// Ground, over the top. Face is the face the player is standing on.
+		for (auto face : { LadderFace::Front, LadderFace::Back })
+		{
+			mounts.push_back(Mount(LadderMountContext::Ground, LadderMountShape::TopFront, face,
+				LA_LADDER_MOUNT_TOP_FRONT, InteractionBasisType::Latch, LadderAttachHeight::StackTop));
+			mounts.push_back(Mount(LadderMountContext::Ground, LadderMountShape::TopBack, face,
+				LA_LADDER_MOUNT_TOP_BACK, InteractionBasisType::Latch, LadderAttachHeight::StackTop));
+		}
+
+		// Ground, regular mounts.
+		for (auto face : { LadderFace::Front, LadderFace::Back })
+		{
+			mounts.push_back(Mount(LadderMountContext::Ground, LadderMountShape::Front, face,
+				LA_LADDER_MOUNT_FRONT, InteractionBasisType::Walk, LadderAttachHeight::PlayerOrigin));
+		}
+
+		for (auto face : { LadderFace::Front, LadderFace::Back })
+		{
+			mounts.push_back(Mount(LadderMountContext::Ground, LadderMountShape::Left, face,
+				LA_LADDER_MOUNT_LEFT, InteractionBasisType::Latch, LadderAttachHeight::Rung));
+			mounts.push_back(Mount(LadderMountContext::Ground, LadderMountShape::Right, face,
+				LA_LADDER_MOUNT_RIGHT, InteractionBasisType::Latch, LadderAttachHeight::Rung));
+		}
+
+		return mounts;
+	}();
+
 	static bool TestLadderMount(const ItemInfo& ladderItem, const ItemInfo& playerItem, LadderMountContext context)
 	{
 		const auto& player = GetLaraInfo(playerItem);
@@ -423,162 +520,115 @@ namespace TEN::Entities::Generic
 		return (abs(attachmentY - playerItem.Pose.Position.y) <= AIR_GRAB_SNAP_DIST_MAX);
 	}
 
-	static LadderMountType GetLadderMountType(ItemInfo& ladderItem, const ItemInfo& playerItem)
+	// Front is the ladder's local +Z side. A one-sided ladder can only be mounted from the front.
+	static LadderFace GetPlayerFace(const ItemInfo& ladderItem, const ItemInfo& playerItem)
+	{
+		if (!GetLadderObject(ladderItem).IsDoubleSided())
+			return LadderFace::Front;
+
+		auto deltaPos = (playerItem.Pose.Position - ladderItem.Pose.Position).ToVector3();
+		auto invRotMatrix = ladderItem.Pose.Orientation.ToRotationMatrix().Invert();
+		auto relPos = Vector3::Transform(deltaPos, invRotMatrix);
+
+		return (relPos.z > 0.0f) ? LadderFace::Front : LadderFace::Back;
+	}
+
+	static const LadderMountDef* FindLadderMountInContext(const ItemInfo& ladderItem, const ItemInfo& playerItem,
+		LadderMountContext context)
 	{
 		auto bounds = GameBoundingBox(&ladderItem);
-		auto boundsExtension = GameBoundingBox(0, 0, bounds.Y1, bounds.Y2 + LADDER_STEP_HEIGHT, 0, 0).ToBoundingOrientedBox(Pose::Zero);
-		auto airBoundsExtension = GameBoundingBox(0, 0, bounds.Y1, bounds.Y2 + LARA_HEIGHT_STRETCH - LADDER_STEP_HEIGHT, 0, 0).ToBoundingOrientedBox(Pose::Zero);
 
-		// Air mounts. Front face, and back face when double-sided.
-		if (TestLadderMount(ladderItem, playerItem, LadderMountContext::Air))
+		// A hang grab holds the lowest rung with her hands while her feet dangle a full stretch height below
+		// it, so airborne mounts need a taller test box.
+		int extensionY2 = (context == LadderMountContext::Air) ?
+			(int)(bounds.Y2 + LARA_HEIGHT_STRETCH - LADDER_STEP_HEIGHT) :
+			(int)(bounds.Y2 + LADDER_STEP_HEIGHT);
+		auto extensionBox = GameBoundingBox(0, 0, bounds.Y1, extensionY2, 0, 0).ToBoundingOrientedBox(Pose::Zero);
+
+		auto& ladder = GetLadderObject(ladderItem);
+
+		if (context == LadderMountContext::Air && !TestLadderAirGrabReach(ladder, playerItem))
+			return nullptr;
+
+		bool isDoubleSided = ladder.IsDoubleSided();
+		bool isNearTop = (abs(playerItem.Pose.Position.y - ladder.GetTopPosition().y) <= LADDER_STEP_HEIGHT);
+		auto playerFace = GetPlayerFace(ladderItem, playerItem);
+
+		for (const auto& mount : LadderMounts)
 		{
-			if (playerItem.Animation.Velocity.y <= 0.0f)
-				return LadderMountType::None;
+			if (mount.Context != context)
+				continue;
 
-			// Reject grabs that would need a large vertical snap.
-			if (!TestLadderAirGrabReach(GetLadderObject(ladderItem), playerItem))
-				return LadderMountType::None;
+			if (mount.Face == LadderFace::Back && !isDoubleSided)
+				continue;
 
-			bool isJumpUp = (playerItem.Animation.ActiveState == LS_JUMP_UP);
-
-			if (TestInteraction(playerItem, ladderItem, LadderMountFrontBasis, airBoundsExtension))
-				return (isJumpUp ? LadderMountType::JumpUp : LadderMountType::JumpReach);
-
-			if (GetLadderObject(ladderItem).IsDoubleSided() &&
-				TestInteraction(playerItem, ladderItem, LadderMountBackBasis, airBoundsExtension))
+			if (mount.RequiredState != ANY_PLAYER_STATE &&
+				mount.RequiredState != playerItem.Animation.ActiveState)
 			{
-				return (isJumpUp ? LadderMountType::JumpUpBack : LadderMountType::JumpReachBack);
+				continue;
 			}
 
-			return LadderMountType::None;
+			// Top mounts only apply near the top, from the face the player is standing on.
+			if (mount.Height == LadderAttachHeight::StackTop &&
+				(!isNearTop || mount.Face != playerFace))
+			{
+				continue;
+			}
+
+			if (TestInteraction(playerItem, ladderItem, mount.Basis, extensionBox))
+				return &mount;
 		}
 
-		// Water mount. Front face, and back face when double-sided.
-		if (TestLadderMount(ladderItem, playerItem, LadderMountContext::Water))
+		return nullptr;
+	}
+
+	// The first context the player qualifies for is the only one considered.
+	static const LadderMountDef* FindLadderMount(const ItemInfo& ladderItem, const ItemInfo& playerItem)
+	{
+		for (auto context : { LadderMountContext::Air, LadderMountContext::Water, LadderMountContext::Ground })
 		{
-			if (TestInteraction(playerItem, ladderItem, LadderMountFrontBasis, boundsExtension))
-				return LadderMountType::Water;
+			if (!TestLadderMount(ladderItem, playerItem, context))
+				continue;
 
-			if (GetLadderObject(ladderItem).IsDoubleSided() &&
-				TestInteraction(playerItem, ladderItem, LadderMountBackBasis, boundsExtension))
-			{
-				return LadderMountType::WaterBack;
-			}
+			// A jump may catch a rung while still rising, but a falling grab must be descending.
+			if (context == LadderMountContext::Air && playerItem.Animation.Velocity.y <= 0.0f)
+				return nullptr;
 
-			return LadderMountType::None;
+			return FindLadderMountInContext(ladderItem, playerItem, context);
 		}
 
-		// Ground mounts.
-		if (!TestLadderMount(ladderItem, playerItem, LadderMountContext::Ground))
-			return LadderMountType::None;
+		return nullptr;
+	}
 
-		// Top mounts. On a double-sided ladder the player can be on either face; front is local -Z.
-		// The stack top is used rather than the collided item's own bounds, because a segment's bounds
-		// depend on how the object was modelled and can place its "top" at the floor she stands on.
-		auto& ladderStack = GetLadderObject(ladderItem);
-		int stackTopWorldY = ladderStack.GetTopPosition().y;
-		if (abs(playerItem.Pose.Position.y - stackTopWorldY) <= LADDER_STEP_HEIGHT)
+	// Resolve the vertical attach offset in the ladder item's space. Returns nothing when the mount would
+	// place the player below her current height.
+	static std::optional<int> GetLadderMountOffsetY(const LadderObject& ladder, const ItemInfo& ladderItem,
+		const ItemInfo& playerItem, const LadderMountDef& mount)
+	{
+		switch (mount.Height)
 		{
-			bool isFrontSide = true;
-			if (GetLadderObject(ladderItem).IsDoubleSided())
-			{
-				auto deltaPos = (playerItem.Pose.Position - ladderItem.Pose.Position).ToVector3();
-				auto invRotMatrix = ladderItem.Pose.Orientation.ToRotationMatrix().Invert();
-				auto relPos = Vector3::Transform(deltaPos, invRotMatrix);
-				isFrontSide = (relPos.z > 0);
-			}
+		case LadderAttachHeight::PlayerOrigin:
+			return (playerItem.Pose.Position.y - ladderItem.Pose.Position.y);
 
-			if (isFrontSide)
-			{
-				if (TestInteraction(playerItem, ladderItem, LadderMountTopFrontBasis, boundsExtension))
-					return LadderMountType::TopFront;
+		case LadderAttachHeight::StackTop:
+			return (ladder.GetTopPosition().y - ladderItem.Pose.Position.y);
 
-				if (TestInteraction(playerItem, ladderItem, LadderMountTopBackBasis, boundsExtension))
-					return LadderMountType::TopBack;
-			}
-			else
-			{
-				if (TestInteraction(playerItem, ladderItem, LadderMountTopFrontBackBasis, boundsExtension))
-					return LadderMountType::TopFrontBack;
+		case LadderAttachHeight::Rung:
+		{
+			int attachmentY = ladder.GetAttachmentHeight(playerItem.Pose.Position.y, mount.RungReach);
 
-				if (TestInteraction(playerItem, ladderItem, LadderMountTopBackBackBasis, boundsExtension))
-					return LadderMountType::TopBackBack;
-			}
+			// Water mounts must not push the player below the surface.
+			if (mount.Context == LadderMountContext::Water && attachmentY > playerItem.Pose.Position.y)
+				return std::nullopt;
+
+			return (attachmentY - ladderItem.Pose.Position.y);
+		}
 		}
 
-		// Front mount.
-		if (TestInteraction(playerItem, ladderItem, LadderMountFrontBasis, boundsExtension))
-			return LadderMountType::Front;
-
-		if (GetLadderObject(ladderItem).IsDoubleSided() &&
-			TestInteraction(playerItem, ladderItem, LadderMountBackBasis, boundsExtension))
-		{
-			return LadderMountType::Back;
-		}
-
-		if (TestInteraction(playerItem, ladderItem, LadderMountLeftBasis, boundsExtension))
-			return LadderMountType::Left;
-
-		if (TestInteraction(playerItem, ladderItem, LadderMountRightBasis, boundsExtension))
-			return LadderMountType::Right;
-
-		return LadderMountType::None;
+		return std::nullopt;
 	}
 
-	static void SetPlayerLadderMountInteraction(ItemInfo& interactor, ItemInfo&)
-	{
-		SetAnimation(&interactor, LA_LADDER_MOUNT_FRONT);
-		interactor.Animation.IsAirborne = false;
-	}
-
-	static void SetPlayerLadderMountRightInteraction(ItemInfo& interactor, ItemInfo&)
-	{
-		SetAnimation(&interactor, LA_LADDER_MOUNT_RIGHT);
-		interactor.Animation.IsAirborne = false;
-	}
-
-	static void SetPlayerLadderMountLeftInteraction(ItemInfo& interactor, ItemInfo&)
-	{
-		SetAnimation(&interactor, LA_LADDER_MOUNT_LEFT);
-		interactor.Animation.IsAirborne = false;
-	}
-
-	static void SetPlayerLadderMountTopFrontInteraction(ItemInfo& interactor, ItemInfo&)
-	{
-		SetAnimation(&interactor, LA_LADDER_MOUNT_TOP_FRONT);
-		interactor.Animation.IsAirborne = false;
-	}
-
-	static void SetPlayerLadderMountTopBackInteraction(ItemInfo& interactor, ItemInfo&)
-	{
-		SetAnimation(&interactor, LA_LADDER_MOUNT_TOP_BACK);
-		interactor.Animation.IsAirborne = false;
-	}
-
-	static void SetPlayerLadderAirGrabInteraction(ItemInfo& interactor, ItemInfo&)
-	{
-		SetAnimation(&interactor, LA_LADDER_MOUNT_JUMP_UP, 0, 4);
-		interactor.Animation.IsAirborne = false;
-	}
-
-	static void SetPlayerLadderAirReachInteraction(ItemInfo& interactor, ItemInfo&)
-	{
-		SetAnimation(&interactor, LA_LADDER_MOUNT_JUMP_REACH);
-		interactor.Animation.IsAirborne = false;
-	}
-
-	static void SetPlayerLadderMountWaterInteraction(ItemInfo& interactor, ItemInfo&)
-	{
-		auto& player = GetLaraInfo(interactor);
-
-		SetAnimation(&interactor, LA_LADDER_MOUNT_WATER);
-
-		// She is leaving the water to grab the ladder.
-		player.Control.WaterStatus = WaterStatus::Dry;
-		interactor.Animation.IsAirborne = false;
-	}
-
-	static void HandleLadderMount(ItemInfo& ladderItem, ItemInfo& playerItem, LadderMountType mountType)
+	static bool ApplyLadderMount(ItemInfo& ladderItem, ItemInfo& playerItem, const LadderMountDef& mount)
 	{
 		auto& player = *GetLaraInfo(&playerItem);
 
@@ -586,162 +636,21 @@ namespace TEN::Entities::Generic
 		if (playerItem.OffsetBlend.IsActive)
 			player.Context.InteractedItem = ladderItem.Index;
 
+		auto offsetY = GetLadderMountOffsetY(GetLadderObject(ladderItem), ladderItem, playerItem, mount);
+		if (!offsetY.has_value())
+			return false;
+
 		auto bounds = GameBoundingBox(&ladderItem);
+		int offsetZ = (mount.Face == LadderFace::Front) ? bounds.Z1 : bounds.Z2;
 
-		// Top mounts latch onto the top of the stack, matching the mount detection.
-		int topRelY = GetLadderObject(ladderItem).GetTopPosition().y - ladderItem.Pose.Position.y;
-
-		switch (mountType)
-		{
-		default:
-		case LadderMountType::None:
-			return;
-
-		case LadderMountType::TopFront:
-		{
-			auto extraPosOffset = Vector3i(0, topRelY, bounds.Z1);
-			SetInteraction(playerItem, ladderItem, LadderMountTopFrontBasis, SetPlayerLadderMountTopFrontInteraction, InteractionBasisType::Latch, extraPosOffset);
-			break;
-		}
-
-		case LadderMountType::TopBack:
-		{
-			auto extraPosOffset = Vector3i(0, topRelY, bounds.Z1);
-			SetInteraction(playerItem, ladderItem, LadderMountTopBackBasis, SetPlayerLadderMountTopBackInteraction, InteractionBasisType::Latch, extraPosOffset);
-			break;
-		}
-
-		case LadderMountType::TopFrontBack:
-		{
-			auto extraPosOffset = Vector3i(0, topRelY, bounds.Z2);
-			SetInteraction(playerItem, ladderItem, LadderMountTopFrontBackBasis, SetPlayerLadderMountTopFrontInteraction, InteractionBasisType::Latch, extraPosOffset);
-			break;
-		}
-
-		case LadderMountType::TopBackBack:
-		{
-			auto extraPosOffset = Vector3i(0, topRelY, bounds.Z2);
-			SetInteraction(playerItem, ladderItem, LadderMountTopBackBackBasis, SetPlayerLadderMountTopBackInteraction, InteractionBasisType::Latch, extraPosOffset);
-			break;
-		}
-
-		case LadderMountType::Front:
-		{
-			// Walk to the ladder at her own height. The walk target takes its Y from the collided segment's
-			// origin, which may sit at a different level, dragging her vertically and aborting the walk.
-			auto extraPosOffset = Vector3i(0, playerItem.Pose.Position.y - ladderItem.Pose.Position.y, bounds.Z1);
-			SetInteraction(playerItem, ladderItem, LadderMountFrontBasis, SetPlayerLadderMountInteraction, InteractionBasisType::Walk, extraPosOffset);
-			break;
-		}
-
-		case LadderMountType::Back:
-		{
-			auto extraPosOffset = Vector3i(0, playerItem.Pose.Position.y - ladderItem.Pose.Position.y, bounds.Z2);
-			SetInteraction(playerItem, ladderItem, LadderMountBackBasis, SetPlayerLadderMountInteraction, InteractionBasisType::Walk, extraPosOffset);
-			break;
-		}
-
-		case LadderMountType::Left:
-		{
-			auto& ladder = GetLadderObject(ladderItem);
-			int attachmentY = ladder.GetAttachmentHeight(playerItem.Pose.Position.y);
-			auto extraPosOffset = Vector3i(0, attachmentY - ladderItem.Pose.Position.y, bounds.Z1);
-			SetInteraction(playerItem, ladderItem, LadderMountLeftBasis, SetPlayerLadderMountLeftInteraction, InteractionBasisType::Latch, extraPosOffset);
-			break;
-		}
-
-		case LadderMountType::Right:
-		{
-			auto& ladder = GetLadderObject(ladderItem);
-			int attachmentY = ladder.GetAttachmentHeight(playerItem.Pose.Position.y);
-			auto extraPosOffset = Vector3i(0, attachmentY - ladderItem.Pose.Position.y, bounds.Z1);
-			SetInteraction(playerItem, ladderItem, LadderMountRightBasis, SetPlayerLadderMountRightInteraction, InteractionBasisType::Latch, extraPosOffset);
-			break;
-		}
-
-		case LadderMountType::JumpUp:
-		{
-			auto& ladder = GetLadderObject(ladderItem);
-
-			// Snap her feet to the rung closest to her current height.
-			int attachmentY = ladder.GetAttachmentHeight(playerItem.Pose.Position.y, LARA_HEIGHT_STRETCH + LADDER_STEP_HEIGHT);
-			auto extraPosOffset = Vector3i(0, attachmentY - ladderItem.Pose.Position.y, bounds.Z1);
-
-			SetInteraction(playerItem, ladderItem, LadderMountFrontBasis, SetPlayerLadderAirGrabInteraction, InteractionBasisType::Latch, extraPosOffset);
-			break;
-		}
-
-		case LadderMountType::JumpUpBack:
-		{
-			auto& ladder = GetLadderObject(ladderItem);
-
-			// Snap her feet to the rung closest to her current height.
-			int attachmentY = ladder.GetAttachmentHeight(playerItem.Pose.Position.y, LARA_HEIGHT_STRETCH + LADDER_STEP_HEIGHT);
-			auto extraPosOffset = Vector3i(0, attachmentY - ladderItem.Pose.Position.y, bounds.Z2);
-
-			SetInteraction(playerItem, ladderItem, LadderMountBackBasis, SetPlayerLadderAirGrabInteraction, InteractionBasisType::Latch, extraPosOffset);
-			break;
-		}
-		case LadderMountType::JumpReach:
-		{
-			auto& ladder = GetLadderObject(ladderItem);
-
-			// Snap her feet to the rung closest to her current height.
-			int attachmentY = ladder.GetAttachmentHeight(playerItem.Pose.Position.y, LARA_HEIGHT_STRETCH + LADDER_STEP_HEIGHT);
-			auto extraPosOffset = Vector3i(0, attachmentY - ladderItem.Pose.Position.y, bounds.Z1);
-
-			SetInteraction(playerItem, ladderItem, LadderMountFrontBasis, SetPlayerLadderAirReachInteraction, InteractionBasisType::Latch, extraPosOffset);
-			break;
-		}
-
-		case LadderMountType::JumpReachBack:
-		{
-			auto& ladder = GetLadderObject(ladderItem);
-
-			// Snap her feet to the rung closest to her current height.
-			int attachmentY = ladder.GetAttachmentHeight(playerItem.Pose.Position.y, LARA_HEIGHT_STRETCH + LADDER_STEP_HEIGHT);
-			auto extraPosOffset = Vector3i(0, attachmentY - ladderItem.Pose.Position.y, bounds.Z2);
-
-			SetInteraction(playerItem, ladderItem, LadderMountBackBasis, SetPlayerLadderAirReachInteraction, InteractionBasisType::Latch, extraPosOffset);
-			break;
-		}
-		case LadderMountType::Water:
-		{
-			auto& ladder = GetLadderObject(ladderItem);
-
-			// Grab the rung at the player's current height (the water surface).
-			int attachmentY = ladder.GetAttachmentHeight(playerItem.Pose.Position.y, LADDER_STEP_HEIGHT * 4);
-
-			// Don't mount if the returned rung is below the player; it would push her down into the water.
-			if (attachmentY > playerItem.Pose.Position.y)
-				return;
-
-			// Keep her current height out of the smooth latch, then place her on the rung in one step.
-			auto extraPosOffset = Vector3i(0, attachmentY - ladderItem.Pose.Position.y, bounds.Z1);
-			SetInteraction(playerItem, ladderItem, LadderMountFrontBasis, SetPlayerLadderMountWaterInteraction, InteractionBasisType::Latch, extraPosOffset);
-			break;
-		}
-
-		case LadderMountType::WaterBack:
-		{
-			auto& ladder = GetLadderObject(ladderItem);
-
-			// Grab the rung at the player's current height (the water surface).
-			int attachmentY = ladder.GetAttachmentHeight(playerItem.Pose.Position.y, LADDER_STEP_HEIGHT * 4);
-
-			// Don't mount if the returned rung is below the player; it would push her down into the water.
-			if (attachmentY > playerItem.Pose.Position.y)
-				return;
-
-			auto extraPosOffset = Vector3i(0, attachmentY - ladderItem.Pose.Position.y, bounds.Z2);
-			SetInteraction(playerItem, ladderItem, LadderMountBackBasis, SetPlayerLadderMountWaterInteraction, InteractionBasisType::Latch, extraPosOffset);
-			break;
-		}
-		}
+		auto extraPosOffset = Vector3i(0, *offsetY, offsetZ);
+		SetInteraction(playerItem, ladderItem, mount.Basis, mount.Routine, mount.BasisType, extraPosOffset);
 
 		playerItem.Parenting.Attach(ladderItem);
 		player.Control.IsMoving = false;
 		player.Control.HandStatus = HandStatus::Busy;
+
+		return true;
 	}
 
 	void CollideLadder(short itemNumber, ItemInfo* playerItem, CollisionInfo* coll)
@@ -754,12 +663,9 @@ namespace TEN::Entities::Generic
 		g_Hud.InteractionHighlighter.Test(*playerItem, ladderItem);
 
 		// Try to mount the ladder.
-		auto mountType = GetLadderMountType(ladderItem, *playerItem);
-		if (mountType != LadderMountType::None)
-		{
-			HandleLadderMount(ladderItem, *playerItem, mountType);
+		auto mount = FindLadderMount(ladderItem, *playerItem);
+		if (mount != nullptr && ApplyLadderMount(ladderItem, *playerItem, *mount))
 			return;
-		}
 
 		// Player is not mounting the ladder; do regular object collision.
 		if (!TestState(playerItem->Animation.ActiveState, LadderMountedPlayerStates) &&
