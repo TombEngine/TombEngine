@@ -8,6 +8,7 @@
 // ============================================================================
 
 #include "framework.h"
+#include "Game/Sky/SkySettings.h"
 #include "Renderer/Renderer.h"
 
 #include "Game/camera.h"
@@ -152,7 +153,7 @@ namespace TEN::Renderer
 	// Fills the dust storm uniforms from the settings, the wind, the camera and the portal bleed volumes.
 	void Renderer::UpdateDustStormBuffer(RenderView& view)
 	{
-		const auto& settings = _dustStormSettings;
+		const auto& settings = TEN::Sky::GetDustStormSettings();
 
 		// Color and density.
 		_stDustStorm.Color   = Vector3(settings.ColorR, settings.ColorG, settings.ColorB);

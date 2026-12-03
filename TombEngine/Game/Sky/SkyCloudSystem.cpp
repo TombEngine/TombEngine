@@ -8,6 +8,7 @@
 #include <algorithm>
 #include "Game/control/control.h"
 #include "Game/effects/weather.h"
+#include "Game/Sky/SkySettings.h"
 #include "Math/Utils.h"
 #include "Renderer/Renderer.h"
 #include "Scripting/Include/Flow/ScriptInterfaceFlowHandler.h"
@@ -487,7 +488,7 @@ namespace TEN::Sky
 			const auto& aurora = dyn.Aurora;
 
 			// --- Atmospheric sky dome ---
-			auto& atmo = g_Renderer.GetAtmosphericSkySettings();
+			auto& atmo = TEN::Sky::GetAtmosphericSkySettings();
 			atmo.Enabled = dyn.RealisticSkyDome;
 
 			atmo.HorizonColorR = std::clamp(dyn.BlackVoidColor.GetR() / 255.0f, 0.0f, 1.0f);
@@ -528,7 +529,7 @@ namespace TEN::Sky
 			}
 
 			// --- Aurora ---
-			auto& auroraSettings = g_Renderer.GetAuroraSettings();
+			auto& auroraSettings = TEN::Sky::GetAuroraSettings();
 			auroraSettings.Enabled = aurora.Enabled;
 			_dynamicSkyAuroraForced = aurora.Enabled;
 			if (aurora.Enabled)
@@ -679,7 +680,7 @@ namespace TEN::Sky
 			ApplyCloudColorOverrides(clouds);
 
 			// --- God rays ---
-			g_Renderer.GetGodRaySettings().Enabled = dyn.GodRays.Enabled;
+			TEN::Sky::GetGodRaySettings().Enabled = dyn.GodRays.Enabled;
 
 			// --- Moon (level.moonLens) ---
 			ApplyMoonLensOverride(level->MoonLens);
@@ -754,7 +755,7 @@ namespace TEN::Sky
 
 	void SkyCloudSystem::ApplyMoonLensOverride(const TEN::Scripting::MoonLens& moon)
 	{
-		auto& settings = g_Renderer.GetMoonSettings();
+		auto& settings = TEN::Sky::GetMoonSettings();
 
 		settings.Enabled = moon.GetEnabled();
 		if (!moon.GetEnabled())
@@ -768,7 +769,7 @@ namespace TEN::Sky
 
 	void SkyCloudSystem::ApplyDustStormOverride(const TEN::Scripting::LevelDustStorm& dust)
 	{
-		auto& settings = g_Renderer.GetDustStormSettings();
+		auto& settings = TEN::Sky::GetDustStormSettings();
 
 		settings.Enabled = dust.Enabled;
 
@@ -790,7 +791,7 @@ namespace TEN::Sky
 
 	void SkyCloudSystem::ApplyUnderwaterSkyOverride(const TEN::Scripting::LevelUnderwaterSky& uw)
 	{
-		auto& settings = g_Renderer.GetUnderwaterSkySettings();
+		auto& settings = TEN::Sky::GetUnderwaterSkySettings();
 
 		// Enabled toggles the WaterSurface Layer A preset on/off.
 		if (uw.HasEnabled)

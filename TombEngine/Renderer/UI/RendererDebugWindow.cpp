@@ -569,7 +569,8 @@ namespace TEN::Renderer
 
 	void Renderer::DrawDebugSkyPage(const RenderView& view)
 	{
-		TEN::Sky::DrawSkyDebugContents();
+		auto rendererState = TEN::Sky::SkyDebugRendererState{ &_stVolumetricCloud, &_stGodRay, _cloudState.FrameCounter, _cloudStateB.FrameCounter };
+		TEN::Sky::DrawSkyDebugContents(rendererState);
 	}
 
 	// Lines printed by the game code for the current page during the last game update.

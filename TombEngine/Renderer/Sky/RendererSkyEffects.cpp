@@ -1,4 +1,5 @@
 #include "framework.h"
+#include "Game/Sky/SkySettings.h"
 #include "Renderer/Renderer.h"
 
 #include "Game/camera.h"
@@ -75,12 +76,12 @@ namespace TEN::Renderer
 	void Renderer::PrepareAtmosphericSky(RenderView& view)
 	{
 		// The dome follows the settings before the update, which may enable it for the next frame.
-		bool isDomeDrawn = _atmosphericSkySettings.Enabled;
+		bool isDomeDrawn = TEN::Sky::GetAtmosphericSkySettings().Enabled;
 		UpdateAtmosphericSkyBuffer(view);
 
 		_skyEffects.IsDomeDrawn = isDomeDrawn;
 		_skyEffects.IsSunMoonDiscDrawn = isDomeDrawn && !g_SkyCloudSystem.IsUnderwaterSkyPresetActive();
-		_skyEffects.IsAuroraDrawn = _auroraSettings.Enabled && _stAtmosphericSky.AuroraVisibility >= 0.001f;
+		_skyEffects.IsAuroraDrawn = TEN::Sky::GetAuroraSettings().Enabled && _stAtmosphericSky.AuroraVisibility >= 0.001f;
 		_skyEffects.IsAuroraHalfResolution = _skyEffects.IsAuroraDrawn && _stAtmosphericSky.SkyQualityLevel < 0.5f;
 	}
 
@@ -234,7 +235,7 @@ namespace TEN::Renderer
 			horizon.IsDrawn = true;
 			horizon.Alpha = level->GetHorizonTransparency(layer);
 			horizon.GradientFade = maxGradient;
-			horizon.GradientRise = _atmosphericSkySettings.HorizonGradientRise[layer];
+			horizon.GradientRise = TEN::Sky::GetAtmosphericSkySettings().HorizonGradientRise[layer];
 
 			// Full opacity would overwrite the bleed overlay and the gradients; 0.99 blends and looks the same.
 			if ((maxBleed > 0.001f || maxBleedDepth > 0.001f || maxGradient > 0.001f || horizon.GradientRise > 0.001f) && horizon.Alpha >= 1.0f)
@@ -328,8 +329,8 @@ namespace TEN::Renderer
 		if (level->GetLensFlareEnabled())
 			sunElevation = std::sin(TO_RAD(level->GetLensFlarePitch()));
 
-		bool useMoonRays = _moonSettings.Enabled && _moonSettings.GodRays.Enabled && ComputeDayNightBlend(sunElevation) > 0.5f;
-		if (!useMoonRays && !_godRaySettings.Enabled)
+		bool useMoonRays = TEN::Sky::GetMoonSettings().Enabled && TEN::Sky::GetMoonSettings().GodRays.Enabled && TEN::Sky::ComputeDayNightBlend(sunElevation) > 0.5f;
+		if (!useMoonRays && !TEN::Sky::GetGodRaySettings().Enabled)
 			return false;
 
 		if (_stAtmosphericSky.UnderwaterSkyVisibility > 0.001f)
@@ -348,7 +349,7 @@ namespace TEN::Renderer
 	// Fills the dust storm uniforms and records the draw.
 	void Renderer::PrepareDustStorm(RenderView& view)
 	{
-		if (!_dustStormSettings.Enabled)
+		if (!TEN::Sky::GetDustStormSettings().Enabled)
 			return;
 
 		UpdateDustStormBuffer(view);

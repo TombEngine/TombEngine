@@ -21,6 +21,7 @@
 #include "Game/Lara/lara.h"
 #include "Game/savegame.h"
 #include "Game/Setup.h"
+#include "Game/Sky/SkySettings.h"
 #include "Objects/Generic/Object/rope.h"
 #include "Objects/TR3/Entity/FishSwarm.h"
 #include "Objects/TR4/Entity/tr4_beetle_swarm.h"
@@ -1367,11 +1368,11 @@ namespace TEN::Renderer
 		constexpr auto SHORT_TO_RAD = PI_MUL_2 / 65536.0f;
 
 		auto* levelPtr = g_GameFlow->GetLevel(CurrentLevel);
-		if (!_atmosphericSkySettings.Enabled || !levelPtr->GetLensFlareEnabled())
+		if (!TEN::Sky::GetAtmosphericSkySettings().Enabled || !levelPtr->GetLensFlareEnabled())
 			return 1.0f;
 
 		float pitch = (float)levelPtr->GetLensFlarePitch() * SHORT_TO_RAD;
-		return ComputeStarfieldVisibility(std::sin(pitch));
+		return TEN::Sky::ComputeStarfieldVisibility(std::sin(pitch));
 	}
 
 	RendererSpriteToDraw Renderer::GetStarSprite(const StarParticle& star, const RenderView& renderView, float alphaScale)
@@ -1390,11 +1391,11 @@ namespace TEN::Renderer
 		// Underwater sky occlusion: stars below the water-line are fully hidden.
 		// TEN Y-down: star.Direction.y < 0 means the star is above the horizon.
 		float underwaterStarMask = 1.0f;
-		if (_underwaterSkySettings.Enabled && _stAtmosphericSky.UnderwaterSkyVisibility > 0.001f)
+		if (TEN::Sky::GetUnderwaterSkySettings().Enabled && _stAtmosphericSky.UnderwaterSkyVisibility > 0.001f)
 		{
 			float upY = -star.Direction.y;
-			float layerH = std::max(_underwaterSkySettings.LayerHeight, 0.05f);
-			float soft   = std::max(_underwaterSkySettings.HorizonSoftness, 0.005f);
+			float layerH = std::max(TEN::Sky::GetUnderwaterSkySettings().LayerHeight, 0.05f);
+			float soft   = std::max(TEN::Sky::GetUnderwaterSkySettings().HorizonSoftness, 0.005f);
 			float t = std::clamp((upY - (layerH - soft)) / (2.0f * soft), 0.0f, 1.0f);
 			float aboveFactor = t * t * (3.0f - 2.0f * t);
 			underwaterStarMask = Lerp(1.0f, aboveFactor * 0.3f, _stAtmosphericSky.UnderwaterSkyVisibility);
@@ -1426,7 +1427,7 @@ namespace TEN::Renderer
 	{
 		constexpr auto SUN_SIZE = 64;
 
-		if (renderView.LensFlaresToDraw.empty() || !renderView.LensFlaresToDraw[0].IsGlobal || _atmosphericSkySettings.Enabled)
+		if (renderView.LensFlaresToDraw.empty() || !renderView.LensFlaresToDraw[0].IsGlobal || TEN::Sky::GetAtmosphericSkySettings().Enabled)
 			return false;
 
 		const auto& lensFlare = renderView.LensFlaresToDraw[0];

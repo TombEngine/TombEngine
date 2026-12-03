@@ -11,6 +11,7 @@
 // ============================================================================
 
 #include "framework.h"
+#include "Game/Sky/SkySettings.h"
 #include "Renderer/Renderer.h"
 
 #include "Game/Sky/SkyCloudSystem.h"
@@ -55,8 +56,8 @@ namespace TEN::Renderer
 
 	void Renderer::UpdateGodRayBuffer(RenderView& renderView)
 	{
-		const auto& settings = _godRaySettings;
-		const auto& moon     = _moonSettings;
+		const auto& settings = TEN::Sky::GetGodRaySettings();
+		const auto& moon     = TEN::Sky::GetMoonSettings();
 
 		// --- Sun direction and screen position ---
 		Vector3 sunDir(0.0f, -1.0f, 0.0f);
@@ -95,7 +96,7 @@ namespace TEN::Renderer
 		}
 
 		// --- Determine if we should use moon god rays at night ---
-		float dayNightBlend = ComputeDayNightBlend(sunElevation);
+		float dayNightBlend = TEN::Sky::ComputeDayNightBlend(sunElevation);
 		bool useMoonRays = moon.Enabled && moon.GodRays.Enabled && dayNightBlend > 0.5f;
 
 		// The effective ray source direction, screen UV, color, and settings
@@ -118,7 +119,7 @@ namespace TEN::Renderer
 			rayDir.Normalize();
 
 			// Moon phase brightness for ray intensity modulation.
-			float moonPhase = ComputeMoonPhase(sunDir, rayDir);
+			float moonPhase = TEN::Sky::ComputeMoonPhase(sunDir, rayDir);
 			float phaseBrightness = moonPhase * moonPhase * (3.0f - 2.0f * moonPhase);
 
 			// Moon color: cool bluish tint.
@@ -242,7 +243,7 @@ namespace TEN::Renderer
 		// shaft slider so the artist can dial overall intensity.
 		if (underwaterVis > 0.001f && !useMoonRays)
 		{
-			float shaftMul = _underwaterSkySettings.ShaftStrength;
+			float shaftMul = TEN::Sky::GetUnderwaterSkySettings().ShaftStrength;
 			float underwaterStrength = underwaterVis * shaftMul * rayFacingFade;
 			finalAutoStrength = std::max(finalAutoStrength, underwaterStrength);
 		}
@@ -266,7 +267,7 @@ namespace TEN::Renderer
 		// Apply atmospheric sky gradient to daytime sun rays.
 		if (!useMoonRays)
 		{
-			const auto& atmo = _atmosphericSkySettings;
+			const auto& atmo = TEN::Sky::GetAtmosphericSkySettings();
 			float sunInfl = std::max(0.0f, 1.0f - sunElevation * atmo.SunElevationRampSpeed);
 			float blend   = sunInfl * atmo.SunWarmInfluence;
 			rayColor.x = 1.0f + (rayColor.x - 1.0f) * blend;
@@ -285,15 +286,15 @@ namespace TEN::Renderer
 		if (underwaterVis > 0.001f && !useMoonRays)
 		{
 			_stGodRay.UnderwaterShaftActive     = 1.0f;
-			_stGodRay.UnderwaterShaftBrightness = underwaterVis * _underwaterSkySettings.ShaftStrength;
+			_stGodRay.UnderwaterShaftBrightness = underwaterVis * TEN::Sky::GetUnderwaterSkySettings().ShaftStrength;
 			_stGodRay.UnderwaterShaftTime       = _stAtmosphericSky.UnderwaterTime;
-			_stGodRay.UnderwaterShaftSharpness  = std::max(0.25f, _underwaterSkySettings.ShaftSharpness);
+			_stGodRay.UnderwaterShaftSharpness  = std::max(0.25f, TEN::Sky::GetUnderwaterSkySettings().ShaftSharpness);
 			_stGodRay.UnderwaterWindX           = _stAtmosphericSky.UnderwaterWindDirX;
 			_stGodRay.UnderwaterWindY           = _stAtmosphericSky.UnderwaterWindDirY;
-			_stGodRay.UnderwaterRayLength       = _underwaterSkySettings.RayLength;
-			_stGodRay.UnderwaterRayDecay        = _underwaterSkySettings.RayDecay;
-			_stGodRay.UnderwaterRayIntensity    = _underwaterSkySettings.RayIntensity;
-			_stGodRay.UnderwaterSampleCount     = std::max(8, _underwaterSkySettings.RaySampleCount);
+			_stGodRay.UnderwaterRayLength       = TEN::Sky::GetUnderwaterSkySettings().RayLength;
+			_stGodRay.UnderwaterRayDecay        = TEN::Sky::GetUnderwaterSkySettings().RayDecay;
+			_stGodRay.UnderwaterRayIntensity    = TEN::Sky::GetUnderwaterSkySettings().RayIntensity;
+			_stGodRay.UnderwaterSampleCount     = std::max(8, TEN::Sky::GetUnderwaterSkySettings().RaySampleCount);
 			{
 				// Cap underwater sample count by sky-quality preset as well.
 				auto caps = GetSkyQualityCaps(GetCurrentSkyQuality());

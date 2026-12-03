@@ -7,6 +7,7 @@
 
 #include <sol/sol.hpp>
 #include "Game/Sky/SkyCloudSystem.h"
+#include "Game/Sky/SkySettings.h"
 #include "Renderer/Sky/AuroraSettings.h"
 #include "Renderer/Renderer.h"
 #include "Scripting/Internal/ScriptAssert.h"
@@ -409,7 +410,7 @@ namespace TEN::Scripting
 				// and write them directly into the live UnderwaterSkySettings as defaults.
 				if (type == WeatherPresetType::WaterSurface && cloudATbl.has_value())
 				{
-					auto& uw = g_Renderer.GetUnderwaterSkySettings();
+					auto& uw = TEN::Sky::GetUnderwaterSkySettings();
 					sol::table ca = cloudATbl.value();
 					auto f = [&](const char* key, float fallback)
 					{
@@ -454,7 +455,7 @@ namespace TEN::Scripting
 						{ "TurquoiseBluePurple", AuroraColorPreset::TurquoiseBluePurple }
 					};
 
-					auto& aurora = g_Renderer.GetAuroraSettings();
+					auto& aurora = TEN::Sky::GetAuroraSettings();
 					sol::table ca = cloudATbl.value();
 					auto f = [&](const char* key, float fallback)
 					{
@@ -516,7 +517,7 @@ namespace TEN::Scripting
 		parent.set_function("SetAtmosphericSkySettings",
 			[](sol::table settings)
 			{
-				auto& s = g_Renderer.GetAtmosphericSkySettings();
+				auto& s = TEN::Sky::GetAtmosphericSkySettings();
 				if (auto v = settings.get<sol::optional<float>>("sunElevationRampSpeed"); v.has_value()) s.SunElevationRampSpeed = *v;
 				if (auto v = settings.get<sol::optional<float>>("sunWarmInfluence");       v.has_value()) s.SunWarmInfluence       = *v;
 				if (auto v = settings.get<sol::optional<float>>("horizonColorR");          v.has_value()) s.HorizonColorR          = std::clamp(*v, 0.0f, 1.0f);
@@ -532,7 +533,7 @@ namespace TEN::Scripting
 		parent.set_function("SetAuroraFadeDuration",
 			[](float seconds)
 			{
-				g_Renderer.GetAuroraPresetFadeDuration() = std::clamp(seconds, 0.5f, 120.0f);
+				TEN::Sky::GetSkyAnimationState().AuroraPresetFadeDuration = std::clamp(seconds, 0.5f, 120.0f);
 			});
 
 		// Get the current aurora fade-in/fade-out duration in seconds.
@@ -541,7 +542,7 @@ namespace TEN::Scripting
 		parent.set_function("GetAuroraFadeDuration",
 			[]() -> float
 			{
-				return g_Renderer.GetAuroraPresetFadeDuration();
+				return TEN::Sky::GetSkyAnimationState().AuroraPresetFadeDuration;
 			});
 
 		// Set a global wind direction and speed for all volumetric cloud layers.

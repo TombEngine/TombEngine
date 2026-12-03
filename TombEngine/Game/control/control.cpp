@@ -43,6 +43,7 @@
 #include "Game/savegame.h"
 #include "Game/Setup.h"
 #include "Game/Sky/SkyCloudSystem.h"
+#include "Game/Sky/SkySettings.h"
 #include "Game/spotcam.h"
 #include "Math/Math.h"
 #include "Objects/Effects/LensFlare.h"
@@ -214,6 +215,7 @@ GameStatus GamePhase(bool insideMenu)
 
 	// Update layered sky/cloud/weather system.
 	g_SkyCloudSystem.Update(1.0f / 30.0f); // TEN runs at 30 ticks/sec.
+	TEN::Sky::UpdateSkyAnimation();
 
 	// Update effects.
 	StreamerEffect.Update();
@@ -558,7 +560,7 @@ void CleanUp()
 
 	// Resets lightning and wind parameters to avoid holding over previous weather to new level.
 	Weather.Clear();
-	g_Renderer.GetDustStormSettings() = {};
+	TEN::Sky::GetDustStormSettings() = {};
 
 	// Reset the layered sky/cloud/weather system to default state for the new level.
 	g_SkyCloudSystem.Initialize();

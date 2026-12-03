@@ -390,6 +390,7 @@
     <ClInclude Include="Game\Effects\LensFlareDebug.h" />
     <ClInclude Include="Game\Sky\SkyCloudDebug.h" />
     <ClInclude Include="Game\Sky\SkyCloudSystem.h" />
+    <ClInclude Include="Game\Sky\SkySettings.h" />
     <ClInclude Include="Game\spotcam.h" />
     <ClInclude Include="Game\StaticMesh.h" />
     <ClInclude Include="Math\Constants.h" />
@@ -1007,6 +1008,7 @@
     <ClCompile Include="Game\Effects\LensFlareDebug.cpp" />
     <ClCompile Include="Game\Sky\SkyCloudDebug.cpp" />
     <ClCompile Include="Game\Sky\SkyCloudSystem.cpp" />
+    <ClCompile Include="Game\Sky\SkySettings.cpp" />
     <ClCompile Include="Game\spotcam.cpp" />
     <ClCompile Include="Game\StaticMesh.cpp" />
     <ClCompile Include="Math\Geometry.cpp" />

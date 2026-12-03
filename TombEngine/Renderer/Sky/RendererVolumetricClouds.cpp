@@ -10,6 +10,7 @@
 // into the Backend::CloudLayerDraw records replayed by the scene renderer.
 
 #include "framework.h"
+#include "Game/Sky/SkySettings.h"
 #include "Renderer/Renderer.h"
 
 #include "Game/control/control.h"
@@ -111,7 +112,7 @@ namespace TEN::Renderer
 				flareColor.z);
 
 			// Apply atmospheric sky gradient so cloud light matches the sky dome.
-			const auto& atmo = _atmosphericSkySettings;
+			const auto& atmo = TEN::Sky::GetAtmosphericSkySettings();
 			sunElevLens = std::sin(pitch);
 			float sunInfl = std::max(0.0f, 1.0f - sunElevLens * atmo.SunElevationRampSpeed);
 			float blend   = sunInfl * atmo.SunWarmInfluence;
@@ -132,8 +133,8 @@ namespace TEN::Renderer
 
 		// --- Moon/night cloud lighting blend ---
 		// At nighttime, blend the cloud light source from sun to moon.
-		float dayNightBlend = ComputeDayNightBlend(sunElevLens);
-		const auto& moon = _moonSettings;
+		float dayNightBlend = TEN::Sky::ComputeDayNightBlend(sunElevLens);
+		const auto& moon = TEN::Sky::GetMoonSettings();
 
 		if (moon.Enabled && dayNightBlend > 0.01f)
 		{
@@ -147,7 +148,7 @@ namespace TEN::Renderer
 			moonLightDir.Normalize();
 
 			// Moon phase brightness (same computation as in RendererAtmosphericSky.cpp).
-			float moonPhase = ComputeMoonPhase(sunLightDir, moonLightDir);
+			float moonPhase = TEN::Sky::ComputeMoonPhase(sunLightDir, moonLightDir);
 			float phaseBrightness = moonPhase * moonPhase * (3.0f - 2.0f * moonPhase);
 
 			// Moonlight color: cool bluish-white, dimmed by phase.
@@ -241,8 +242,8 @@ namespace TEN::Renderer
 			cloudSunElev = std::sin(pitch);
 		}
 		_stVolumetricCloud.SunElevation        = cloudSunElev;
-		_stVolumetricCloud.CloudNightAmbient   = _atmosphericSkySettings.CloudNightAmbient;
-		_stVolumetricCloud.CloudTwilightAmbient = _atmosphericSkySettings.CloudTwilightAmbient;
+		_stVolumetricCloud.CloudNightAmbient   = TEN::Sky::GetAtmosphericSkySettings().CloudNightAmbient;
+		_stVolumetricCloud.CloudTwilightAmbient = TEN::Sky::GetAtmosphericSkySettings().CloudTwilightAmbient;
 
 		// Lightning parameters
 		_stVolumetricCloud.LightningEnabled       = settings.LightningEnabled;
@@ -261,12 +262,12 @@ namespace TEN::Renderer
 		_stVolumetricCloud.LightningBoltThicknessScale = settings.LightningBoltThicknessScale;
 
 		// Atmospheric sun-lighting multipliers (from AtmosphericSkySettings).
-		_stVolumetricCloud.CloudSunLightIntensity      = _atmosphericSkySettings.CloudSunLightIntensity;
-		_stVolumetricCloud.CloudAmbientIntensity       = _atmosphericSkySettings.CloudAmbientIntensity;
-		_stVolumetricCloud.CloudSilverliningStrength   = _atmosphericSkySettings.CloudSilverliningStrength;
-		_stVolumetricCloud.CloudForwardScatterStrength = _atmosphericSkySettings.CloudForwardScatterStrength;
-		_stVolumetricCloud.CloudLightAbsorption        = _atmosphericSkySettings.CloudLightAbsorption;
-		_stVolumetricCloud.CloudSunWarmthInfluence     = _atmosphericSkySettings.CloudSunWarmthInfluence;
+		_stVolumetricCloud.CloudSunLightIntensity      = TEN::Sky::GetAtmosphericSkySettings().CloudSunLightIntensity;
+		_stVolumetricCloud.CloudAmbientIntensity       = TEN::Sky::GetAtmosphericSkySettings().CloudAmbientIntensity;
+		_stVolumetricCloud.CloudSilverliningStrength   = TEN::Sky::GetAtmosphericSkySettings().CloudSilverliningStrength;
+		_stVolumetricCloud.CloudForwardScatterStrength = TEN::Sky::GetAtmosphericSkySettings().CloudForwardScatterStrength;
+		_stVolumetricCloud.CloudLightAbsorption        = TEN::Sky::GetAtmosphericSkySettings().CloudLightAbsorption;
+		_stVolumetricCloud.CloudSunWarmthInfluence     = TEN::Sky::GetAtmosphericSkySettings().CloudSunWarmthInfluence;
 		// CloudIsBleedPass is set above from BleedPassStrength.
 		_stVolumetricCloud.DriftOutProgress             = settings.DriftOutProgress;
 
@@ -290,7 +291,7 @@ namespace TEN::Renderer
 					-std::sin(moonPitchRad),
 					std::cos(moonPitchRad) * std::cos(moonYawRad));
 				moonLightDir.Normalize();
-				float moonPhase       = ComputeMoonPhase(sunLightDir, moonLightDir);
+				float moonPhase       = TEN::Sky::ComputeMoonPhase(sunLightDir, moonLightDir);
 				float phaseBrightness = moonPhase * moonPhase * (3.0f - 2.0f * moonPhase);
 				moonFactor = dayNightBlend * phaseBrightness;
 			}
@@ -307,7 +308,7 @@ namespace TEN::Renderer
 		//  -0.02 .. -0.10 : post-sunset  - red/magenta, fading out
 		//  below  -0.10   : night - no sunset underside
 		{
-			const auto& atmo = _atmosphericSkySettings;
+			const auto& atmo = TEN::Sky::GetAtmosphericSkySettings();
 			float sunE = cloudSunElev;
 
 			// Activation envelope: bell-shaped curve centered around sunE ~ 0.0.

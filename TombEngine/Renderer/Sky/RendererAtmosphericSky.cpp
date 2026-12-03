@@ -12,6 +12,7 @@
 // ============================================================================
 
 #include "framework.h"
+#include "Game/Sky/SkySettings.h"
 #include "Renderer/Renderer.h"
 
 #include "Game/Sky/SkyCloudSystem.h"
@@ -33,73 +34,9 @@ using namespace TEN::Sky;
 
 namespace TEN::Renderer
 {
-	// ========================================================================
-	// Day/night blend computation
-	// ========================================================================
-
-	float Renderer::ComputeDayNightBlend(float sunElevation) const
-	{
-		// sunElevation = sin(pitch): +1 = zenith, 0 = horizon, -1 = nadir.
-		// Twilight starts at the TwilightOffset above horizon.
-		// Full night when sun is well below horizon.
-		float twilightStart = _atmosphericSkySettings.TwilightOffset;
-		float nightSpeed    = _atmosphericSkySettings.NightBlendSpeed;
-
-		// Blend factor: 0 at twilightStart, 1 when sun is sufficiently below horizon.
-		float nightFactor = std::clamp((-sunElevation + twilightStart) * nightSpeed, 0.0f, 1.0f);
-		// Smooth the transition.
-		nightFactor = nightFactor * nightFactor * (3.0f - 2.0f * nightFactor);
-
-		return nightFactor;
-	}
-
-	float Renderer::ComputeStarfieldVisibility(float sunElevation) const
-	{
-		// Stars fade in at the same time as the moon - using identical thresholds
-		// so they appear together during twilight.
-		float twilightStart = _atmosphericSkySettings.TwilightOffset * 0.25f;
-		float starFade = std::clamp((-sunElevation + twilightStart) * 3.0f, 0.0f, 1.0f);
-		return TEN::Math::Smoothstep(starFade);
-	}
-
-	// ========================================================================
-	// Moon phase computation
-	// ========================================================================
-
-	float Renderer::ComputeMoonPhase(const Vector3& sunDir, const Vector3& moonDir) const
-	{
-		// Phase is based on the angular relationship between sun and moon.
-		// When the moon is opposite the sun (dot = -1), the sun fully illuminates
-		// the moon face toward the viewer -> full moon.
-		// When the moon is in the same direction as the sun (dot = +1),
-		// the sun illuminates the far side -> new moon.
-		//
-		// phase = 0.5 * (1 - dot(sunDir, moonDir))
-		//   dot = -1 -> phase = 1.0 (full moon)
-		//   dot =  0 -> phase = 0.5 (half moon / quarter)
-		//   dot = +1 -> phase = 0.0 (new moon)
-		float d = sunDir.Dot(moonDir);
-		return 0.5f * (1.0f - d);
-	}
-
-	float Renderer::ComputeMoonVisibility(float sunElevation) const
-	{
-		// Moon becomes visible as the sky darkens.
-		// Starts fading in during twilight, fully visible at night.
-		// Uses a slightly earlier threshold than starfield so the moon
-		// appears before the stars.
-		float twilightStart = _atmosphericSkySettings.TwilightOffset * 1.5f;
-		float moonFade = std::clamp((-sunElevation + twilightStart) * 3.0f, 0.0f, 1.0f);
-		return TEN::Math::Smoothstep(moonFade);
-	}
-
-	// ========================================================================
-	// Per-frame uniform block update
-	// ========================================================================
-
 	void Renderer::UpdateAtmosphericSkyBuffer(RenderView& renderView)
 	{
-		const auto& settings = _atmosphericSkySettings;
+		const auto& settings = GetAtmosphericSkySettings();
 
 		// --- Compute sun direction and color from lens flare system ---
 		// TEN uses Y-down: negative Y = up. Default sun direction points upward.
@@ -133,13 +70,9 @@ namespace TEN::Renderer
 		float dayNightBlend = ComputeDayNightBlend(sunElevation);
 		float starfieldVis  = ComputeStarfieldVisibility(sunElevation);
 
-		// Inform the sky cloud system of the current day/night state so that
-		// probabilistic next-preset chains can blend between day and night weights.
-		g_SkyCloudSystem.SetNightBlend(starfieldVis);
-
 		// --- Pre-compute moon data ---
 		// Done before the uniform fill so phaseBrightness is available to modulate NightSkyBrightness.
-		const auto& moon  = _moonSettings;
+		const auto& moon  = GetMoonSettings();
 		float moonPitchRad    = moon.Pitch * (PI / 180.0f);
 		float moonYawRad      = moon.Yaw   * (PI / 180.0f);
 		Vector3 moonDir(
@@ -217,26 +150,10 @@ namespace TEN::Renderer
 		_stAtmosphericSky.AtmoSkyEnabled     = settings.Enabled ? 1.0f : 0.0f;
 
 		// --- Aurora uniforms ---
-		auto& aurora = _auroraSettings;
-
-		// Drive aurora.Enabled from the sky cloud system's live snapshot.
-		// This ensures aurora rendering responds to preset selection outside the debug menu.
-		bool wantsAurora = g_SkyCloudSystem.IsAuroraPresetActive();
-
-		// Advance preset fade toward target (linear, then smoothstepped for output).
-		{
-			float fadeTarget = wantsAurora ? 1.0f : 0.0f;
-			float fadeStep   = (_auroraPresetFadeDuration > 0.0f)
-				? (1.0f / 30.0f) / _auroraPresetFadeDuration
-				: 1.0f;
-			if (_auroraPresetFade < fadeTarget)
-				_auroraPresetFade = std::clamp(_auroraPresetFade + fadeStep, 0.0f, 1.0f);
-			else if (_auroraPresetFade > fadeTarget)
-				_auroraPresetFade = std::clamp(_auroraPresetFade - fadeStep, 0.0f, 1.0f);
-		}
-
-		// Keep aurora enabled while the fade is still visible (allows fade-out to complete).
-		aurora.Enabled = wantsAurora || (_auroraPresetFade > 0.001f);
+		// The preset fade, the enabled state and the animation time advance with the game ticks (SkySettings.cpp).
+		const auto& aurora = GetAuroraSettings();
+		const auto& animation = GetSkyAnimationState();
+		float interpolationFactor = g_FrameClock.GetInterpolationFactor(true);
 
 		// Aurora visibility: computed from sun elevation, similar to starfield.
 		// Fully visible at night, fades out during twilight, invisible during day.
@@ -247,10 +164,7 @@ namespace TEN::Renderer
 			auroraVisibility = TEN::Math::Smoothstep(auroraFade);
 
 			// Apply preset fade (smoothstepped) as an additional multiplier.
-			auroraVisibility *= TEN::Math::Smoothstep(_auroraPresetFade);
-
-			// Accumulate animation time.
-			_auroraTime += 1.0f / 30.0f; // Approximate frame time; consistent drift.
+			auroraVisibility *= TEN::Math::Smoothstep(animation.AuroraPresetFade);
 		}
 
 		_stAtmosphericSky.AuroraEnabled          = aurora.Enabled ? 1.0f : 0.0f;
@@ -272,7 +186,7 @@ namespace TEN::Renderer
 		_stAtmosphericSky.AuroraNightFadeThreshold = aurora.NightFadeThreshold;
 		_stAtmosphericSky.AuroraHorizonFade       = aurora.HorizonFade;
 		_stAtmosphericSky.AuroraSunSuppressionStr = aurora.SunSuppressionStr;
-		_stAtmosphericSky.AuroraTime              = _auroraTime;
+		_stAtmosphericSky.AuroraTime              = Lerp(animation.PrevAuroraTime, animation.AuroraTime, interpolationFactor);
 		_stAtmosphericSky.AuroraUseCustomColor    = aurora.UseCustomColor ? 1.0f : 0.0f;
 		_stAtmosphericSky.AuroraCustomBottomR     = aurora.CustomColorBottom[0];
 		_stAtmosphericSky.AuroraCustomBottomG     = aurora.CustomColorBottom[1];
@@ -294,24 +208,8 @@ namespace TEN::Renderer
 
 		// --- Underwater sky uniforms ---
 		{
-			auto& uw = _underwaterSkySettings;
-
-			// Drive Enabled from the sky cloud system (Layer A preset).
-			bool wantsUnderwater = g_SkyCloudSystem.IsUnderwaterSkyPresetActive();
-
-			// Instant transition (no fade) per design: snap to target.
-			_underwaterPresetFade = wantsUnderwater ? 1.0f : 0.0f;
-
-			uw.Enabled = wantsUnderwater;
-
-			float visibility = 0.0f;
-			if (uw.Enabled)
-			{
-				visibility = _underwaterPresetFade;
-
-				// Accumulate animation time.
-				_underwaterTime += (1.0f / 30.0f) * uw.WaveSpeed;
-			}
+			const auto& uw = GetUnderwaterSkySettings();
+			float visibility = uw.Enabled ? animation.UnderwaterPresetFade : 0.0f;
 
 			// Reuse existing global wind from the cloud system so underwater wave
 			// drift follows the same direction users already configure in the wind tab.
@@ -329,7 +227,7 @@ namespace TEN::Renderer
 
 			_stAtmosphericSky.UnderwaterSkyEnabled      = uw.Enabled ? 1.0f : 0.0f;
 			_stAtmosphericSky.UnderwaterSkyVisibility   = visibility;
-			_stAtmosphericSky.UnderwaterTime            = _underwaterTime;
+			_stAtmosphericSky.UnderwaterTime            = Lerp(animation.PrevUnderwaterTime, animation.UnderwaterTime, interpolationFactor);
 			_stAtmosphericSky.UnderwaterIntensity       = uw.Intensity;
 			_stAtmosphericSky.UnderwaterWaveSize        = uw.WaveSize;
 			_stAtmosphericSky.UnderwaterWaveSpeed       = uw.WaveSpeed;

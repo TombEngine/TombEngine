@@ -103,30 +103,13 @@ namespace TEN::Renderer
 
 		// Atmospheric sky dome
 		ConstantBuffers::CAtmosphericSkyBuffer _stAtmosphericSky;
-		AtmosphericSkySettings _atmosphericSkySettings;
 		VolumetricCloud::CloudRuntimeState _cloudState;
-
-		// Moon system
-		Moon::MoonSettings _moonSettings;
-
-		// Aurora system
-		Aurora::AuroraSettings _auroraSettings;
-		float _auroraTime        = 0.0f;   // Accumulated animation time.
-		float _auroraPresetFade  = 0.0f;   // [0,1] fade multiplier driven by preset selection.
-		float _auroraPresetFadeDuration = 5.0f; // Duration in seconds for aurora to fade in/out on preset change.
-
-		// Underwater sky system (Layer A preset, mutually exclusive with Aurora).
-		UnderwaterSky::UnderwaterSkySettings _underwaterSkySettings;
-		float _underwaterTime              = 0.0f;
-		float _underwaterPresetFade        = 0.0f;
 
 		// God rays
 		ConstantBuffers::CGodRayBuffer _stGodRay;
-		GodRay::GodRaySettings _godRaySettings;
 
 		// Volumetric dust storm
 		ConstantBuffers::CDustStormBuffer _stDustStorm;
-		DustStorm::DustStormSettings _dustStormSettings;
 
 		// Dual volumetric cloud layer B (layer A reuses the members above).
 		VolumetricCloud::CloudRuntimeState _cloudStateB;
@@ -349,39 +332,12 @@ namespace TEN::Renderer
 
 		// Atmospheric sky dome
 		void UpdateAtmosphericSkyBuffer(RenderView& renderView);
-	public:
-		float ComputeDayNightBlend(float sunElevation) const;
-		float ComputeStarfieldVisibility(float sunElevation) const;
-		float ComputeMoonPhase(const TEN::Math::Library::Vector3& sunDir, const TEN::Math::Library::Vector3& moonDir) const;
-		float ComputeMoonVisibility(float sunElevation) const;
-		AtmosphericSkySettings& GetAtmosphericSkySettings() { return _atmosphericSkySettings; }
-		const AtmosphericSkySettings& GetAtmosphericSkySettings() const { return _atmosphericSkySettings; }
-		Moon::MoonSettings& GetMoonSettings() { return _moonSettings; }
-		const Moon::MoonSettings& GetMoonSettings() const { return _moonSettings; }
-		Aurora::AuroraSettings& GetAuroraSettings() { return _auroraSettings; }
-		const Aurora::AuroraSettings& GetAuroraSettings() const { return _auroraSettings; }
-		float  GetAuroraPresetFade() const { return _auroraPresetFade; }
-		float& GetAuroraPresetFadeDuration() { return _auroraPresetFadeDuration; }
-		float  GetAuroraPresetFadeDuration() const { return _auroraPresetFadeDuration; }
-		UnderwaterSky::UnderwaterSkySettings& GetUnderwaterSkySettings() { return _underwaterSkySettings; }
-		const UnderwaterSky::UnderwaterSkySettings& GetUnderwaterSkySettings() const { return _underwaterSkySettings; }
-		float  GetUnderwaterSkyPresetFade() const { return _underwaterPresetFade; }
-	private:
 
 		// God rays
 		void UpdateGodRayBuffer(RenderView& renderView);
-	public:
-		GodRay::GodRaySettings& GetGodRaySettings() { return _godRaySettings; }
-		const GodRay::GodRaySettings& GetGodRaySettings() const { return _godRaySettings; }
-		const ConstantBuffers::CGodRayBuffer& GetGodRayBuffer() const { return _stGodRay; }
-	private:
 
 		// Volumetric dust storm
 		void UpdateDustStormBuffer(RenderView& view);
-	public:
-		DustStorm::DustStormSettings& GetDustStormSettings() { return _dustStormSettings; }
-		const DustStorm::DustStormSettings& GetDustStormSettings() const { return _dustStormSettings; }
-	private:
 
 		// Volumetric clouds
 		void InitializeVolumetricClouds();
@@ -389,17 +345,13 @@ namespace TEN::Renderer
 		                                 const VolumetricCloud::CloudRuntimeState& runtimeState,
 		                                 RenderView& view);
 		void UpdateLightningThunder(const VolumetricCloud::CloudRenderSettings& settings, VolumetricCloud::CloudRuntimeState& state, float dt);
+
 		// Window size of the renderer, the same as the configured screen resolution.
 		Vector2i GetScreenResolution() const;
 
 	public:
 		float GetLensFlareCloudOcclusion() const;
 		Vector3 GetLensFlareColor(const RendererLensFlare& lensFlare, float cloudOcclusion) const;
-
-		// Diagnostic getters, used by the ImGui debug overlay to display the current cloud uniform values.
-		const ConstantBuffers::CVolumetricCloudBuffer& GetVolumetricCloudCB() const { return _stVolumetricCloud; }
-		int GetCloudFrameCounterA() const { return _cloudState.FrameCounter; }
-		int GetCloudFrameCounterB() const { return _cloudStateB.FrameCounter; }
 
 		// Sky effect state and draw records, prepared once per frame (RendererSkyEffects.cpp).
 		void PrepareSkyEffects(RenderView& view);
