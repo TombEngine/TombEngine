@@ -1973,7 +1973,7 @@ bool CanHandClimbLadderDown(ItemInfo* item, CollisionInfo* coll)
 {
 	constexpr auto PROBE_DIST = BLOCK(1 / 4.0f);
 	constexpr auto LOWER_FLOOR_BOUND = BLOCK(1 / 8.0f);
-	constexpr auto LADDER_END_MARGIN = CLICK(0.75f);
+	constexpr auto LADDER_END_MARGIN = CLICK(1.25f);
 
 	auto* ladder = GetInteractedLadder(*item);
 	if (ladder == nullptr)
