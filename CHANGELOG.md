@@ -5,14 +5,21 @@ TombEngine releases are located in this repository (alongside with Tomb Editor):
 
 ## [Version 2.0.3]
 
-### Bug fixes
+### New features
+* Added [LADDER] and [LADDER_DOUBLE_SIDED] object.
+* Added a parenting system for moveables that allows to parent a moveable to another.
+* Added parenting for LADDER, LADDER_DOUBLE_SIDED, HORIZONTAL_BAR & POLEROPE.
+* Added `Detach` anim command to dispatch detach from parent moveable.
 
+### Bug fixes
 * Fixed flyby camera roll persisting after the player dies or leaves the level during a flyby.
+
+### Lua API Changes
+* Added `Moveable:Attach`, `Moveable:Detach`, `Moveable:IsAttached` and `Moveable:GetParent` to manage parenting via scripting.
 
 ## [Version 2.0.2]
 
 ### New features
-
 * Added Discord integration.
 * Added [BATS_EMITTER_TR3] (https://tombengine.com/asset/traps/bats-emitter-tr3/) object from TR3.
 * Added re-worked and expanded [WRECKING_BALL](https://tombengine.com/asset/traps/wrecking-ball/) object from TR5.
@@ -32,8 +39,7 @@ TombEngine releases are located in this repository (alongside with Tomb Editor):
 * Fixed dynamic lights disappearing during freeze mode.
 * Fixed named dynamic lights spawning at a random point for the first frame.
 
-### Lua API changes
-
+### Lua API Changes
 * Added `ParticleGroup:IsActive` method to check if the group's emitter is currently running.
 * Added `ParticleGroup:IsValid` method to check if the group still exists and is usable.
 * Added `Flow.Settings.Effects.waterEffectStrength` and `Flow.Settings.Effects.waterEffectDepth` settings to customize underwater wave effect.
