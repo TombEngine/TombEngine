@@ -1126,6 +1126,7 @@ void LogicHandler::OnFreeze()
 	PerformCallbacks(CallbackPoint::PreFreeze);
 
 	PerformConsoleInput();
+	lua_gc(_handler.GetState()->lua_state(), LUA_GCCOLLECT, 0);
 	PerformLevelFuncCallback(LevelFuncCallbackPoint::Freeze);
 	PerformCallbacks(CallbackPoint::PostFreeze);
 	HandleAllGlobalEvents(EventType::Freeze, (Activator)short(LaraItem->Index));
