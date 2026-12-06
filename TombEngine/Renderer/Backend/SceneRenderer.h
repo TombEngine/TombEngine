@@ -1185,6 +1185,7 @@ namespace TEN::Renderer::Backend
         void         MarkShadowCasterDraws(int firstDraw, const Vector4& bounds);
         Vector4      GetItemBounds(const Structures::RendererItem& item, float margin) const;
         void         PrepareShadows(const FrameEnvironment& environment, float interpolationFactor);
+        void         PrepareShadowFaces();
         void         RenderShadowMap(RHI::ICommandBuffer& commandBuffer);
 
         // Prepass and ambient occlusion (SceneRendererSSAO.cpp).

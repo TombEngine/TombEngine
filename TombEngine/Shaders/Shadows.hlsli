@@ -55,10 +55,14 @@ uint GetShadowFace(float3 direction)
     return (direction.z > 0.0f) ? 4 : 5;
 }
 
-// Lit fraction of the position on its cube face, filtered by 3x3 bilinear comparisons; 1 beyond the light range.
+// Lit fraction of the position on its cube face, filtered by 3x3 bilinear comparisons; 1 beyond the light range, on
+// faces without casters and outside the caster rectangle of the face, where every tap would read cleared texels.
 float GetShadowVisibility(float3 position)
 {
     uint face = GetShadowFace(position - ShadowLight.Position);
+    if ((ShadowFaceMask & (1 << face)) == 0)
+        return 1.0f;
+
     float4 lightClip = mul(float4(position, 1.0f), LightViewProjections[face]);
     if (lightClip.w <= 0.0f)
         return 1.0f;
@@ -68,6 +72,10 @@ float GetShadowVisibility(float3 position)
         return 1.0f;
 
     float2 uv = float2(lightClip.x * 0.5f + 0.5f, lightClip.y * -0.5f + 0.5f);
+    float4 casterBounds = ShadowFaceBounds[face];
+    if (any(uv < casterBounds.xy) || any(uv > casterBounds.zw))
+        return 1.0f;
+
     float texel = SHADOW_BLUR / ShadowMapSize;
 
     float sum = 0.0f;

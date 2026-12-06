@@ -232,15 +232,17 @@ struct GpuFogBulb
 
 // Pixel slot 2 of the scene shaders. Spheres: xyz center, w radius.
 // ShadowLight is the single shadow casting light, and LightViewProjections hold the six cube faces in the order of the
-// // ShadowMap array layers (Shadows.hlsli).
+// ShadowMap array layers (Shadows.hlsli). ShadowFaceMask has a bit per face that holds casters, and ShadowFaceBounds
+// the UV rectangle (min xy, max zw) the casters cover on each face, filter margin included; outside them it is lit.
 #define TEN_SHADOW_UNIFORMS \
     GpuLight ShadowLight; \
     float4x4 LightViewProjections[6]; \
-    int      CastShadows   TEN_DEFAULT(0); \
-    int      SphereCount   TEN_DEFAULT(0); \
-    int      ShadowMapSize TEN_DEFAULT(1); \
-    int      ShadowPadding TEN_DEFAULT(0); \
-    float4   Spheres[SHADOW_SPHERES_MAX];
+    int      CastShadows    TEN_DEFAULT(0); \
+    int      SphereCount    TEN_DEFAULT(0); \
+    int      ShadowMapSize  TEN_DEFAULT(1); \
+    int      ShadowFaceMask TEN_DEFAULT(0); \
+    float4   Spheres[SHADOW_SPHERES_MAX]; \
+    float4   ShadowFaceBounds[6];
 
 // Vertex slot 0 of the 2D layer.
 #define TEN_OVERLAY_UNIFORMS \

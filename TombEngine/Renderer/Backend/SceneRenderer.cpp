@@ -410,15 +410,17 @@ namespace TEN::Renderer::Backend
         TENLog(isReloaded ? "Scene renderer: shaders reloaded." : "Scene renderer: shader reload failed.", isReloaded ? LogLevel::Info : LogLevel::Error);
     }
 
-    // Room and object draws without alpha test use pixel shaders without clip, which keep early depth testing. Texture
-    // groups without some material maps use variants where those maps are constants, without samples or branches.
+    // Room and object draws without alpha test use pixel shaders without clip, which keep early depth testing. The
+    // shadow map has the same variant for opaque casters. Texture groups without some material maps use variants where
+    // those maps are constants, without samples or branches.
     bool SceneRenderer::LoadPixelShaderVariants()
     {
         struct VariantShader
         {
-            SceneShader Shader     = SceneShader::Rooms;
-            const char* File       = nullptr;
-            const char* EntryPoint = nullptr;
+            SceneShader Shader       = SceneShader::Rooms;
+            const char* File         = nullptr;
+            const char* EntryPoint   = nullptr;
+            int         VariantCount = PIXEL_VARIANT_COUNT; // The shadow shader only has the NO_ALPHA_TEST variant.
         };
 
         constexpr VariantShader VARIANT_SHADERS[] =
@@ -427,7 +429,8 @@ namespace TEN::Renderer::Backend
             { SceneShader::RoomsPrepass, "Rooms", "PSDepthNormal" },
             { SceneShader::Objects, "Objects", "PS" },
             { SceneShader::ObjectsMirrored, "Objects", "PS" },
-            { SceneShader::ObjectsPrepass, "Objects", "PSDepthNormal" }
+            { SceneShader::ObjectsPrepass, "Objects", "PSDepthNormal" },
+            { SceneShader::ObjectsShadow, "Objects", "PSShadow", PIXEL_VARIANT_NO_ALPHA_TEST + 1 }
         };
 
         // Same order as the options of the TEN_SHADER lines, which name the compiled variants.
@@ -435,7 +438,7 @@ namespace TEN::Renderer::Backend
 
         for (const auto& entry : VARIANT_SHADERS)
         {
-            for (int variant = 1; variant < PIXEL_VARIANT_COUNT; variant++)
+            for (int variant = 1; variant < entry.VariantCount; variant++)
             {
                 auto name = std::string();
                 for (int option = 0; option < (int)std::size(OPTION_NAMES); option++)

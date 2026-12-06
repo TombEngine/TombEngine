@@ -1,7 +1,8 @@
 // Shadow map ("Shadow map" in FRAME_PASSES, the first pass of the frame): the shadow casting objects are drawn into
 // the six faces of an omnidirectional cube map around the shadow light (point or spot), stored as a depth array of the
 // configured size and sampled with a comparison sampler. The scene pass samples it through the shadow uniforms, which also carry the frontend shadow
-// spheres. Skipped when shadows are disabled or no caster was collected.
+// spheres. Skipped when shadows are disabled or no caster was collected,
+// and per face when the face holds no caster.
 
 #include "framework.h"
 #include "Renderer/Backend/SceneRenderer.h"
@@ -22,6 +23,33 @@ namespace TEN::Renderer::Backend
 {
     // Near plane of the cube face projections, in world units.
     constexpr auto SHADOW_NEAR_PLANE = 16.0f;
+
+    // Texels around the caster rectangle of a face read by the 3x3 bilinear filter of Shadows.hlsli (SHADOW_BLUR 1).
+    constexpr auto SHADOW_FILTER_MARGIN = 2.0f;
+
+    // UV rectangle (min xy, max zw) of a caster sphere on a cube face, from the corners of its bounding box. A sphere
+    // reaching behind the light near plane covers the whole face.
+    static Vector4 GetShadowCasterRect(const Matrix& viewProjection, const Vector4& sphere)
+    {
+        auto rect = Vector4(FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX);
+        for (int i = 0; i < 8; i++)
+        {
+            auto corner = Vector3(
+                sphere.x + ((i & 1) ? sphere.w : -sphere.w),
+                sphere.y + ((i & 2) ? sphere.w : -sphere.w),
+                sphere.z + ((i & 4) ? sphere.w : -sphere.w));
+
+            auto clip = Vector4::Transform(Vector4(corner.x, corner.y, corner.z, 1.0f), viewProjection);
+            if (clip.w < SHADOW_NEAR_PLANE)
+                return Vector4(0.0f, 0.0f, 1.0f, 1.0f);
+
+            float u = clip.x / clip.w * 0.5f + 0.5f;
+            float v = clip.y / clip.w * -0.5f + 0.5f;
+            rect = Vector4(std::min(rect.x, u), std::min(rect.y, v), std::max(rect.z, u), std::max(rect.w, v));
+        }
+
+        return rect;
+    }
 
     // Shadow pixel shader of objects, the comparison sampler, the dummy shadow map and the shadow map of the default size.
     bool SceneRenderer::CreateShadowResources()
@@ -173,9 +201,55 @@ namespace TEN::Renderer::Backend
             _shadowUniforms.LightViewProjections[face] = view * projection;
             _shadowFaceFrustums[face].Update(view, projection);
         }
+
+        PrepareShadowFaces();
     }
 
-    // Six passes, one per cube face, with the instanced draws of the opaque and alpha tested shadow caster buckets.
+    // Faces that hold casters and the rectangle the casters cover on each, from the caster spheres culled as in
+    // RenderShadowMap. Faces without casters are neither cleared nor drawn, and the shaders treat them as lit.
+    void SceneRenderer::PrepareShadowFaces()
+    {
+        float margin = SHADOW_FILTER_MARGIN / (float)_shadowUniforms.ShadowMapSize;
+        auto emptyRect = Vector4(FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX);
+
+        _shadowUniforms.ShadowFaceMask = 0;
+        for (int face = 0; face < 6; face++)
+        {
+            auto rect = emptyRect;
+            auto lastBounds = Vector4(0.0f, 0.0f, 0.0f, -FLT_MAX);
+            const auto& viewProjection = _shadowUniforms.LightViewProjections[face];
+
+            for (const auto& draw : _shadowDraws)
+            {
+                // Draws of one caster share its sphere.
+                if (draw.Bounds == lastBounds)
+                    continue;
+
+                lastBounds = draw.Bounds;
+
+                auto casterRect = Vector4(0.0f, 0.0f, 1.0f, 1.0f);
+                if (draw.Bounds.w >= 0.0f)
+                {
+                    if (!_shadowFaceFrustums[face].SphereInFrustum(Vector3(draw.Bounds), draw.Bounds.w))
+                        continue;
+
+                    casterRect = GetShadowCasterRect(viewProjection, draw.Bounds);
+                }
+
+                rect = Vector4(std::min(rect.x, casterRect.x), std::min(rect.y, casterRect.y), std::max(rect.z, casterRect.z), std::max(rect.w, casterRect.w));
+            }
+
+            if (rect.x > rect.z)
+                continue;
+
+            _shadowUniforms.ShadowFaceMask |= (1 << face);
+            _shadowUniforms.ShadowFaceBounds[face] = Vector4(
+                std::max(rect.x - margin, 0.0f), std::max(rect.y - margin, 0.0f),
+                std::min(rect.z + margin, 1.0f), std::min(rect.w + margin, 1.0f));
+        }
+    }
+
+    // One pass per cube face that holds casters, with the instanced draws of the opaque and alpha tested shadow caster buckets.
     // Each face writes the depth layer of the shadow map.
     void SceneRenderer::RenderShadowMap(ICommandBuffer& commandBuffer)
     {
@@ -186,11 +260,16 @@ namespace TEN::Renderer::Backend
         const auto& cameraUniforms = _frameVertexUniforms;
         _isRenderingShadowMap = true;
 
-        auto* pipeline = GetScenePipeline(SceneShader::ObjectsShadow, BlendMode::Opaque);
+        // Opaque casters use the variant without clip, which keeps early depth testing.
+        auto* alphaTestedPipeline = GetScenePipeline(SceneShader::ObjectsShadow, BlendMode::Opaque);
+        auto* opaquePipeline = GetScenePipeline(SceneShader::ObjectsShadow, BlendMode::Opaque, false);
         IBuffer* storageBuffers[4] = { _animatedFramesBuffer.get(), _animatedSetsBuffer.get(), _instanceBuffer.Buffer.get(), _boneBuffer.Buffer.get() };
 
         for (int face = 0; face < 6; face++)
         {
+            if ((_shadowUniforms.ShadowFaceMask & (1 << face)) == 0)
+                continue;
+
             auto faceUniforms = cameraUniforms;
             faceUniforms.ViewProjection = _shadowUniforms.LightViewProjections[face];
             commandBuffer.PushUniforms(RHI::ShaderStage::Vertex, 0, &faceUniforms, sizeof(faceUniforms));
@@ -202,11 +281,7 @@ namespace TEN::Renderer::Backend
             depthTarget.ClearDepth = 1.0f;
 
             auto* renderPass = commandBuffer.BeginRenderPass(nullptr, 0, &depthTarget);
-            renderPass->BindPipeline(pipeline);
-            renderPass->BindVertexStorageBuffers(0, storageBuffers, 4);
-            BindScenePixelStorage(*renderPass);
-            BindLevelGeometry(*renderPass, MeshSource::Moveables, true);
-
+            const IGraphicsPipeline* boundPipeline = nullptr;
             auto state = BucketBindState{};
             for (const auto& draw : _shadowDraws)
             {
@@ -217,6 +292,17 @@ namespace TEN::Renderer::Backend
                 // Casters outside the face frustum, including those beyond the light range, are skipped.
                 if (draw.Bounds.w >= 0.0f && !_shadowFaceFrustums[face].SphereInFrustum(Vector3(draw.Bounds), draw.Bounds.w))
                     continue;
+
+                auto* pipeline = (bucket.BlendMode == BlendMode::AlphaTest) ? alphaTestedPipeline : opaquePipeline;
+                if (pipeline != boundPipeline)
+                {
+                    renderPass->BindPipeline(pipeline);
+                    renderPass->BindVertexStorageBuffers(0, storageBuffers, 4);
+                    BindScenePixelStorage(*renderPass);
+                    BindLevelGeometry(*renderPass, MeshSource::Moveables, true);
+                    boundPipeline = pipeline;
+                    state = BucketBindState{};
+                }
 
                 const auto& pages = (draw.Source == MeshSource::Statics) ? _staticTextures : _moveableTextures;
                 BindBucket(commandBuffer, *renderPass, bucket, pages, bucket.BlendMode, 0, BucketDrawInfo{}, state);

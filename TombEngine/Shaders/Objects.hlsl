@@ -1,7 +1,7 @@
 // TEN_SHADER: Vertex VS samplers=0 storage_textures=0 storage_buffers=4 uniform_buffers=4
 // TEN_SHADER: Pixel PS samplers=9 storage_textures=0 storage_buffers=4 uniform_buffers=3 options=NO_ALPHA_TEST,NO_NORMAL_MAP,NO_ORSH_MAP,NO_EMISSIVE_MAP
 // TEN_SHADER: Pixel PSDepthNormal samplers=9 storage_textures=0 storage_buffers=3 uniform_buffers=3 options=NO_ALPHA_TEST,NO_NORMAL_MAP,NO_ORSH_MAP,NO_EMISSIVE_MAP
-// TEN_SHADER: Pixel PSShadow samplers=9 storage_textures=0 storage_buffers=3 uniform_buffers=3
+// TEN_SHADER: Pixel PSShadow samplers=9 storage_textures=0 storage_buffers=3 uniform_buffers=3 options=NO_ALPHA_TEST
 // TEN_SHADER: Vertex VSInventory samplers=0 storage_textures=0 storage_buffers=4 uniform_buffers=4
 // TEN_SHADER: Pixel PSInventory samplers=9 storage_textures=0 storage_buffers=3 uniform_buffers=3
 
@@ -290,7 +290,10 @@ InventoryOutput PSInventory(PixelInput input)
 }
 
 // Shadow map pass: the depth buffer holds the light space depth; the alpha test keeps cut-out geometry out of the shadow.
+// The NO_ALPHA_TEST variant of opaque casters has no clip and no sample, so it keeps early depth testing.
 void PSShadow(PixelInput input)
 {
+#ifndef NO_ALPHA_TEST
     clip(SampleColorMap(ApplyUVScroll(input.UV, input.UVScroll)).a - AlphaThreshold);
+#endif
 }

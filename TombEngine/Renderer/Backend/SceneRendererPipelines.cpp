@@ -127,6 +127,7 @@ namespace TEN::Renderer::Backend
             GetScenePipeline(shader, BlendMode::Distortion);
 
         GetScenePipeline(SceneShader::ObjectsShadow, BlendMode::Opaque);
+        GetScenePipeline(SceneShader::ObjectsShadow, BlendMode::Opaque, false);
         GetScenePipeline(SceneShader::SkyHorizonMask, BlendMode::Opaque);
 
         float elapsed = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - startTime).count();
