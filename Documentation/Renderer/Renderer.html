@@ -1,0 +1,979 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TombEngine Renderer</title>
+<style>
+:root {
+    --bg: #f7f6f2;
+    --panel: #ffffff;
+    --text: #1f2328;
+    --muted: #5b6370;
+    --line: #d8dadf;
+    --accent: #2f6db5;
+    --accent-soft: #e3edf8;
+    --game: #e8f3e6;
+    --game-line: #4c8a46;
+    --front: #e3edf8;
+    --front-line: #2f6db5;
+    --back: #f6ecdf;
+    --back-line: #b5742f;
+    --rhi: #efe6f5;
+    --rhi-line: #7a4ca0;
+    --api: #f0f0f0;
+    --api-line: #6b6b6b;
+    --warn: #b5432f;
+    --warn-soft: #f8e5e1;
+    --ok: #3d7f3d;
+    --code-bg: #f0efe9;
+    --bar1: #2f6db5;
+    --bar2: #b5742f;
+    --bar3: #7a4ca0;
+    --bar4: #4c8a46;
+}
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+        --bg: #16181c;
+        --panel: #1e2126;
+        --text: #e4e6ea;
+        --muted: #a0a7b3;
+        --line: #353a42;
+        --accent: #6ea6e8;
+        --accent-soft: #1f3147;
+        --game: #1f3020;
+        --game-line: #7fbf78;
+        --front: #1f3147;
+        --front-line: #6ea6e8;
+        --back: #3a2c1c;
+        --back-line: #e0a868;
+        --rhi: #2e2338;
+        --rhi-line: #b48ad6;
+        --api: #2a2d33;
+        --api-line: #a9adb5;
+        --warn: #e8826e;
+        --warn-soft: #3a2420;
+        --ok: #7fbf78;
+        --code-bg: #262a30;
+        --bar1: #6ea6e8;
+        --bar2: #e0a868;
+        --bar3: #b48ad6;
+        --bar4: #7fbf78;
+    }
+}
+:root[data-theme="dark"] {
+    --bg: #16181c; --panel: #1e2126; --text: #e4e6ea; --muted: #a0a7b3; --line: #353a42;
+    --accent: #6ea6e8; --accent-soft: #1f3147; --game: #1f3020; --game-line: #7fbf78;
+    --front: #1f3147; --front-line: #6ea6e8; --back: #3a2c1c; --back-line: #e0a868;
+    --rhi: #2e2338; --rhi-line: #b48ad6; --api: #2a2d33; --api-line: #a9adb5;
+    --warn: #e8826e; --warn-soft: #3a2420; --ok: #7fbf78; --code-bg: #262a30;
+    --bar1: #6ea6e8; --bar2: #e0a868; --bar3: #b48ad6; --bar4: #7fbf78;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 15px/1.6 "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+}
+.layout { display: flex; max-width: 1360px; margin: 0 auto; }
+nav.toc {
+    position: sticky; top: 0; align-self: flex-start;
+    width: 260px; height: 100vh; overflow-y: auto;
+    padding: 28px 18px 28px 24px; border-right: 1px solid var(--line);
+    font-size: 13.5px;
+}
+nav.toc .title { font-weight: 700; font-size: 15px; margin-bottom: 12px; }
+nav.toc ol { list-style: none; padding: 0; margin: 0; counter-reset: toc; }
+nav.toc li { margin: 2px 0; }
+nav.toc a { color: var(--muted); text-decoration: none; display: block; padding: 2px 6px; border-radius: 4px; }
+nav.toc a:hover { color: var(--text); background: var(--accent-soft); }
+main { flex: 1; min-width: 0; padding: 32px 44px 80px; }
+h1 { font-size: 30px; margin: 0 0 4px; letter-spacing: -0.01em; }
+h2 { font-size: 22px; margin: 56px 0 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+h3 { font-size: 17px; margin: 28px 0 8px; }
+p, li { max-width: 860px; }
+.subtitle { color: var(--muted); margin: 0 0 24px; }
+a { color: var(--accent); }
+code, pre { font-family: "Cascadia Code", Consolas, "SF Mono", Menlo, monospace; font-size: 13px; }
+code { background: var(--code-bg); padding: 1px 5px; border-radius: 4px; }
+pre { background: var(--code-bg); padding: 12px 14px; border-radius: 6px; overflow-x: auto; max-width: 900px; }
+pre code { background: none; padding: 0; }
+table { border-collapse: collapse; margin: 12px 0 20px; font-size: 14px; max-width: 100%; display: block; overflow-x: auto; }
+th, td { border: 1px solid var(--line); padding: 6px 10px; text-align: left; vertical-align: top; }
+th { background: var(--panel); font-weight: 600; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; margin: 16px 0 8px; max-width: 900px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; }
+.card .k { color: var(--muted); font-size: 12.5px; }
+.card .v { font-size: 20px; font-weight: 650; margin-top: 2px; }
+.note { background: var(--accent-soft); border-left: 3px solid var(--accent); padding: 10px 14px; border-radius: 4px; max-width: 860px; margin: 14px 0; }
+.warn { background: var(--warn-soft); border-left: 3px solid var(--warn); padding: 10px 14px; border-radius: 4px; max-width: 860px; margin: 14px 0; }
+figure { margin: 18px 0 26px; max-width: 960px; }
+figure svg { width: 100%; height: auto; display: block; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+figcaption { color: var(--muted); font-size: 13px; margin-top: 6px; }
+.sev { font-weight: 700; font-size: 12px; padding: 1px 7px; border-radius: 10px; white-space: nowrap; }
+.sev.high { background: var(--warn-soft); color: var(--warn); }
+.sev.med { background: var(--back); color: var(--back-line); }
+.sev.low { background: var(--accent-soft); color: var(--accent); }
+.theme-toggle { position: fixed; right: 16px; top: 12px; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; font-size: 13px; cursor: pointer; }
+kbd { border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; font-size: 12.5px; background: var(--panel); }
+
+/* SVG styling shared by every diagram. */
+svg text { fill: var(--text); font-family: "Segoe UI", system-ui, sans-serif; font-size: 13px; }
+svg .small { font-size: 11px; fill: var(--muted); }
+svg .label { font-weight: 600; }
+svg .title { font-weight: 700; font-size: 14px; }
+svg .box-game { fill: var(--game); stroke: var(--game-line); stroke-width: 1.5; }
+svg .box-front { fill: var(--front); stroke: var(--front-line); stroke-width: 1.5; }
+svg .box-back { fill: var(--back); stroke: var(--back-line); stroke-width: 1.5; }
+svg .box-rhi { fill: var(--rhi); stroke: var(--rhi-line); stroke-width: 1.5; }
+svg .box-api { fill: var(--api); stroke: var(--api-line); stroke-width: 1.5; }
+svg .box-opt { fill: var(--panel); stroke: var(--back-line); stroke-width: 1.5; stroke-dasharray: 5 4; }
+svg .box-warn { fill: var(--warn-soft); stroke: var(--warn); stroke-width: 1.5; }
+svg .arrow { stroke: var(--muted); stroke-width: 1.6; fill: none; marker-end: url(#arrowhead); }
+svg .arrow-dash { stroke: var(--muted); stroke-width: 1.4; fill: none; stroke-dasharray: 5 4; marker-end: url(#arrowhead); }
+svg .grid { stroke: var(--line); stroke-width: 1; }
+svg .axis { stroke: var(--muted); stroke-width: 1; }
+svg .b1 { fill: var(--bar1); } svg .b2 { fill: var(--bar2); } svg .b3 { fill: var(--bar3); } svg .b4 { fill: var(--bar4); }
+svg .bsky { fill: var(--bar2); } svg .bscene { fill: var(--bar1); } svg .bpost { fill: var(--bar3); } svg .bother { fill: var(--bar4); }
+svg #arrowhead path { fill: var(--muted); }
+
+@media (max-width: 900px) {
+    nav.toc { display: none; }
+    main { padding: 20px 16px 60px; }
+}
+</style>
+</head>
+<body>
+<button class="theme-toggle" type="button" onclick="toggleTheme()">Theme</button>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+        <marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M 0 0 L 10 5 L 0 10 z"></path>
+        </marker>
+    </defs>
+</svg>
+<div class="layout">
+<nav class="toc">
+    <div class="title">TombEngine Renderer</div>
+    <ol>
+        <li><a href="#overview">1. Overview</a></li>
+        <li><a href="#architecture">2. Architecture</a></li>
+        <li><a href="#threads">3. Threads and frame lifecycle</a></li>
+        <li><a href="#frontend">4. Frontend</a></li>
+        <li><a href="#backend">5. Backend frame</a></li>
+        <li><a href="#resolution">6. Targets, resolution and FSR 1</a></li>
+        <li><a href="#data">7. GPU data and draw submission</a></li>
+        <li><a href="#lighting">8. Lighting and shadows</a></li>
+        <li><a href="#sky">9. Sky</a></li>
+        <li><a href="#overlay">10. 2D layer, menus and ImGui</a></li>
+        <li><a href="#shaders">11. Shaders and uniforms</a></li>
+        <li><a href="#rhi">12. RHI API</a></li>
+        <li><a href="#contract">13. Game and renderer contract</a></li>
+        <li><a href="#config">14. Configuration and command line</a></li>
+        <li><a href="#benchmarks">15. Benchmarks</a></li>
+        <li><a href="#debugging">16. Debugging</a></li>
+        <li><a href="#review">17. Review: critical points</a></li>
+        <li><a href="#next">18. Recommended next steps</a></li>
+    </ol>
+</nav>
+<main>
+
+<h1>TombEngine Renderer</h1>
+<p class="subtitle">How the new renderer works: architecture, frame flow, APIs, benchmarks, debugging and a review of its weak points. State of <code>v2.1/new-renderer</code> on 2026-12-06 (PR #2190).</p>
+
+<!-- ================================================================== -->
+<h2 id="overview">1. Overview</h2>
+
+<p>The renderer is split in three layers. The <b>frontend</b> (<code>Renderer</code>, CPU only) walks the level through portals, collects what is visible, sorts transparent faces and builds a <code>RenderView</code> and a <code>FrameEnvironment</code>. The <b>backend</b> (<code>SceneRenderer</code>) turns them into GPU work: it owns every GPU resource, records the frame passes and composes the 2D layer. The <b>RHI</b> (rendering hardware interface) hides the graphics API: DirectX 11 and OpenGL 4.5 are native backends, Vulkan, Direct3D 12 and Metal go through SDL GPU.</p>
+
+<div class="cards">
+    <div class="card"><div class="k">Default API</div><div class="v">Vulkan</div></div>
+    <div class="card"><div class="k">Selectable on Windows</div><div class="v">VK / DX11 / D3D12</div></div>
+    <div class="card"><div class="k">Frame passes</div><div class="v">12 (6 optional)</div></div>
+    <div class="card"><div class="k">Shader sources</div><div class="v">18 .hlsl</div></div>
+    <div class="card"><div class="k">Compiled variants per API</div><div class="v">172</div></div>
+    <div class="card"><div class="k">Frames in flight</div><div class="v">2</div></div>
+    <div class="card"><div class="k">GPU frame 1080p, DX11 / Vulkan</div><div class="v">4.3 / 7.7 ms</div></div>
+    <div class="card"><div class="k">Largest pass</div><div class="v">Sky (50-70%)</div></div>
+</div>
+
+<h3>Design rules</h3>
+<ul>
+    <li><b>The game owns game state.</b> Camera projection, window mode, post-process, depth of field, sky settings, frame timing, display item bounds and static revisions live in game code. The renderer reads them and never writes them back.</li>
+    <li><b>The backend owns every GPU resource.</b> The frontend has no device, buffer or texture: it hands plain structures to <code>g_SceneRenderer</code>.</li>
+    <li><b>One shader source for every API.</b> HLSL is compiled offline to DXBC, SPIR-V and DXIL, and translated to GLSL and MSL with SPIRV-Cross. <code>ShaderInterop.hlsli</code> maps the binding macros to each API.</li>
+    <li><b>Per-frame data is uploaded once.</b> Instances, bones, lights, sprites and sorted faces go through one upload ring per frame; draws index into storage buffers.</li>
+    <li><b>Draw order only matters where it is visible.</b> Opaque draws are radix sorted by a state key; transparent faces are sorted back to front by the frontend.</li>
+</ul>
+
+<h3>Source layout</h3>
+<table>
+    <tr><th>Folder</th><th>Contents</th><th class="num">Files</th><th class="num">Lines</th></tr>
+    <tr><td><code>Renderer/</code></td><td><code>Renderer</code> class (public API used by game code), initialization, settings</td><td class="num">-</td><td class="num">-</td></tr>
+    <tr><td><code>Renderer/Scene</code></td><td>Frontend: portal culling, rooms, items, effects, lights, transparent sorting, frame submission</td><td class="num">13</td><td class="num">~7.0k</td></tr>
+    <tr><td><code>Renderer/Sky</code></td><td>CPU side of the dynamic sky: atmosphere, clouds, aurora, god rays, dust storm</td><td class="num">16</td><td class="num">~2.9k</td></tr>
+    <tr><td><code>Renderer/UI</code></td><td>Menus, inventory, strings, 2D layer, ImGui debug window</td><td class="num">9</td><td class="num">~3.4k</td></tr>
+    <tr><td><code>Renderer/Backend</code></td><td><code>SceneRenderer</code>: passes, pipelines, textures, geometry, overlay, stats (plus the 15k line SMAA lookup table)</td><td class="num">34</td><td class="num">~10.9k</td></tr>
+    <tr><td><code>Renderer/RHI</code></td><td>API abstraction: <code>DirectX11</code>, <code>SDLGPU</code>, <code>OpenGL</code>, upload ring, target pool, texture capture, memory tracker, <code>rhitest</code></td><td class="num">-</td><td class="num">-</td></tr>
+    <tr><td><code>Shaders/</code></td><td>HLSL sources, <code>CompileShaders.ps1</code>, FidelityFX FSR 1 and SMAA headers</td><td class="num">18 .hlsl</td><td class="num">-</td></tr>
+</table>
+
+<!-- ================================================================== -->
+<h2 id="architecture">2. Architecture</h2>
+
+<figure>
+<svg viewBox="0 0 960 520" role="img" aria-label="Layers of the renderer">
+    <!-- Game -->
+    <rect class="box-game" x="20" y="20" width="920" height="92" rx="8"></rect>
+    <text x="36" y="44" class="title">Game (TombEngine/Game, Specific, Scripting)</text>
+    <text x="36" y="66" class="small">Owns: CameraProjection, WindowMode, post-process and DOF state, sky settings and animation, FrameClock,</text>
+    <text x="36" y="82" class="small">display item bounds, static revisions, graphics settings revision, configuration (g_Configuration)</text>
+    <text x="36" y="100" class="small">Calls g_Renderer: PrepareScene, Render, RenderTitle, RenderInventory, RenderFreezeMode, AddString, AddDebugBox, ...</text>
+
+    <path class="arrow" d="M 480 112 L 480 140"></path>
+
+    <!-- Frontend -->
+    <rect class="box-front" x="20" y="142" width="920" height="110" rx="8"></rect>
+    <text x="36" y="166" class="title">Frontend: Renderer (CPU only)</text>
+    <rect class="box-front" x="36" y="178" width="200" height="60" rx="6"></rect>
+    <text x="48" y="200" class="label">Scene/</text>
+    <text x="48" y="218" class="small">portal culling, rooms, items,</text>
+    <text x="48" y="232" class="small">effects, lights, sorted faces</text>
+    <rect class="box-front" x="252" y="178" width="200" height="60" rx="6"></rect>
+    <text x="264" y="200" class="label">Sky/</text>
+    <text x="264" y="218" class="small">atmosphere, clouds, aurora,</text>
+    <text x="264" y="232" class="small">god rays, dust storm uniforms</text>
+    <rect class="box-front" x="468" y="178" width="200" height="60" rx="6"></rect>
+    <text x="480" y="200" class="label">UI/</text>
+    <text x="480" y="218" class="small">menus, inventory, strings,</text>
+    <text x="480" y="232" class="small">2D layer, ImGui pages</text>
+    <rect class="box-front" x="684" y="178" width="240" height="60" rx="6"></rect>
+    <text x="696" y="200" class="label">Output per frame</text>
+    <text x="696" y="218" class="small">RenderView + FrameEnvironment</text>
+    <text x="696" y="232" class="small">UiFrame (2D layer, ImGui data)</text>
+
+    <path class="arrow" d="M 480 252 L 480 280"></path>
+    <text x="492" y="272" class="small">RenderFrame(view, environment) / FinishFrame(ui)</text>
+
+    <!-- Backend -->
+    <rect class="box-back" x="20" y="282" width="920" height="96" rx="8"></rect>
+    <text x="36" y="306" class="title">Backend: SceneRenderer (owns GPU resources)</text>
+    <text x="36" y="328" class="small">Level geometry buffers, texture arrays, pipelines and variants, upload ring, render target pool, frame fences</text>
+    <text x="36" y="346" class="small">Collection (objects, rooms, sprites, sorted faces) -> upload -> 12 frame passes -> overlay -> menu post-process -> ImGui -> present</text>
+    <text x="36" y="364" class="small">Stats: per-pass GPU and CPU timings, draw calls, memory, benchmark CSV rows</text>
+
+    <path class="arrow" d="M 480 378 L 480 404"></path>
+
+    <!-- RHI -->
+    <rect class="box-rhi" x="20" y="406" width="920" height="46" rx="8"></rect>
+    <text x="36" y="434" class="title">RHI: IDevice, ICommandBuffer, IRenderPass, ICopyPass, IComputePass, resources</text>
+
+    <path class="arrow" d="M 140 452 L 140 470"></path>
+    <path class="arrow" d="M 380 452 L 380 470"></path>
+    <path class="arrow" d="M 620 452 L 620 470"></path>
+    <path class="arrow" d="M 840 452 L 840 470"></path>
+
+    <rect class="box-api" x="40" y="472" width="200" height="36" rx="6"></rect>
+    <text x="56" y="495" class="label">DirectX 11 (native)</text>
+    <rect class="box-api" x="270" y="472" width="220" height="36" rx="6"></rect>
+    <text x="282" y="495" class="label">SDL GPU: Vulkan, D3D12</text>
+    <rect class="box-api" x="520" y="472" width="200" height="36" rx="6"></rect>
+    <text x="536" y="495" class="label">OpenGL 4.5 (native)</text>
+    <rect class="box-api" x="750" y="472" width="180" height="36" rx="6"></rect>
+    <text x="762" y="495" class="label">SDL GPU: Metal</text>
+</svg>
+<figcaption>Figure 1. Layers and data flow. Arrows point from the caller to the callee; nothing below a layer calls back into it.</figcaption>
+</figure>
+
+<h3>Who owns what</h3>
+<table>
+    <tr><th>State</th><th>Owner</th><th>How the renderer gets it</th></tr>
+    <tr><td>Camera view and projection, screen projection of world positions</td><td><code>Game/CameraProjection</code></td><td>Builds its <code>RenderView</code> with the same math</td></tr>
+    <tr><td>Window mode and size</td><td><code>Specific/WindowMode</code>, <code>g_Configuration</code></td><td><code>GetScreenResolution()</code> returns the configured resolution; the swapchain follows the window</td></tr>
+    <tr><td>Graphics settings changes</td><td><code>InvalidateGraphicsSettings()</code></td><td>Compares <code>GetGraphicsSettingsRevision()</code> with the revision it last rendered the menu background for</td></tr>
+    <tr><td>Post-process, tint, depth of field</td><td>Game (<code>ViewEffects</code>)</td><td>Copied into <code>FrameEnvironment</code> by <code>SubmitFrame</code></td></tr>
+    <tr><td>Dynamic sky settings and animation</td><td><code>Game/Sky</code></td><td>Read when the sky uniforms are prepared</td></tr>
+    <tr><td>Frame timing, interpolation factor</td><td><code>g_FrameClock</code></td><td>Read; <code>PresentFrame</code> records each present</td></tr>
+    <tr><td>Static mesh changes</td><td>Game, <code>StaticMesh::Revision</code></td><td>Copies a static again when its revision changed</td></tr>
+    <tr><td>GPU resources</td><td><code>SceneRenderer</code></td><td>-</td></tr>
+</table>
+
+<!-- ================================================================== -->
+<h2 id="threads">3. Threads and frame lifecycle</h2>
+
+<p>Two threads matter. The <b>window thread</b> (the main thread) runs the SDL event loop, feeds ImGui and the input system, applies window resizes and, on SDL GPU devices, presents the finished frame. The <b>game thread</b> (<code>GameMain</code>) runs logic ticks at 30 per second and renders every frame through <code>g_Renderer</code>, which calls <code>g_SceneRenderer</code> on the same thread.</p>
+
+<figure>
+<svg viewBox="0 0 960 330" role="img" aria-label="Thread timeline of a frame">
+    <text x="20" y="34" class="title">Window thread</text>
+    <rect class="box-api" x="160" y="16" width="780" height="34" rx="5"></rect>
+    <text x="172" y="38" class="small">loop: UpdateBenchmark -&gt; PresentOnWindowThread -&gt; SDL_PollEvent (ImGui queue, input, focus, resize) -&gt; SDL_Delay(1)</text>
+
+    <text x="20" y="104" class="title">Game thread</text>
+    <rect class="box-game" x="160" y="80" width="150" height="44" rx="5"></rect>
+    <text x="170" y="100" class="label">Logic ticks</text>
+    <text x="170" y="116" class="small">30 Hz, g_Synchronizer</text>
+    <rect class="box-front" x="320" y="80" width="200" height="44" rx="5"></rect>
+    <text x="330" y="100" class="label">Frontend</text>
+    <text x="330" y="116" class="small">RenderScene -&gt; SubmitFrame</text>
+    <rect class="box-back" x="530" y="80" width="190" height="44" rx="5"></rect>
+    <text x="540" y="100" class="label">RenderFrame</text>
+    <text x="540" y="116" class="small">collect, upload, 12 passes</text>
+    <rect class="box-back" x="730" y="80" width="210" height="44" rx="5"></rect>
+    <text x="740" y="100" class="label">FinishFrame</text>
+    <text x="740" y="116" class="small">overlay, ImGui, submit</text>
+
+    <text x="20" y="184" class="title">GPU</text>
+    <rect class="box-rhi" x="560" y="164" width="230" height="34" rx="5"></rect>
+    <text x="572" y="186" class="small">frame N executes (fence N)</text>
+    <rect class="box-rhi" x="800" y="164" width="140" height="34" rx="5"></rect>
+    <text x="810" y="186" class="small">frame N+1 queued</text>
+
+    <path class="arrow-dash" d="M 835 124 L 835 160"></path>
+    <path class="arrow-dash" d="M 940 181 L 952 181 L 952 54 L 944 54"></path>
+
+    <text x="20" y="236" class="small">SDL GPU (Vulkan, D3D12, Metal): the window thread blits the last finished frame to the swapchain (dashed arrow on the right).</text>
+    <text x="20" y="254" class="small">DX11 and OpenGL: the game thread acquires and presents the swapchain inside FinishFrame.</text>
+    <text x="20" y="290" class="small">WaitForFrameInFlight blocks RenderFrame until the oldest of the 2 frames in flight has finished (frame fences).</text>
+    <text x="20" y="308" class="small">_frameMutex serializes a frame against LoadLevel, ReloadShaders and the window thread present.</text>
+</svg>
+<figcaption>Figure 2. One frame across threads. With SDL GPU the swapchain must be acquired on the thread that created the window, so the backend renders into its own final target and the window thread copies it.</figcaption>
+</figure>
+
+<h3>Frame entry points</h3>
+<table>
+    <tr><th>Frontend call</th><th>Used by</th><th>Scene rendered</th><th>ImGui</th></tr>
+    <tr><td><code>Render(interp)</code></td><td>Gameplay loop (<code>control.cpp</code>)</td><td>Yes, full</td><td>Yes</td></tr>
+    <tr><td><code>RenderTitle(interp)</code></td><td>Title menu</td><td>Yes (title level)</td><td>No</td></tr>
+    <tr><td><code>RenderInventory()</code></td><td>Inventory, pause, load, save, statistics</td><td>No, last scene as background (re-rendered when graphics settings change)</td><td>No</td></tr>
+    <tr><td><code>RenderFreezeMode(interp, static)</code></td><td>Lua freeze modes</td><td>Full: last scene. Spectator, Player: live scene without HUD</td><td>No</td></tr>
+    <tr><td><code>RenderLoadingScreen(pct)</code></td><td>Level loading</td><td>No</td><td>No</td></tr>
+    <tr><td><code>RenderVideoFrame</code>, <code>RenderTitleImage</code></td><td>FMV, title image</td><td>No</td><td>No</td></tr>
+</table>
+<p>Every path ends in <code>PresentFrame()</code>, which records the present in <code>g_FrameClock</code>, fills the <code>UiFrame</code> and calls <code>FinishFrame</code>. The last column is a known gap, see <a href="#review">section 17</a>.</p>
+
+<p>OpenGL keeps one context current on one thread: <code>SceneRenderer::ReleaseThread()</code> is called before the game thread starts, at <code>GameMain</code> exit and around the asynchronous level load. Any new thread that touches the device needs the same hand-off.</p>
+
+<!-- ================================================================== -->
+<h2 id="frontend">4. Frontend</h2>
+
+<p><code>Renderer::RenderScene(view)</code> prepares one view per frame:</p>
+<ol>
+    <li><b>Mirrors and rooms.</b> <code>CollectMirrors</code>, then <code>CollectRooms</code> walks the room graph through portals, clipping each portal to the screen rectangle of the previous one, and collects room geometry, statics, items, effects, fog bulbs and lens flares of the visible rooms.</li>
+    <li><b>Lights and shadows.</b> <code>CollectLightsForCamera</code> picks the shadow casting light (the first of the lights near the player), <code>RenderBlobShadows</code> fills the shadow spheres.</li>
+    <li><b>Sprites.</b> <code>PrepareSceneSprites</code> collects fires, smoke, particles, sparks, blood, weather, bubbles, drips, ripples, splashes, shockwaves, electricity and lasers. Sprites with sorted blend modes move to the transparent faces.</li>
+    <li><b>Sky effects.</b> <code>PrepareSkyEffects</code> updates the atmosphere, clouds, aurora, god rays and dust storm uniforms once per frame.</li>
+    <li><b>Transparent faces.</b> <code>CollectSortedFaces</code> gathers faces with sorted blend modes from rooms, moveables, effects, swarms, particle groups and statics; <code>SortTransparentFaces</code> groups them by draw group, clusters overlapping object groups, ranks the clusters and radix sorts the keys into <code>view.TransparentSortKeys</code>.</li>
+    <li><b>HUD and submission.</b> <code>CollectHud</code>, then <code>SubmitFrame</code> fills a <code>FrameEnvironment</code> (fog, timing, post-process, antialiasing, render scale, shadow settings, sky uniforms, lens flares) and calls <code>g_SceneRenderer.RenderFrame</code>.</li>
+</ol>
+
+<h3>High framerate</h3>
+<p>Logic runs at 30 ticks per second. Items keep the previous and current pose; <code>g_FrameClock</code> gives the interpolation factor for the frame and the renderer blends world matrices, bones and the camera between the two ticks. The <code>fixedstep</code> argument forces one tick per frame and no interpolation, which makes frames reproducible for image comparisons.</p>
+
+<!-- ================================================================== -->
+<h2 id="backend">5. Backend frame</h2>
+
+<p><code>SceneRenderer::RenderFrame(view, environment)</code> waits for a frame slot, makes sure the render targets match the window and the render scale, then collects and uploads the frame data before recording the passes.</p>
+
+<figure>
+<svg viewBox="0 0 960 250" role="img" aria-label="CPU steps of RenderFrame">
+    <rect class="box-back" x="20" y="30" width="120" height="58" rx="6"></rect>
+    <text x="30" y="54" class="label">Wait + lock</text>
+    <text x="30" y="72" class="small">frame fence, mutex</text>
+    <path class="arrow" d="M 140 59 L 158 59"></path>
+    <rect class="box-back" x="160" y="30" width="120" height="58" rx="6"></rect>
+    <text x="170" y="54" class="label">Targets</text>
+    <text x="170" y="72" class="small">EnsureRenderTargets</text>
+    <path class="arrow" d="M 280 59 L 298 59"></path>
+    <rect class="box-back" x="300" y="30" width="190" height="58" rx="6"></rect>
+    <text x="310" y="54" class="label">Collect</text>
+    <text x="310" y="72" class="small">materials, decals, objects, rooms</text>
+    <path class="arrow" d="M 490 59 L 508 59"></path>
+    <rect class="box-back" x="510" y="30" width="160" height="58" rx="6"></rect>
+    <text x="520" y="54" class="label">Collect (sorted)</text>
+    <text x="520" y="72" class="small">sprites, sorted faces</text>
+    <path class="arrow" d="M 670 59 L 688 59"></path>
+    <rect class="box-back" x="690" y="30" width="120" height="58" rx="6"></rect>
+    <text x="700" y="54" class="label">Upload</text>
+    <text x="700" y="72" class="small">upload ring</text>
+    <path class="arrow" d="M 810 59 L 828 59"></path>
+    <rect class="box-back" x="830" y="30" width="110" height="58" rx="6"></rect>
+    <text x="840" y="54" class="label">Decide</text>
+    <text x="840" y="72" class="small">optional passes</text>
+
+    <text x="20" y="128" class="small">Uniform slots are filled with defaults before the first draw: SDL GPU on Vulkan binds a stale or undersized buffer otherwise, which can lose the device.</text>
+    <text x="20" y="146" class="small">Order matters: lights and instances before the sorted faces, which reuse them; sprites before the sorted sprite runs that append to the same buffer.</text>
+    <text x="20" y="164" class="small">Optional passes are enabled by members set here: _hasDistortion, _isDofActive, _hasVisibleEmissive, _isAmbientOcclusionActive, _isUpscaleActive, ...</text>
+    <text x="20" y="194" class="small">After the passes: CollectFrameStats, Submit. FinishFrame then composes the 2D layer over the color target, draws ImGui, and presents</text>
+    <text x="20" y="212" class="small">(or leaves the final target for the window thread on SDL GPU). Screenshots are read back from the final target, so they include the 2D layer and ImGui.</text>
+</svg>
+<figcaption>Figure 3. CPU side of RenderFrame.</figcaption>
+</figure>
+
+<h3>Frame passes</h3>
+<p>The passes are listed in <code>SceneRenderer::FRAME_PASSES</code> in recording order. Each one is a debug group, so it shows up in graphics debuggers and in the GPU timings. After every pass <code>RestoreSceneUniforms</code> pushes the shadow block back into pixel slot 2, because screen space, sky and post-process passes use that slot for their own data.</p>
+
+<figure>
+<svg viewBox="0 0 960 330" role="img" aria-label="Frame passes">
+    <rect class="box-back" x="20" y="24" width="140" height="56" rx="6"></rect>
+    <text x="30" y="46" class="label">Shadow map</text>
+    <text x="30" y="64" class="small">cube faces with casters</text>
+    <path class="arrow" d="M 160 52 L 176 52"></path>
+    <rect class="box-back" x="178" y="24" width="160" height="56" rx="6"></rect>
+    <text x="188" y="46" class="label">Depth + normals</text>
+    <text x="188" y="64" class="small">prepass, depth copy</text>
+    <path class="arrow" d="M 338 52 L 354 52"></path>
+    <rect class="box-opt" x="356" y="24" width="110" height="56" rx="6"></rect>
+    <text x="366" y="46" class="label">SSAO</text>
+    <text x="366" y="64" class="small">if enabled</text>
+    <path class="arrow" d="M 466 52 L 482 52"></path>
+    <rect class="box-opt" x="484" y="24" width="140" height="56" rx="6"></rect>
+    <text x="494" y="46" class="label">Sky reflections</text>
+    <text x="494" y="64" class="small">sky reflective mats</text>
+    <path class="arrow" d="M 624 52 L 640 52"></path>
+    <rect class="box-opt" x="642" y="24" width="130" height="56" rx="6"></rect>
+    <text x="652" y="46" class="label">Distortion</text>
+    <text x="652" y="64" class="small">half res payload</text>
+    <path class="arrow" d="M 772 52 L 788 52"></path>
+    <rect class="box-back" x="790" y="24" width="150" height="56" rx="6"></rect>
+    <text x="800" y="46" class="label">Sky</text>
+    <text x="800" y="64" class="small">clears, dome, clouds</text>
+
+    <path class="arrow" d="M 865 80 L 865 110 L 90 110 L 90 128"></path>
+
+    <rect class="box-back" x="20" y="130" width="140" height="56" rx="6"></rect>
+    <text x="30" y="152" class="label">Scene</text>
+    <text x="30" y="170" class="small">rooms, objects, sprites</text>
+    <path class="arrow" d="M 160 158 L 176 158"></path>
+    <rect class="box-opt" x="178" y="130" width="110" height="56" rx="6"></rect>
+    <text x="188" y="152" class="label">DOF</text>
+    <text x="188" y="170" class="small">if a DOF mode</text>
+    <path class="arrow" d="M 288 158 L 304 158"></path>
+    <rect class="box-opt" x="306" y="130" width="140" height="56" rx="6"></rect>
+    <text x="316" y="152" class="label">Reflections</text>
+    <text x="316" y="170" class="small">copy for next frame</text>
+    <path class="arrow" d="M 446 158 L 462 158"></path>
+    <rect class="box-opt" x="464" y="130" width="110" height="56" rx="6"></rect>
+    <text x="474" y="152" class="label">Glow</text>
+    <text x="474" y="170" class="small">emissive visible</text>
+    <path class="arrow" d="M 574 158 L 590 158"></path>
+    <rect class="box-back" x="592" y="130" width="170" height="56" rx="6"></rect>
+    <text x="602" y="152" class="label">Post-process</text>
+    <text x="602" y="170" class="small">tone map, gamma, FXAA/SMAA</text>
+    <path class="arrow" d="M 762 158 L 778 158"></path>
+    <rect class="box-opt" x="780" y="130" width="160" height="56" rx="6"></rect>
+    <text x="790" y="152" class="label">Upscale</text>
+    <text x="790" y="170" class="small">FSR 1 EASU below native</text>
+
+    <path class="arrow" d="M 860 186 L 860 216 L 90 216 L 90 234"></path>
+
+    <rect class="box-front" x="20" y="236" width="200" height="56" rx="6"></rect>
+    <text x="30" y="258" class="label">Overlay (FinishFrame)</text>
+    <text x="30" y="276" class="small">scene quad (+RCAS), 2D layer</text>
+    <path class="arrow" d="M 220 264 L 236 264"></path>
+    <rect class="box-front" x="238" y="236" width="190" height="56" rx="6"></rect>
+    <text x="248" y="258" class="label">Menu post-process</text>
+    <text x="248" y="276" class="small">menu glow and AA</text>
+    <path class="arrow" d="M 428 264 L 444 264"></path>
+    <rect class="box-front" x="446" y="236" width="120" height="56" rx="6"></rect>
+    <text x="456" y="258" class="label">ImGui</text>
+    <text x="456" y="276" class="small">debug overlay</text>
+    <path class="arrow" d="M 566 264 L 582 264"></path>
+    <rect class="box-api" x="584" y="236" width="150" height="56" rx="6"></rect>
+    <text x="594" y="258" class="label">Present</text>
+    <text x="594" y="276" class="small">blit final target</text>
+
+    <rect class="box-back" x="760" y="244" width="22" height="14" rx="2"></rect>
+    <text x="790" y="256" class="small">always runs</text>
+    <rect class="box-opt" x="760" y="268" width="22" height="14" rx="2"></rect>
+    <text x="790" y="280" class="small">optional (IsEnabled member)</text>
+</svg>
+<figcaption>Figure 4. FRAME_PASSES (two top rows) and the composition done by FinishFrame (bottom row).</figcaption>
+</figure>
+
+<table>
+    <tr><th>Pass</th><th>Enabled by</th><th>Reads</th><th>Writes</th></tr>
+    <tr><td>Shadow map</td><td>A shadow light and casters</td><td>Caster draws</td><td>Depth layers of the cube map (only faces with casters)</td></tr>
+    <tr><td>Depth and normals prepass</td><td>Always</td><td>Opaque rooms and objects</td><td>Depth, normals, depth copy (R32F) read by later passes</td></tr>
+    <tr><td>SSAO</td><td>Setting and level flag</td><td>Depth copy, normals</td><td>Ambient occlusion target</td></tr>
+    <tr><td>Sky reflections</td><td>A sky reflective material</td><td>Sky layers, horizons</td><td>Dual paraboloid sky (2 layers)</td></tr>
+    <tr><td>Distortion</td><td>Distortion draws</td><td>Distortion meshes and sprites</td><td>Half resolution distortion payload</td></tr>
+    <tr><td>Sky</td><td>Always (clears to fog color)</td><td>Atmosphere, clouds, discs, aurora, horizons, god rays</td><td>Scene color</td></tr>
+    <tr><td>Scene</td><td>Always</td><td>Everything else, prepass depth, shadow map, clusters</td><td>Scene color, emissive</td></tr>
+    <tr><td>DOF</td><td>A DOF mode and strength</td><td>Scene color, depth copy</td><td>DOF layers</td></tr>
+    <tr><td>Reflections</td><td>A reflective material</td><td>Scene color</td><td>Half resolution copy read the next frame</td></tr>
+    <tr><td>Glow</td><td>A visible emissive material</td><td>Emissive</td><td>Glow target</td></tr>
+    <tr><td>Post-process</td><td>Always</td><td>Scene, distortion, depth copy, glow, DOF</td><td>Color target or upscale source; FXAA or SMAA resolve</td></tr>
+    <tr><td>Upscale</td><td>Render scale below native</td><td>Upscale source</td><td>Color target at window size (EASU)</td></tr>
+</table>
+
+<!-- ================================================================== -->
+<h2 id="resolution">6. Targets, resolution and FSR 1</h2>
+
+<p>Targets come in two sizes. <b>Frame targets</b> (<code>_colorTarget</code>, <code>_finalTarget</code>) follow the window size. <b>Scene targets</b> (scene color, depth, normals, emissive, glow, DOF, SSAO, distortion) follow the scene size, which is the window size times the render scale. <code>EnsureRenderTargets</code> recreates them when either size changes and clears the target pool. Below native scale, post-process writes the upscale source, EASU upscales it into the color target, and RCAS sharpens it while the overlay draws the scene quad, which saves a full screen pass.</p>
+
+<figure>
+<svg viewBox="0 0 960 220" role="img" aria-label="Render scale and FSR 1">
+    <rect class="box-back" x="20" y="40" width="170" height="120" rx="6"></rect>
+    <text x="30" y="62" class="label">Scene targets</text>
+    <text x="30" y="82" class="small">window x scale</text>
+    <text x="30" y="100" class="small">1.0, 0.77, 0.67, 0.59, 0.5</text>
+    <text x="30" y="118" class="small">color, depth, normals,</text>
+    <text x="30" y="136" class="small">emissive, glow, DOF, SSAO</text>
+    <path class="arrow" d="M 190 100 L 220 100"></path>
+    <rect class="box-back" x="222" y="64" width="150" height="72" rx="6"></rect>
+    <text x="232" y="88" class="label">Post-process</text>
+    <text x="232" y="108" class="small">+ FXAA / SMAA</text>
+    <path class="arrow" d="M 372 100 L 402 100"></path>
+    <rect class="box-opt" x="404" y="64" width="150" height="72" rx="6"></rect>
+    <text x="414" y="88" class="label">Upscale source</text>
+    <text x="414" y="108" class="small">scene size</text>
+    <path class="arrow" d="M 554 100 L 584 100"></path>
+    <text x="556" y="56" class="small">EASU</text>
+    <rect class="box-front" x="586" y="64" width="150" height="72" rx="6"></rect>
+    <text x="596" y="88" class="label">Color target</text>
+    <text x="596" y="108" class="small">window size</text>
+    <path class="arrow" d="M 736 100 L 766 100"></path>
+    <text x="738" y="56" class="small">RCAS</text>
+    <rect class="box-front" x="768" y="64" width="170" height="72" rx="6"></rect>
+    <text x="778" y="88" class="label">Final target</text>
+    <text x="778" y="108" class="small">+ 2D layer + ImGui</text>
+    <text x="20" y="196" class="small">At native scale post-process writes the color target directly and the overlay shares the scene targets. Below it, overlay objects use window sized targets from the pool.</text>
+</svg>
+<figcaption>Figure 5. Resolution chain. Scales are native, ultra quality, quality, balanced and performance.</figcaption>
+</figure>
+
+<p>HDR is prepared but not active: every scene color target and pipeline uses <code>SCENE_COLOR_FORMAT</code> (<code>RGBA8Unorm</code> today) and the post-process has a tone mapping step (<code>None</code>, Reinhard, ACES) with an exposure, left at <code>None</code> and 1.0.</p>
+
+<!-- ================================================================== -->
+<h2 id="data">7. GPU data and draw submission</h2>
+
+<h3>Level data</h3>
+<ul>
+    <li><b>Geometry.</b> All room, static and moveable vertices are packed into one vertex buffer and one index buffer per vertex format at level load (<code>SceneRendererGeometry.cpp</code>).</li>
+    <li><b>Textures.</b> Level pages are grouped into texture arrays by size and format (<code>SceneRendererTextures.cpp</code>), with color, normal, ORSH and emissive maps. Uncompressed pages cost about 85 MB each at 4096 with mips; groups are fitted to the video memory budget.</li>
+    <li><b>Pipelines.</b> Created lazily per shader, blend mode and pixel shader variant; the ones a level needs are created at load (128 on the test level) so the first frames do not hitch.</li>
+</ul>
+
+<h3>Per-frame data</h3>
+<ul>
+    <li><b>Upload ring.</b> A linear allocator over one cycled transfer buffer: every upload of the frame is written into the same mapped buffer and copied in one copy pass.</li>
+    <li><b>Instances and bones.</b> Each object draw indexes into an instance storage buffer (world matrix, colors, light mode, light slice) and, when skinned, a bone storage buffer. Identical rigid meshes are grouped into one instanced draw.</li>
+    <li><b>State key sort.</b> Opaque draws are radix sorted (8 bit digits, skipping digits equal in every key) by alpha test variant, texture group, layer and material, which minimizes binds.</li>
+    <li><b>Transparent faces.</b> Sorted back to front by the frontend and drawn in that order by the scene pass.</li>
+</ul>
+
+<figure>
+<svg viewBox="0 0 960 170" role="img" aria-label="State sort key">
+    <text x="20" y="30" class="title">Opaque draw state key (most to least significant)</text>
+    <rect class="box-back" x="20" y="48" width="200" height="50"></rect>
+    <text x="30" y="78" class="label">alpha test variant</text>
+    <rect class="box-back" x="220" y="48" width="240" height="50"></rect>
+    <text x="230" y="78" class="label">texture group (array)</text>
+    <rect class="box-back" x="460" y="48" width="200" height="50"></rect>
+    <text x="470" y="78" class="label">layer</text>
+    <rect class="box-back" x="660" y="48" width="280" height="50"></rect>
+    <text x="670" y="78" class="label">material</text>
+    <text x="20" y="130" class="small">Radix sort is linear in the draw count and allocation free once the scratch vector has grown. Pipeline switches happen at variant changes,</text>
+    <text x="20" y="148" class="small">texture binds at group changes, so a typical frame of ~240 draws binds a handful of pipelines and texture arrays.</text>
+</svg>
+<figcaption>Figure 6. Draw sort key used by passes whose draw order does not matter.</figcaption>
+</figure>
+
+<!-- ================================================================== -->
+<h2 id="lighting">8. Lighting and shadows</h2>
+
+<h3>Light clusters</h3>
+<p>The view frustum is split into screen tiles and logarithmic depth slices. Each cluster holds a mask of the lights whose sphere reaches it, so a pixel evaluates only the lights near it. The grid is placed in world space so every view can read it; points outside it evaluate every light. It is built on the CPU each frame and read by <code>LightClusters.hlsli</code>.</p>
+
+<h3>Cube shadow map</h3>
+<p>One point or spot light casts shadows. Casters are Lara and, with the "all" setting, every moveable whose object has a shadow type; rooms and statics never cast. The map is a 6 layer depth array of the configured size, filtered with hardware comparison (3x3 bilinear PCF).</p>
+
+<figure>
+<svg viewBox="0 0 960 300" role="img" aria-label="Shadow cube faces and caster rectangle">
+    <text x="20" y="28" class="title">Per face: skip empty faces, sample only inside the caster rectangle</text>
+    <rect class="box-back" x="40" y="50" width="120" height="120" rx="4"></rect>
+    <text x="70" y="44" class="small">-X</text>
+    <rect class="box-api" x="170" y="50" width="120" height="120" rx="4"></rect>
+    <text x="200" y="44" class="small">+X (empty)</text>
+    <rect class="box-api" x="300" y="50" width="120" height="120" rx="4"></rect>
+    <text x="330" y="44" class="small">-Y (empty)</text>
+    <rect class="box-back" x="430" y="50" width="120" height="120" rx="4"></rect>
+    <text x="460" y="44" class="small">+Y</text>
+    <rect class="box-api" x="560" y="50" width="120" height="120" rx="4"></rect>
+    <text x="590" y="44" class="small">+Z (empty)</text>
+    <rect class="box-api" x="690" y="50" width="120" height="120" rx="4"></rect>
+    <text x="720" y="44" class="small">-Z (empty)</text>
+
+    <rect class="box-warn" x="66" y="86" width="52" height="64" rx="2"></rect>
+    <text x="70" y="122" class="small">casters</text>
+    <rect class="box-warn" x="470" y="70" width="44" height="40" rx="2"></rect>
+
+    <text x="40" y="200" class="small">Faces without casters are neither cleared nor drawn (ShadowFaceMask). The shader returns "lit" for them without the 9 comparisons.</text>
+    <text x="40" y="218" class="small">Inside a drawn face, pixels outside the caster rectangle plus a 2 texel filter margin (ShadowFaceBounds) also skip the comparisons:</text>
+    <text x="40" y="236" class="small">every tap there would read the cleared far value, so the result is identical (byte-identical frames verified with fixedstep).</text>
+    <text x="40" y="262" class="small">Opaque casters use the NO_ALPHA_TEST variant of PSShadow (no clip, no texture read), which keeps early depth testing.</text>
+    <text x="40" y="280" class="small">Cost is dominated by memory at large sizes: a 4096 cube map in D32 is 384 MB.</text>
+</svg>
+<figcaption>Figure 7. Shadow map faces. Typically only 1 to 3 faces hold the player.</figcaption>
+</figure>
+
+<p>Blob shadows (up to 16 spheres around the player and creatures) are applied in the same shaders and do not need the shadow map.</p>
+
+<!-- ================================================================== -->
+<h2 id="sky">9. Sky</h2>
+<p>The CPU side (<code>Game/Sky</code> for settings and animation, <code>Renderer/Sky</code> for uniforms) prepares the atmosphere, volumetric clouds, aurora, god rays and dust storm once per frame. The GPU side lives in the <b>Sky</b> pass, which clears the scene target to the fog color and draws, in order: the sky background (atmospheric dome or classic layers), cloud layers behind the discs, sun and moon discs and aurora, horizons, cloud layers in front, and god rays. Volumetric clouds raymarch at a fraction of the screen resolution (quality presets, default quarter resolution) with temporal reprojection.</p>
+<div class="warn">The Sky pass is the most expensive pass of the benchmark scene, and the cloud render size is computed from the window resolution, not from the scene resolution, so it does not shrink with the render scale. See <a href="#benchmarks">section 15</a> and <a href="#review">section 17</a>.</div>
+
+<!-- ================================================================== -->
+<h2 id="overlay">10. 2D layer, menus and ImGui</h2>
+<p>The frontend records the 2D layer into a <code>UiFrame</code>: texts, bars, sprites, images, display items (3D objects in screen space), video frames and layers that keep the draw order. <code>FinishFrame</code> composes it over the scene: the scene quad (faded by <code>BackgroundFade</code>, sharpened by RCAS below native scale), the layers, then the menu post-process (menu glow from object emissive, antialiasing) and the ImGui draw data. Menu frames that render no scene reuse the last scene color target as background; when the graphics settings revision changes, the inventory and freeze paths render the scene again behind the menu.</p>
+
+<!-- ================================================================== -->
+<h2 id="shaders">11. Shaders and uniforms</h2>
+
+<figure>
+<svg viewBox="0 0 960 250" role="img" aria-label="Shader compilation">
+    <rect class="box-front" x="20" y="96" width="140" height="56" rx="6"></rect>
+    <text x="30" y="118" class="label">HLSL sources</text>
+    <text x="30" y="136" class="small">TEN_SHADER headers</text>
+    <path class="arrow" d="M 160 110 L 250 50"></path>
+    <path class="arrow" d="M 160 124 L 250 124"></path>
+    <path class="arrow" d="M 160 138 L 250 198"></path>
+    <rect class="box-rhi" x="252" y="24" width="190" height="50" rx="6"></rect>
+    <text x="262" y="46" class="label">FXC (Windows SDK)</text>
+    <text x="262" y="64" class="small">optional, DXBC</text>
+    <rect class="box-rhi" x="252" y="98" width="190" height="50" rx="6"></rect>
+    <text x="262" y="120" class="label">DXC (Vulkan SDK)</text>
+    <text x="262" y="138" class="small">required, SPIR-V</text>
+    <rect class="box-rhi" x="252" y="172" width="190" height="50" rx="6"></rect>
+    <text x="262" y="194" class="label">DXC + dxil.dll (Win SDK)</text>
+    <text x="262" y="212" class="small">optional, DXIL</text>
+    <path class="arrow" d="M 442 49 L 520 49"></path>
+    <path class="arrow" d="M 442 123 L 520 123"></path>
+    <path class="arrow" d="M 442 197 L 520 197"></path>
+    <rect class="box-api" x="522" y="24" width="150" height="50" rx="6"></rect>
+    <text x="532" y="54" class="label">DirectX 11</text>
+    <rect class="box-api" x="522" y="98" width="150" height="50" rx="6"></rect>
+    <text x="532" y="128" class="label">Vulkan</text>
+    <rect class="box-api" x="522" y="172" width="150" height="50" rx="6"></rect>
+    <text x="532" y="202" class="label">Direct3D 12</text>
+    <path class="arrow" d="M 672 123 L 730 123"></path>
+    <rect class="box-rhi" x="732" y="98" width="110" height="50" rx="6"></rect>
+    <text x="742" y="120" class="label">SPIRV-Cross</text>
+    <text x="742" y="138" class="small">optional</text>
+    <path class="arrow" d="M 842 112 L 880 70"></path>
+    <path class="arrow" d="M 842 134 L 880 176"></path>
+    <text x="872" y="62" class="label">GLSL</text>
+    <text x="872" y="194" class="label">MSL</text>
+</svg>
+<figcaption>Figure 8. <code>Shaders/CompileShaders.ps1</code>, run by the pre-build step. Missing DXC stops the build (Vulkan is the default); the other tools only disable their backend.</figcaption>
+</figure>
+
+<p>Each <code>.hlsl</code> file declares its entry points in header lines such as <code>// TEN_SHADER: Pixel PS samplers=9 storage_buffers=4 uniform_buffers=3 options=NO_ALPHA_TEST,NO_NORMAL_MAP,NO_ORSH_MAP,NO_EMISSIVE_MAP</code>. Options compile one variant per combination; the backend loads them with <code>LoadPixelShaderVariants</code> and picks one per draw (opaque draws use the variant without <code>clip</code>, texture groups without some maps use variants with constants). Debug builds compile shaders without optimization (<code>/Od</code>), which matters for GPU timings.</p>
+
+<h3>Uniform slots</h3>
+<p>At most 4 uniform slots per stage (the SDL GPU limit), 16 KB each on DX11. Every slot a shader declares must hold data of at least its size before the first draw of a command buffer.</p>
+<table>
+    <tr><th>Stage, slot</th><th>Block</th><th>Pushed</th></tr>
+    <tr><td>Vertex 0</td><td><code>FrameVertexUniforms</code> (view projection, frames); <code>OverlayUniforms</code> in the 2D layer</td><td>Per frame, per shadow face</td></tr>
+    <tr><td>Vertex 1</td><td><code>DrawVertexUniforms</code></td><td>Per draw</td></tr>
+    <tr><td>Vertex 2</td><td><code>SkyVertexUniforms</code></td><td>Sky draws</td></tr>
+    <tr><td>Vertex 3</td><td><code>FogBulbUniforms</code></td><td>Per frame</td></tr>
+    <tr><td>Pixel 0</td><td><code>FramePixelUniforms</code> (fog, camera, clusters, AO exponent, view)</td><td>Per frame</td></tr>
+    <tr><td>Pixel 1</td><td><code>DrawPixelUniforms</code> (light and decal slices, alpha threshold, ...)</td><td>Per draw</td></tr>
+    <tr><td>Pixel 2</td><td><code>GpuShadowUniforms</code> (shadow light, 6 face matrices, face mask and rectangles, blob spheres); shared with sky, screen space and post-process blocks</td><td>Restored after every pass</td></tr>
+</table>
+<p>Pixel textures of the scene shaders: 0 color, 1 normal, 2 ORSH, 3 emissive (arrays), 4 ambient occlusion, 5 shadow map (comparison), 6 caustics, 7 previous frame reflection, 8 sky reflection. Storage buffers: lights at 9, light clusters at 12.</p>
+
+<!-- ================================================================== -->
+<h2 id="rhi">12. RHI API</h2>
+
+<table>
+    <tr><th>Interface</th><th>Main methods</th><th>Notes</th></tr>
+    <tr><td><code>IDevice</code></td><td><code>CreateBuffer</code>, <code>CreateTexture</code>, <code>CreateSampler</code>, <code>CreateShader</code>, <code>CreateGraphicsPipeline</code>, <code>CreateComputePipeline</code>, <code>CreateTransferBuffer</code>, <code>Map/UnmapTransferBuffer</code>, <code>AcquireCommandBuffer</code>, <code>SetPresentMode</code>, <code>ResizeSwapchain</code>, <code>WaitIdle</code>, fences, <code>SupportsTextureFormat</code>, <code>RequiresWindowThreadPresent</code>, <code>SetGpuTimingEnabled</code>, <code>ConsumeGpuTimings</code></td><td>Created by <code>CreateDevice(api, window, debugMode, preferLowPower)</code>; creation functions return <code>nullptr</code> and log on failure</td></tr>
+    <tr><td><code>ICommandBuffer</code></td><td><code>AcquireSwapchainTexture</code>, <code>Begin/EndRenderPass</code>, <code>Begin/EndCopyPass</code>, <code>Begin/EndComputePass</code>, <code>PushUniforms</code>, <code>BlitTexture</code>, debug groups and labels, <code>Submit</code>, <code>SubmitWithFence</code></td><td>One pass open at a time; DX11 and OpenGL execute as they record</td></tr>
+    <tr><td><code>IRenderPass</code></td><td><code>BindPipeline</code>, <code>SetViewport</code>, <code>SetScissor</code>, <code>BindVertexBuffers</code>, <code>BindIndexBuffer</code>, <code>Bind{Vertex,Pixel}Samplers</code>, <code>Bind{Vertex,Pixel}StorageBuffers</code>, <code>Draw</code>, <code>DrawIndexed</code></td><td>Bindings do not outlive the pass</td></tr>
+    <tr><td><code>ICopyPass</code></td><td><code>UploadToBuffer</code>, <code>UploadToTexture</code>, <code>CopyTexture</code>, <code>DownloadFromTexture</code></td><td><code>cycle</code> renames a resource still in use (SDL GPU)</td></tr>
+    <tr><td><code>IComputePass</code></td><td><code>BindPipeline</code>, <code>BindSamplers</code>, <code>BindStorageBuffers</code>, <code>Dispatch</code></td><td>Read-write resources declared when the pass begins</td></tr>
+</table>
+
+<h3>Backend differences that matter</h3>
+<table>
+    <tr><th></th><th>DirectX 11</th><th>Vulkan / D3D12 (SDL GPU)</th><th>OpenGL 4.5</th></tr>
+    <tr><td>Execution</td><td>Immediate context</td><td>Recorded command buffers</td><td>Immediate</td></tr>
+    <tr><td>Present</td><td>Game thread</td><td>Window thread</td><td>Game thread (context hand-off)</td></tr>
+    <tr><td>GPU timings</td><td>Timestamp queries</td><td>Fences per split command buffer while timing is enabled</td><td>Timer queries</td></tr>
+    <tr><td>Window flag at creation</td><td>No</td><td>No</td><td>Yes (cannot be a fallback)</td></tr>
+    <tr><td>Validation in Debug builds</td><td>D3D11 debug layer</td><td>SDL GPU debug mode (Vulkan validation layers if installed)</td><td>-</td></tr>
+    <tr><td>Shader format</td><td>DXBC</td><td>SPIR-V / DXIL</td><td>GLSL</td></tr>
+</table>
+
+<!-- ================================================================== -->
+<h2 id="contract">13. Game and renderer contract</h2>
+<p>Game code talks to the renderer only through <code>g_Renderer</code> commands (16 source files outside <code>Renderer/</code> call it) and never reads state back:</p>
+<ul>
+    <li><b>Frame flow:</b> <code>PrepareScene</code>, <code>Render</code>, <code>RenderTitle</code>, <code>RenderInventory</code>, <code>RenderFreezeMode</code>, <code>RenderLoadingScreen</code>, <code>RenderVideoFrame</code>, <code>DumpGameScene</code>, <code>Synchronize</code>, <code>Lock</code>, <code>SaveOldState</code>.</li>
+    <li><b>Drawing requests:</b> <code>AddString</code>, <code>DrawObjectIn2DSpace</code>, <code>DrawObjectIn3DSpace</code>, <code>AddDynamicPointLight</code>, <code>AddDynamicSpotLight</code>, <code>AddDynamicFogBulb</code>, <code>AddDebugBox</code>, <code>AddDebugSphere</code>, ...</li>
+    <li><b>Level and resources:</b> <code>PrepareDataForTheRenderer</code>, <code>UpdatePlayerSkinVertices</code>, <code>UpdateVideoSprite</code>, <code>SetLoadingScreen</code>, <code>FlipRooms</code>.</li>
+    <li><b>Debug:</b> <code>SwitchDebugPage</code>, <code>TogglePerformanceOverlay</code>, <code>ReloadShaders</code>, <code>RequestScreenshot</code>, <code>PrintDebugMessage</code>.</li>
+</ul>
+
+<!-- ================================================================== -->
+<h2 id="config">14. Configuration and command line</h2>
+<table>
+    <tr><th>Setting</th><th>Values</th><th>Notes</th></tr>
+    <tr><td>Graphics API</td><td>Default (Vulkan), DirectX 11, Direct3D 12 on Windows; Vulkan, OpenGL on Linux</td><td>Applied at the next start; falls back to the other APIs when the chosen one cannot start</td></tr>
+    <tr><td>Render scale</td><td>Native, ultra quality, quality, balanced, performance</td><td>FSR 1 below native</td></tr>
+    <tr><td>Antialiasing</td><td>None, low (FXAA), medium, high (SMAA)</td><td>Resolved in the post-process pass</td></tr>
+    <tr><td>Ambient occlusion</td><td>On, off</td><td>SSAO, also gated by the level setting</td></tr>
+    <tr><td>Shadows</td><td>None, player, all; map size</td><td>Cube shadow map of the shadow light</td></tr>
+    <tr><td>Sky quality</td><td>Low, medium, high</td><td>Volumetric cloud presets</td></tr>
+</table>
+
+<h3>Command line</h3>
+<table>
+    <tr><th>Argument</th><th>Effect</th></tr>
+    <tr><td><code>debug</code></td><td>Debug mode: debug keys, ImGui, no pause on focus loss, API and adapter in the window title</td></tr>
+    <tr><td><code>level &lt;file&gt;</code>, <code>gamedir &lt;dir&gt;</code></td><td>Start a level directly; use another game folder</td></tr>
+    <tr><td><code>backend dx11|vulkan|d3d12|opengl</code></td><td>API of the main window for this run</td></tr>
+    <tr><td><code>benchmark &lt;s&gt;</code></td><td>3 s warm-up, then a CSV row per frame for the given seconds, a summary in the log and a screenshot</td></tr>
+    <tr><td><code>novsync</code>, <code>fixedstep</code>, <code>nogputiming</code></td><td>No vertical sync; one tick per frame without interpolation; no GPU timing</td></tr>
+    <tr><td><code>renderscale n</code>, <code>ssao 0|1</code>, <code>antialiasing n</code>, <code>shadows n</code>, <code>shadowmapsize n</code>, <code>resolution w h</code></td><td>Override the configuration for this run (resolution also forces windowed mode)</td></tr>
+    <tr><td><code>lowpower</code></td><td>Integrated GPU on hybrid systems</td></tr>
+    <tr><td><code>rhitest &lt;api&gt;</code></td><td>Render the RHI test scene, save a screenshot and quit</td></tr>
+</table>
+
+<!-- ================================================================== -->
+<h2 id="benchmarks">15. Benchmarks</h2>
+<h3>Method</h3>
+<ul>
+    <li><b>Machine:</b> Windows 11 laptop, NVIDIA GeForce RTX 3050 Laptop (6 GB), AMD Radeon integrated GPU not used.</li>
+    <li><b>Build:</b> Release x64 executable with Release shaders (optimized), run on the Debug game folder so that every run uses the same level and scripts.</li>
+    <li><b>Scene:</b> <code>tut1_water.ten</code> with <code>Scripts/Levels/Benchmark.lua</code>: the player turns slowly so the chase camera sweeps the scene, a shadow casting light follows the camera, a colored fog bulb, additive and alpha blended particles, a lens flare and depth of field on the player. About 240 draw calls per frame.</li>
+    <li><b>Command:</b> <code>TombEngine.exe gamedir ... debug level Data/tut1_water.ten benchmark 12 novsync shadows 1 shadowmapsize 1024 backend &lt;api&gt; resolution &lt;w h&gt;</code>. Averages of every recorded frame after the 3 s warm-up.</li>
+    <li><b>Caveats:</b> GPU per-pass times come from timestamp queries on DX11 and OpenGL and from fences on SDL GPU (see finding 6). Without vsync, "CPU frame" is the time between frames and is bound by the slower of CPU and GPU. "Backend CPU" is the time spent in <code>SceneRenderer</code> calls, including time blocked in the API.</li>
+</ul>
+
+<h3>APIs at 1920x1080</h3>
+<figure>
+<svg viewBox="0 0 960 250" role="img" aria-label="GPU frame time per API at 1080p">
+    <text x="20" y="24" class="title">GPU frame time per API, 1920x1080 (ms)</text>
+    <line class="grid" x1="170" y1="36" x2="170" y2="196"></line>
+    <line class="grid" x1="250" y1="36" x2="250" y2="196"></line>
+    <line class="grid" x1="330" y1="36" x2="330" y2="196"></line>
+    <line class="grid" x1="410" y1="36" x2="410" y2="196"></line>
+    <line class="grid" x1="490" y1="36" x2="490" y2="196"></line>
+    <line class="grid" x1="570" y1="36" x2="570" y2="196"></line>
+    <line class="grid" x1="650" y1="36" x2="650" y2="196"></line>
+    <line class="grid" x1="730" y1="36" x2="730" y2="196"></line>
+    <line class="grid" x1="810" y1="36" x2="810" y2="196"></line>
+    <text x="166" y="212" class="small">0</text><text x="246" y="212" class="small">1</text><text x="326" y="212" class="small">2</text>
+    <text x="406" y="212" class="small">3</text><text x="486" y="212" class="small">4</text><text x="566" y="212" class="small">5</text>
+    <text x="646" y="212" class="small">6</text><text x="726" y="212" class="small">7</text><text x="806" y="212" class="small">8</text>
+
+    <text x="20" y="62" class="label">DirectX 11</text>
+    <rect class="bsky" x="170" y="44" width="172" height="26"></rect>
+    <rect class="bscene" x="342" y="44" width="60.8" height="26"></rect>
+    <rect class="bpost" x="402.8" y="44" width="35.2" height="26"></rect>
+    <rect class="bother" x="438" y="44" width="77.6" height="26"></rect>
+    <text x="523" y="62" class="label">4.32</text>
+
+    <text x="20" y="102" class="label">Vulkan</text>
+    <rect class="bsky" x="170" y="84" width="432.8" height="26"></rect>
+    <rect class="bscene" x="602.8" y="84" width="67.2" height="26"></rect>
+    <rect class="bpost" x="670" y="84" width="40.8" height="26"></rect>
+    <rect class="bother" x="710.8" y="84" width="71.2" height="26"></rect>
+    <text x="790" y="102" class="label">7.65</text>
+
+    <text x="20" y="142" class="label">Direct3D 12</text>
+    <rect class="bsky" x="170" y="124" width="452.8" height="26"></rect>
+    <rect class="bscene" x="622.8" y="124" width="78.4" height="26"></rect>
+    <rect class="bpost" x="701.2" y="124" width="41.6" height="26"></rect>
+    <rect class="bother" x="742.8" y="124" width="73.6" height="26"></rect>
+    <text x="824" y="142" class="label">8.08</text>
+
+    <text x="20" y="182" class="label">OpenGL</text>
+    <rect class="bsky" x="170" y="164" width="470.4" height="26"></rect>
+    <rect class="bscene" x="640.4" y="164" width="104.8" height="26"></rect>
+    <rect class="bpost" x="745.2" y="164" width="42.4" height="26"></rect>
+    <rect class="bother" x="787.6" y="164" width="57.6" height="26"></rect>
+    <text x="853" y="182" class="label">8.44</text>
+
+    <rect class="bsky" x="170" y="226" width="14" height="12"></rect><text x="190" y="237" class="small">Sky</text>
+    <rect class="bscene" x="240" y="226" width="14" height="12"></rect><text x="260" y="237" class="small">Scene</text>
+    <rect class="bpost" x="320" y="226" width="14" height="12"></rect><text x="340" y="237" class="small">Post-process + upscale</text>
+    <rect class="bother" x="490" y="226" width="14" height="12"></rect><text x="510" y="237" class="small">Other passes (shadow, prepass, SSAO, distortion, DOF, upload)</text>
+</svg>
+<figcaption>Figure 9. The difference between DirectX 11 and the other APIs is almost entirely the Sky pass: 2.15 ms on DX11, 5.4 to 5.9 ms elsewhere. The other passes are within 0.5 ms of each other.</figcaption>
+</figure>
+
+<table>
+    <tr><th>API</th><th class="num">CPU frame</th><th class="num">Backend CPU</th><th class="num">GPU frame</th><th class="num">Sky</th><th class="num">Scene</th><th class="num">Post</th><th class="num">Prepass</th><th class="num">SSAO</th><th class="num">Shadow</th><th class="num">Draws</th></tr>
+    <tr><td>DirectX 11</td><td class="num">4.45</td><td class="num">0.24</td><td class="num">4.32</td><td class="num">2.15</td><td class="num">0.76</td><td class="num">0.44</td><td class="num">0.18</td><td class="num">0.10</td><td class="num">0.36</td><td class="num">241</td></tr>
+    <tr><td>Vulkan</td><td class="num">7.61</td><td class="num">0.61</td><td class="num">7.65</td><td class="num">5.41</td><td class="num">0.84</td><td class="num">0.51</td><td class="num">0.22</td><td class="num">0.24</td><td class="num">0.02</td><td class="num">241</td></tr>
+    <tr><td>Direct3D 12</td><td class="num">9.47</td><td class="num">8.62</td><td class="num">8.08</td><td class="num">5.66</td><td class="num">0.98</td><td class="num">0.52</td><td class="num">0.21</td><td class="num">0.15</td><td class="num">0.08</td><td class="num">241</td></tr>
+    <tr><td>OpenGL</td><td class="num">8.68</td><td class="num">4.65</td><td class="num">8.44</td><td class="num">5.88</td><td class="num">1.31</td><td class="num">0.53</td><td class="num">0.19</td><td class="num">0.12</td><td class="num">0.03</td><td class="num">241</td></tr>
+</table>
+<p>All times in milliseconds. The shadow map column differs by API mainly because of how each API measures a short pass, not because of real cost.</p>
+
+<h3>Resolution and render scale</h3>
+<figure>
+<svg viewBox="0 0 960 290" role="img" aria-label="GPU frame time by resolution">
+    <text x="20" y="24" class="title">GPU frame time by resolution and render scale (ms)</text>
+    <line class="grid" x1="200" y1="36" x2="200" y2="236"></line>
+    <line class="grid" x1="325" y1="36" x2="325" y2="236"></line>
+    <line class="grid" x1="450" y1="36" x2="450" y2="236"></line>
+    <line class="grid" x1="575" y1="36" x2="575" y2="236"></line>
+    <line class="grid" x1="700" y1="36" x2="700" y2="236"></line>
+    <line class="grid" x1="825" y1="36" x2="825" y2="236"></line>
+    <text x="196" y="252" class="small">0</text><text x="321" y="252" class="small">5</text><text x="442" y="252" class="small">10</text>
+    <text x="567" y="252" class="small">15</text><text x="692" y="252" class="small">20</text><text x="817" y="252" class="small">25</text>
+
+    <text x="20" y="62" class="label">DX11 1080p</text>
+    <rect class="bsky" x="200" y="44" width="53.75" height="26"></rect>
+    <rect class="bscene" x="253.75" y="44" width="19" height="26"></rect>
+    <rect class="bpost" x="272.75" y="44" width="11" height="26"></rect>
+    <rect class="bother" x="283.75" y="44" width="24.25" height="26"></rect>
+    <text x="316" y="62" class="label">4.32</text>
+
+    <text x="20" y="102" class="label">Vulkan 1080p</text>
+    <rect class="bsky" x="200" y="84" width="135.25" height="26"></rect>
+    <rect class="bscene" x="335.25" y="84" width="21" height="26"></rect>
+    <rect class="bpost" x="356.25" y="84" width="12.75" height="26"></rect>
+    <rect class="bother" x="369" y="84" width="22.25" height="26"></rect>
+    <text x="399" y="102" class="label">7.65</text>
+
+    <text x="20" y="142" class="label">DX11 4K</text>
+    <rect class="bsky" x="200" y="124" width="233.25" height="26"></rect>
+    <rect class="bscene" x="433.25" y="124" width="74" height="26"></rect>
+    <rect class="bpost" x="507.25" y="124" width="42.5" height="26"></rect>
+    <rect class="bother" x="549.75" y="124" width="65" height="26"></rect>
+    <text x="622" y="142" class="label">16.59</text>
+
+    <text x="20" y="182" class="label">Vulkan 4K</text>
+    <rect class="bsky" x="200" y="164" width="468.5" height="26"></rect>
+    <rect class="bscene" x="668.5" y="164" width="81.75" height="26"></rect>
+    <rect class="bpost" x="750.25" y="164" width="49.25" height="26"></rect>
+    <rect class="bother" x="799.5" y="164" width="82.75" height="26"></rect>
+    <text x="890" y="182" class="label">27.29</text>
+
+    <text x="20" y="222" class="label">Vulkan 4K, FSR perf.</text>
+    <rect class="bsky" x="200" y="204" width="335" height="26"></rect>
+    <rect class="bscene" x="535" y="204" width="25" height="26"></rect>
+    <rect class="bpost" x="560" y="204" width="43.25" height="26"></rect>
+    <rect class="bother" x="603.25" y="204" width="24.75" height="26"></rect>
+    <text x="636" y="222" class="label">17.12</text>
+
+    <rect class="bsky" x="200" y="266" width="14" height="12"></rect><text x="220" y="277" class="small">Sky</text>
+    <rect class="bscene" x="270" y="266" width="14" height="12"></rect><text x="290" y="277" class="small">Scene</text>
+    <rect class="bpost" x="350" y="266" width="14" height="12"></rect><text x="370" y="277" class="small">Post-process + upscale</text>
+    <rect class="bother" x="520" y="266" width="14" height="12"></rect><text x="540" y="277" class="small">Other passes</text>
+</svg>
+<figcaption>Figure 10. With FSR performance (half resolution per axis) Scene drops from 3.27 to 1.00 ms and the other passes by a similar factor, but Sky only from 18.74 to 13.40 ms: the clouds keep the window resolution.</figcaption>
+</figure>
+
+<table>
+    <tr><th>Configuration</th><th class="num">CPU frame</th><th class="num">GPU frame</th><th class="num">Sky</th><th class="num">Scene</th><th class="num">Post</th><th class="num">Upscale</th><th class="num">Prepass</th><th class="num">SSAO</th></tr>
+    <tr><td>DirectX 11, 3840x2160</td><td class="num">17.11</td><td class="num">16.59</td><td class="num">9.33</td><td class="num">2.96</td><td class="num">1.70</td><td class="num">-</td><td class="num">0.59</td><td class="num">0.58</td></tr>
+    <tr><td>Vulkan, 3840x2160</td><td class="num">27.26</td><td class="num">27.29</td><td class="num">18.74</td><td class="num">3.27</td><td class="num">1.97</td><td class="num">-</td><td class="num">1.13</td><td class="num">0.72</td></tr>
+    <tr><td>Vulkan, 3840x2160, FSR 1 performance</td><td class="num">17.49</td><td class="num">17.12</td><td class="num">13.40</td><td class="num">1.00</td><td class="num">0.55</td><td class="num">1.18</td><td class="num">0.31</td><td class="num">0.16</td></tr>
+    <tr><td>Vulkan, 1080p, SSAO off</td><td class="num">8.12</td><td class="num">8.06</td><td class="num">5.94</td><td class="num">0.85</td><td class="num">0.52</td><td class="num">-</td><td class="num">0.23</td><td class="num">-</td></tr>
+    <tr><td>Vulkan, 1080p, antialiasing high</td><td class="num">7.52</td><td class="num">7.57</td><td class="num">5.29</td><td class="num">0.84</td><td class="num">0.51</td><td class="num">-</td><td class="num">0.23</td><td class="num">0.26</td></tr>
+</table>
+<p>SSAO costs about 0.25 ms at 1080p and 0.7 ms at 4K. The run with SSAO off is slower in total only because the Sky pass varies by about 0.5 ms between runs: compare single passes, not totals, and repeat runs alternately when the difference is small.</p>
+
+<h3>Debug versus Release</h3>
+<table>
+    <tr><th>API, 1080p</th><th class="num">Debug GPU frame</th><th class="num">Release GPU frame</th><th class="num">Debug backend CPU</th><th class="num">Release backend CPU</th></tr>
+    <tr><td>DirectX 11</td><td class="num">5.47</td><td class="num">4.32</td><td class="num">4.42</td><td class="num">0.24</td></tr>
+    <tr><td>Vulkan</td><td class="num">9.00</td><td class="num">7.65</td><td class="num">7.09</td><td class="num">0.61</td></tr>
+    <tr><td>Direct3D 12</td><td class="num">8.48</td><td class="num">8.08</td><td class="num">13.85</td><td class="num">8.62</td></tr>
+    <tr><td>OpenGL</td><td class="num">8.22</td><td class="num">8.44</td><td class="num">7.55</td><td class="num">4.65</td></tr>
+</table>
+<p>Debug builds run unoptimized shaders and C++ with validation layers: GPU times are up to 27% higher (DX11; OpenGL is unchanged) and backend CPU times are 12 to 18 times higher on DX11 and Vulkan, 1.6 times on D3D12 and OpenGL. Use them for correctness, not for performance.</p>
+
+<h3>Shadow map optimization</h3>
+<table>
+    <tr><th>Shadow map size</th><th class="num">Before (ms)</th><th class="num">After (ms)</th><th>Notes</th></tr>
+    <tr><td>1024</td><td class="num">0.22</td><td class="num">0.21</td><td>Already cheap</td></tr>
+    <tr><td>2048</td><td class="num">-</td><td class="num">0.22</td><td></td></tr>
+    <tr><td>4096</td><td class="num">31.8</td><td class="num">16.4</td><td>Bound by memory: the 384 MB map lived in system memory; clearing alone took 15.6 ms</td></tr>
+</table>
+<p>Measured on DX11 at 1920x1080 with all moveables casting, before and after skipping empty faces and limiting the sampled rectangle. Frames before and after are byte-identical with <code>fixedstep</code>.</p>
+
+<!-- ================================================================== -->
+<h2 id="debugging">16. Debugging</h2>
+
+<h3>Keys (debug mode)</h3>
+<table>
+    <tr><th>Key</th><th>Action</th></tr>
+    <tr><td><kbd>F8</kbd></td><td>Performance panel: FPS, frame time graph (time between presents), CPU and GPU times, draw calls, memory, per-pass GPU bars</td></tr>
+    <tr><td><kbd>F10</kbd> / <kbd>F11</kbd></td><td>Previous / next debug page, in tab order: Renderer (Statistics, Portals, Wireframe), Player (Player, Dimensions, Input), Collision (Collision, Collision mesh, Pathfinding), Sky</td></tr>
+    <tr><td><kbd>Shift</kbd>+<kbd>F10</kbd>/<kbd>F11</kbd></td><td>First page of the previous / next group</td></tr>
+    <tr><td><kbd>F9</kbd></td><td>Reload shaders from <code>Shaders/Bin</code> (recompile with <code>CompileShaders.ps1</code> first)</td></tr>
+    <tr><td><kbd>F12</kbd> / <kbd>Print Screen</kbd></td><td>Screenshot of the final target into <code>Screenshots/</code></td></tr>
+    <tr><td><kbd>Alt</kbd>+<kbd>Enter</kbd></td><td>Toggle full screen (saved in the configuration)</td></tr>
+</table>
+
+<h3>Tools and techniques</h3>
+<ul>
+    <li><b>Log.</b> <code>Logs/TENLog_*.txt</code> has the device, the adapter, missing shader binaries, pipeline creation, fallbacks, memory use at shutdown and the average GPU time per pass of the run.</li>
+    <li><b>Validation.</b> Debug builds create the device in debug mode (D3D11 debug layer, SDL GPU debug mode). On Vulkan also count <code>DEVICE_LOST</code> in the output, not only <code>VUID-</code> messages: device losses caused by uniform data do not show up as validation errors.</li>
+    <li><b>Graphics debuggers.</b> Every pass is a debug group, so RenderDoc, PIX and Nsight show the frame structure by pass name. RenderDoc per-event replay works on DX11 and Vulkan.</li>
+    <li><b>Reproducible frames.</b> <code>fixedstep</code> with a level script that drives the player gives byte-identical screenshots between builds; compare with <code>cmp</code> and confirm the feature affects the image by disabling it once.</li>
+    <li><b>Backend isolation.</b> <code>rhitest &lt;api&gt;</code> checks the RHI alone; <code>backend</code> switches the main window API without touching the configuration.</li>
+    <li><b>Screenshots with extras.</b> A requested screenshot also saves the ambient occlusion target as <code>*_AO.png</code>.</li>
+    <li><b>Benchmark CSV.</b> One row per frame with CPU times, draw calls, uniform and upload bytes, and <code>gpu_*</code> / <code>cpuscope_*</code> columns per pass.</li>
+</ul>
+
+<!-- ================================================================== -->
+<h2 id="review">17. Review: critical points</h2>
+<p>Findings of a review of the current code, with the evidence and a proposed action. Severity is about player impact and risk of wrong conclusions, not about effort.</p>
+
+<table>
+    <tr><th>#</th><th>Severity</th><th>Finding</th><th>Evidence</th><th>Proposed action</th></tr>
+    <tr><td>1</td><td><span class="sev high">High</span></td><td><b>ImGui disappears outside gameplay frames.</b> <code>ImGuiNewFrame</code>, <code>DrawDebugOverlay</code> and <code>ImGuiRenderFrame</code> run only in <code>Renderer::Render</code>; <code>PresentFrame</code> clears <code>DebugDrawData</code>. In pause, inventory, freeze, title, loading and video frames the overlay is not drawn.</td><td><code>RendererDraw.cpp</code> (<code>Render</code>, <code>PresentFrame</code>); reported in manual testing</td><td>Move the ImGui frame into <code>PresentFrame</code> so every path records it once.</td></tr>
+    <tr><td>2</td><td><span class="sev high">High</span></td><td><b>The Sky pass dominates the GPU frame and ignores the render scale.</b> The volumetric cloud size uses <code>GetScreenResolution()</code> times the quality scale, not the scene size, so FSR does not reduce it.</td><td>Section 15: Sky is 50 to 70% of the GPU frame. It costs 2.15 ms on DX11 but 5.4 to 5.9 ms on Vulkan, D3D12 and OpenGL at 1080p, which is almost the whole difference between DX11 and Vulkan. With FSR performance at 4K it drops only from 18.7 to 13.4 ms.</td><td>Size the clouds from the scene target; profile the dome and clouds separately (sub-scopes or a RenderDoc capture) on DX11 and Vulkan to find why the SPIR-V path is 2.5 times slower (DXC versus FXC code generation, half precision, temporal reprojection); lower the default cloud resolution on low quality.</td></tr>
+    <tr><td>3</td><td><span class="sev high">High</span></td><td><b>Builds without SPIR-V could not start on the default API.</b> Fixed: the build now stops without a SPIR-V capable DXC, and the game falls back to the other APIs.</td><td>Tester log with "Shader binary not found ... spirv"</td><td>Keep a CI build that packages every shader format; consider shipping a packaging check.</td></tr>
+    <tr><td>4</td><td><span class="sev med">Medium</span></td><td><b>Render scale black screen</b> reported in manual testing, not reproduced on DX11, Vulkan, D3D12, NVIDIA and AMD integrated, any antialiasing, title, gameplay and freeze.</td><td>Captures of the final target are correct</td><td>Get backend, resolution and the exact steps; test a runtime change of the scale from the pause menu.</td></tr>
+    <tr><td>5</td><td><span class="sev med">Medium</span></td><td><b>Pixel uniform slot 2 is shared</b> by the shadow block and the sky, screen space and post-process blocks. A pass that forgets to restore it makes later draws read the wrong data; on Vulkan this lost the device on outdoor levels once.</td><td><code>RestoreSceneUniforms</code> after every pass</td><td>Keep the restore; add a debug assertion of the last block pushed per slot, and keep data-driven loop bounds clamped in shaders.</td></tr>
+    <tr><td>6</td><td><span class="sev med">Medium</span></td><td><b>GPU per-pass timings are not comparable across APIs.</b> SDL GPU has no timestamp queries: it splits command buffers and waits on fences while timing is enabled, which changes scheduling. Under vsync the wait for present is attributed to one pass.</td><td><code>IDevice::SetGpuTimingEnabled</code> comments; runs with and without vsync</td><td>Benchmark with <code>novsync</code>, compare totals across APIs, use Nsight or RenderDoc for per-pass truth.</td></tr>
+    <tr><td>7</td><td><span class="sev med">Medium</span></td><td><b>Video memory pressure distorts measurements.</b> Other applications hold gigabytes of the GPU, Windows demotes our resources to system memory, and costs explode (shadow map 4096: 31.8 ms, almost all in clearing).</td><td>Shadow map experiments; nvidia-smi showed 4.5 of 6 GB used with the game closed</td><td>Close GPU heavy apps before benchmarks; use a 16-bit depth shadow map; cap the shadow map size.</td></tr>
+    <tr><td>8</td><td><span class="sev med">Medium</span></td><td><b>Direct3D 12 and OpenGL spend much more CPU time in the backend</b> than DX11 and Vulkan on the same scene.</td><td>Section 15, Release: backend CPU 8.62 ms on D3D12 and 4.65 ms on OpenGL, against 0.61 ms on Vulkan and 0.24 ms on DX11; on D3D12 the CPU frame (9.47 ms) is longer than the GPU frame (8.08 ms)</td><td>Profile SDL GPU D3D12 command recording; check descriptor and barrier churn.</td></tr>
+    <tr><td>9</td><td><span class="sev med">Medium</span></td><td><b>Other platforms do not build from this branch.</b> No CMake here; 14 includes with wrong letter case; MSVC permissive code (forward declared unscoped enums, extra qualifications, address of temporaries); <code>std::execution::par_unseq</code> on macOS.</td><td>g++ 13 syntax check of all 526 sources</td><td>Merge <code>develop_2.1</code>, which has the Linux and macOS port, then fix the two files it does not cover.</td></tr>
+    <tr><td>10</td><td><span class="sev low">Low</span></td><td><b>Debug builds compile shaders with <code>/Od</code></b> and enable validation, so their GPU and CPU timings are not representative.</td><td>Debug vs Release benchmark tables</td><td>Always benchmark Release builds with Release shaders.</td></tr>
+    <tr><td>11</td><td><span class="sev low">Low</span></td><td><b>Uncompressed level textures</b> cost about 4 times the memory of compressed pages (85 MB per 4096 page with mips).</td><td>Load log</td><td>Encourage texture compression in Tomb Editor; texture group fitting already respects the budget.</td></tr>
+    <tr><td>12</td><td><span class="sev low">Low</span></td><td><b>OpenGL context ownership</b> must be handed off by every thread that renders or uploads.</td><td><code>ReleaseThread</code> call sites</td><td>Keep uploads on the game thread or document the hand-off where threads are added.</td></tr>
+    <tr><td>13</td><td><span class="sev low">Low</span></td><td><b>VLC plugins are not copied</b> by the pre-build step of this branch, so a clean build may lack video playback.</td><td><code>Tools/BuildEvents/PreBuild.ps1</code> compared with <code>develop_2.1</code></td><td>Comes with the <code>develop_2.1</code> merge.</td></tr>
+</table>
+
+<!-- ================================================================== -->
+<h2 id="next">18. Recommended next steps</h2>
+<ol>
+    <li>Fix the ImGui overlay in non gameplay frames (finding 1).</li>
+    <li>Make the cloud render size follow the scene size and profile the Sky pass in detail (finding 2); it is the largest single win on every API.</li>
+    <li>Merge <code>develop_2.1</code> to get the Linux and macOS build back, then run the GCC check again (finding 9).</li>
+    <li>Add a packaging check or CI build that verifies every shader format is present (finding 3).</li>
+    <li>16-bit depth for the shadow map and a size cap (finding 7).</li>
+    <li>Look at Direct3D 12 CPU cost (finding 8).</li>
+    <li>HDR output on top of the prepared targets and tone mapping.</li>
+</ol>
+
+</main>
+</div>
+<script>
+// Theme toggle that overrides the system preference for this page.
+function toggleTheme()
+{
+    var root = document.documentElement;
+    var isDark = root.getAttribute("data-theme") === "dark" ||
+        (!root.getAttribute("data-theme") && window.matchMedia("(prefers-color-scheme: dark)").matches);
+    root.setAttribute("data-theme", isDark ? "light" : "dark");
+}
+</script>
+</body>
+</html>
