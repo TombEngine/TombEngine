@@ -887,7 +887,9 @@ namespace TEN::Renderer::Backend
         std::unique_ptr<RHI::IShader>           _cloudOcclusionPixelShader             = nullptr;
         std::unique_ptr<RHI::IGraphicsPipeline> _cloudOcclusionPipeline                = nullptr;
         std::unique_ptr<RHI::ISampler>          _linearWrapSampler                     = nullptr;
-        std::unique_ptr<RHI::ITexture>          _cloudNoise3D                          = nullptr;
+        std::unique_ptr<RHI::ITexture>          _cloudNoisePerlin                      = nullptr;
+        std::unique_ptr<RHI::ITexture>          _cloudNoiseValue                       = nullptr;
+        std::unique_ptr<RHI::ITexture>          _cloudNoiseCurl                        = nullptr;
         std::unique_ptr<RHI::ITexture>          _cloudWorley2D                         = nullptr;
         std::unique_ptr<RHI::ITexture>          _cloudTargets[CLOUD_LAYER_COUNT]        = {};
         std::unique_ptr<RHI::ITexture>          _cloudHistoryTargets[CLOUD_LAYER_COUNT] = {};
@@ -1103,7 +1105,7 @@ namespace TEN::Renderer::Backend
 
         // Sky pass (SceneRendererSky.cpp).
         bool CreateCloudResources();
-        void EnsureCloudNoise(const CloudNoiseData& noise);
+        std::unique_ptr<RHI::ITexture> CreateCloudNoiseTexture(const char* name, RHI::TextureType type, RHI::PixelFormat format, int size, const unsigned char* data, int byteSize);
         bool EnsureCloudTargets(RHI::ICommandBuffer& commandBuffer, int width, int height);
         void ClearColorTarget(RHI::ICommandBuffer& commandBuffer, RHI::ITexture* texture);
         bool HasCloudDraws(bool isAfterHorizons) const;
@@ -1284,6 +1286,9 @@ namespace TEN::Renderer::Backend
         void PresentOnWindowThread();
         // Deferred: the file is written once the GPU has rendered the next finished frame.
         void RequestScreenshot(const std::string& path);
+        // Creates the cloud noise textures once. Called at startup, before any level: on Vulkan, textures created after a
+        // level filled the video memory may be placed in system memory, where the cloud raymarch samples them slowly.
+        void EnsureCloudNoise(const CloudNoiseData& noise);
         // Returns true once per completed readback of the layer; used by the lens flares to attenuate the sun.
         bool ReadCloudTransmittance(int layer, float& transmittance);
         // Development builds only: recompiles the shaders and rebuilds every pipeline after waiting for the GPU.

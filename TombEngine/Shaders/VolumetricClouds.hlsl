@@ -1,7 +1,7 @@
 // TEN_SHADER: Vertex VS samplers=0 storage_textures=0 storage_buffers=0 uniform_buffers=0
-// TEN_SHADER: Pixel PS samplers=3 storage_textures=0 storage_buffers=0 uniform_buffers=4
+// TEN_SHADER: Pixel PS samplers=5 storage_textures=0 storage_buffers=0 uniform_buffers=4
 // TEN_SHADER: Pixel PSCloudComposite samplers=2 storage_textures=0 storage_buffers=0 uniform_buffers=4
-// TEN_SHADER: Pixel PSCloudOcclusion samplers=3 storage_textures=0 storage_buffers=0 uniform_buffers=4
+// TEN_SHADER: Pixel PSCloudOcclusion samplers=5 storage_textures=0 storage_buffers=0 uniform_buffers=4
 
 // Volumetric clouds (SceneRendererSky.cpp), implemented in VolumetricCloudsCore.hlsli: raymarch, composite and sun
 // occlusion passes, with the CBVolumetricCloud uniform block in slot 2 and the camera values it reads in slot 3.
@@ -24,10 +24,13 @@ TEN_PS_UNIFORMS(CloudCameraUniforms, 3)
 #define TEN_VOLUMETRIC_CLOUD_UNIFORMS TEN_PS_UNIFORMS(CBVolumetricCloud, 2)
 #include "CBVolumetricCloud.hlsli"
 
-// Raymarch pass: history and noise textures.
+// Raymarch pass: history and noise textures. The 3D noises are separate single channel textures, so each fetch reads only the
+// bytes it needs and the Perlin noise, read by most octaves, mostly stays in the GPU cache.
 TEN_PS_TEXTURE(Texture2D, CloudTexture, 0);
-TEN_PS_TEXTURE(Texture3D<float4>, CloudNoise3D, 1);
+TEN_PS_TEXTURE(Texture3D<float>, CloudNoisePerlin, 1);
 TEN_PS_TEXTURE(Texture2D<float2>, CloudWorley2D, 2);
+TEN_PS_TEXTURE(Texture3D<float>, CloudNoiseValue, 3);
+TEN_PS_TEXTURE(Texture3D<float2>, CloudNoiseCurl, 4);
 
 // Composite pass: cloud layer and scene copy. The sun occlusion pass reads the cloud layer and the noise textures.
 TEN_PS_TEXTURE(Texture2D, SceneColorTexture, 0);
@@ -37,7 +40,6 @@ TEN_PS_TEXTURE(Texture2D, SceneBackgroundTex, 1);
 #define SceneColorSamp      SceneColorTextureSampler
 #define CloudHistorySamp    CloudTextureSampler
 #define SceneBackgroundSamp SceneBackgroundTexSampler
-#define NoiseSamp3D         CloudNoise3DSampler
 #define NoiseSamp2D         CloudWorley2DSampler
 
 struct VSOutput

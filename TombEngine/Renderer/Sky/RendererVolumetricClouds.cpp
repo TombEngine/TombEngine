@@ -15,6 +15,7 @@
 
 #include "Game/control/control.h"
 #include "Game/camera.h"
+#include "Renderer/Backend/SceneRenderer.h"
 #include "Renderer/Sky/VolumetricCloud.h"
 #include "Renderer/Sky/CloudNoiseTexture.h"
 #include "Renderer/ConstantBuffers/VolumetricCloudBuffer.h"
@@ -41,6 +42,10 @@ namespace TEN::Renderer
 	{
 		// Generate tileable 3D/2D noise textures for the cloud shader.
 		_cloudNoiseTextures.Initialize();
+
+		// The GPU textures are created now, before any level fills the video memory.
+		Backend::g_SceneRenderer.EnsureCloudNoise(Backend::CloudNoiseData{ _cloudNoiseTextures.Noise3DData.data(), _cloudNoiseTextures.Noise3DResolution,
+			_cloudNoiseTextures.Worley2DData.data(), _cloudNoiseTextures.Worley2DResolution });
 	}
 
 	// ========================================================================

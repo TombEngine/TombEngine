@@ -161,7 +161,9 @@ namespace TEN::Renderer::Backend
         _cloudCompositePixelShader = nullptr;
         _cloudOcclusionPixelShader = nullptr;
         _linearWrapSampler = nullptr;
-        _cloudNoise3D = nullptr;
+        _cloudNoisePerlin = nullptr;
+        _cloudNoiseValue = nullptr;
+        _cloudNoiseCurl = nullptr;
         _cloudWorley2D = nullptr;
         for (int layer = 0; layer < CLOUD_LAYER_COUNT; layer++)
         {

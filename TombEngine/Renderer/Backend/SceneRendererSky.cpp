@@ -79,34 +79,60 @@ namespace TEN::Renderer::Backend
                 _linearWrapSampler != nullptr);
     }
 
-    // The noise is generated once by the frontend; it is uploaded on the first frame that provides it.
+    // Square or cubic noise texture of the given size, uploaded from data.
+    std::unique_ptr<ITexture> SceneRenderer::CreateCloudNoiseTexture(const char* name, TextureType type, PixelFormat format, int size,
+                                                                     const unsigned char* data, int byteSize)
+    {
+        auto desc = TextureDesc{};
+        desc.Type = type;
+        desc.Width = desc.Height = size;
+        desc.DepthOrLayers = (type == TextureType::Texture3D) ? size : 1;
+        desc.Format = format;
+        desc.Name = name;
+
+        auto texture = _device->CreateTexture(desc);
+        if (texture != nullptr)
+            UploadTexture(texture.get(), data, byteSize);
+
+        return texture;
+    }
+
+    // The noise is generated once by the frontend, which uploads it at startup; frames provide it again as a fallback.
+    // The RGBA 3D noise holds Perlin (R), value (G) and curl (BA) noise. Each is uploaded as its own texture: the raymarch
+    // reads one of them per fetch, so single channel texels keep the Perlin noise, read by most octaves, in the GPU cache.
+    // With one RGBA texture the cache misses cost about 3 ms per frame on Vulkan.
     void SceneRenderer::EnsureCloudNoise(const CloudNoiseData& noise)
     {
-        if (_cloudNoise3D != nullptr || noise.Noise3D == nullptr || noise.Worley2D == nullptr)
+        if (_device == nullptr || _cloudNoisePerlin != nullptr || noise.Noise3D == nullptr || noise.Worley2D == nullptr)
             return;
 
-        auto desc = TextureDesc{};
-        desc.Type = TextureType::Texture3D;
-        desc.Width = desc.Height = desc.DepthOrLayers = noise.Noise3DSize;
-        desc.Format = PixelFormat::RGBA8Unorm;
-        desc.Name = "Clouds.Noise3D";
-        auto noise3D = _device->CreateTexture(desc);
+        int size = noise.Noise3DSize;
+        int texelCount = size * size * size;
+        auto perlin = std::vector<unsigned char>(texelCount);
+        auto value = std::vector<unsigned char>(texelCount);
+        auto curl = std::vector<unsigned char>(texelCount * 2);
+        for (int i = 0; i < texelCount; i++)
+        {
+            perlin[i] = noise.Noise3D[i * 4 + 0];
+            value[i] = noise.Noise3D[i * 4 + 1];
+            curl[i * 2 + 0] = noise.Noise3D[i * 4 + 2];
+            curl[i * 2 + 1] = noise.Noise3D[i * 4 + 3];
+        }
 
-        desc.Type = TextureType::Texture2D;
-        desc.Width = desc.Height = noise.Worley2DSize;
-        desc.DepthOrLayers = 1;
-        desc.Format = PixelFormat::RG8Unorm;
-        desc.Name = "Clouds.Worley2D";
-        auto worley2D = _device->CreateTexture(desc);
+        _cloudNoisePerlin = CreateCloudNoiseTexture("Clouds.NoisePerlin", TextureType::Texture3D, PixelFormat::R8Unorm, size, perlin.data(), texelCount);
+        _cloudNoiseValue = CreateCloudNoiseTexture("Clouds.NoiseValue", TextureType::Texture3D, PixelFormat::R8Unorm, size, value.data(), texelCount);
+        _cloudNoiseCurl = CreateCloudNoiseTexture("Clouds.NoiseCurl", TextureType::Texture3D, PixelFormat::RG8Unorm, size, curl.data(), texelCount * 2);
+        _cloudWorley2D = CreateCloudNoiseTexture("Clouds.Worley2D", TextureType::Texture2D, PixelFormat::RG8Unorm, noise.Worley2DSize,
+                                                 noise.Worley2D, noise.Worley2DSize * noise.Worley2DSize * 2);
 
-        if (noise3D == nullptr || worley2D == nullptr)
-            return;
-
-        int noise3DSize = noise.Noise3DSize;
-        UploadTexture(noise3D.get(), noise.Noise3D, noise3DSize * noise3DSize * noise3DSize * 4);
-        UploadTexture(worley2D.get(), noise.Worley2D, noise.Worley2DSize * noise.Worley2DSize * 2);
-        _cloudNoise3D = std::move(noise3D);
-        _cloudWorley2D = std::move(worley2D);
+        // The cloud passes need every texture; a partial set is released so the next frame tries again.
+        if (_cloudNoisePerlin == nullptr || _cloudNoiseValue == nullptr || _cloudNoiseCurl == nullptr || _cloudWorley2D == nullptr)
+        {
+            _cloudNoisePerlin = nullptr;
+            _cloudNoiseValue = nullptr;
+            _cloudNoiseCurl = nullptr;
+            _cloudWorley2D = nullptr;
+        }
     }
 
     // Cloud layer targets and their histories, at the cloud resolution of the frontend uniforms. New targets are
@@ -151,7 +177,7 @@ namespace TEN::Renderer::Backend
     bool SceneRenderer::HasCloudDraws(bool isAfterHorizons) const
     {
         const auto* draws = _frameEnvironment->CloudDraws;
-        if (draws == nullptr || _cloudNoise3D == nullptr)
+        if (draws == nullptr || _cloudNoisePerlin == nullptr)
             return false;
 
         for (const auto& draw : *draws)
@@ -223,13 +249,15 @@ namespace TEN::Renderer::Backend
         auto* renderPass = commandBuffer.BeginRenderPass(&colorTarget, 1, nullptr);
         renderPass->BindPipeline(_cloudRaymarchPipeline.get());
 
-        TextureSamplerBinding bindings[3] =
+        TextureSamplerBinding bindings[5] =
         {
             { history, _linearClampSampler.get() },
-            { _cloudNoise3D.get(), _linearWrapSampler.get() },
-            { _cloudWorley2D.get(), _linearWrapSampler.get() }
+            { _cloudNoisePerlin.get(), _linearWrapSampler.get() },
+            { _cloudWorley2D.get(), _linearWrapSampler.get() },
+            { _cloudNoiseValue.get(), _linearWrapSampler.get() },
+            { _cloudNoiseCurl.get(), _linearWrapSampler.get() }
         };
-        renderPass->BindPixelSamplers(0, bindings, 3);
+        renderPass->BindPixelSamplers(0, bindings, 5);
 
         CountDraw(DrawCategory::Sky, 1);
         renderPass->Draw(3, 1, 0, 0);
@@ -249,13 +277,15 @@ namespace TEN::Renderer::Backend
         auto* renderPass = commandBuffer.BeginRenderPass(&colorTarget, 1, nullptr);
         renderPass->BindPipeline(_cloudOcclusionPipeline.get());
 
-        TextureSamplerBinding bindings[3] =
+        TextureSamplerBinding bindings[5] =
         {
             { _cloudTargets[draw.Layer].get(), _linearClampSampler.get() },
-            { _cloudNoise3D.get(), _linearWrapSampler.get() },
-            { _cloudWorley2D.get(), _linearWrapSampler.get() }
+            { _cloudNoisePerlin.get(), _linearWrapSampler.get() },
+            { _cloudWorley2D.get(), _linearWrapSampler.get() },
+            { _cloudNoiseValue.get(), _linearWrapSampler.get() },
+            { _cloudNoiseCurl.get(), _linearWrapSampler.get() }
         };
-        renderPass->BindPixelSamplers(0, bindings, 3);
+        renderPass->BindPixelSamplers(0, bindings, 5);
 
         CountDraw(DrawCategory::Sky, 1);
         renderPass->Draw(3, 1, 0, 0);

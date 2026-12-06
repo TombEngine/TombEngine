@@ -156,25 +156,25 @@ static const float NoiseUVScale    = 1.0f / NoiseTilePeriod;   // 0.0625
 static const float WorleyTilePeriod = 16.0f;
 static const float WorleyUVScale    = 1.0f / WorleyTilePeriod;  // 0.0625
 
-// Sample Perlin gradient noise from pre-baked 3D texture (channel R).
+// Sample Perlin gradient noise from pre-baked 3D texture.
 float TexPerlin3D(float3 p)
 {
-    return CloudNoise3D.SampleLevel(NoiseSamp3D, p * NoiseUVScale, 0).r;
+    return CloudNoisePerlin.SampleLevel(CloudNoisePerlinSampler, p * NoiseUVScale, 0);
 }
 
-// Sample value noise from pre-baked 3D texture (channel G).
+// Sample value noise from pre-baked 3D texture.
 float TexValue3D(float3 p)
 {
-    return CloudNoise3D.SampleLevel(NoiseSamp3D, p * NoiseUVScale, 0).g;
+    return CloudNoiseValue.SampleLevel(CloudNoiseValueSampler, p * NoiseUVScale, 0);
 }
 
-// Sample pre-computed curl vector from 3D texture (channels B,A).
+// Sample pre-computed curl vector from 3D texture.
 // Returns the 2D curl displacement in the XZ plane (divergence-free).
 // The texture stores (dN/dz, -dN/dx) remapped from [-1,1] to [0,1].
 float2 TexCurl2D(float3 p)
 {
-    float2 ba = CloudNoise3D.SampleLevel(NoiseSamp3D, p * NoiseUVScale, 0).ba;
-    return ba * 2.0f - 1.0f;
+    float2 curl = CloudNoiseCurl.SampleLevel(CloudNoiseCurlSampler, p * NoiseUVScale, 0);
+    return curl * 2.0f - 1.0f;
 }
 
 // Sample Worley F1 distance from pre-baked 2D texture (channel R).
@@ -217,7 +217,11 @@ float FBMLowFreq(float3 p, float lod)
         if	  (oct == 0) octWeight = 1.0f;
         else if (oct == 1) octWeight = saturate(1.0f - lod);
         else			   octWeight = saturate(1.0f - lod * 2.0f);
-        v += a * octWeight * TexValue3D(s);
+
+        // Octaves faded out by the distance are not sampled.
+        if (octWeight > 0.0f)
+            v += a * octWeight * TexValue3D(s);
+
         s *= 2.37f;  // Lacunarity (non-power-of-2 avoids tiling artifacts)
         a *= 0.38f;  // Low persistence: each octave contributes much less than the previous
     }
@@ -295,11 +299,16 @@ float FBMAlto5(float3 p, float3 p_stable, float3 advect, float lacunarity, float
         // same absolute offset in noise-space for every octave.  's' (the
         // spatial-structure coordinate) still scales normally so each octave
         // sees a different level of detail in the cloud morphology.
-        float pN   = TexPerlin3D(sUse + advect);
-        float valN = pN;
-        float bilN = abs(pN * 2.0f - 1.0f); // Perlin billow = abs(snoise) equivalent
+        // Octaves faded out by the distance are not sampled.
+        if (octWeight > 0.0f)
+        {
+            float pN   = TexPerlin3D(sUse + advect);
+            float valN = pN;
+            float bilN = abs(pN * 2.0f - 1.0f); // Perlin billow = abs(snoise) equivalent
 
-        v += a * octWeight * lerp(valN, bilN, billowBlend);
+            v += a * octWeight * lerp(valN, bilN, billowBlend);
+        }
+
         s        *= lacunarity;
         s_stable *= lacunarity;
         a        *= gain;
@@ -360,7 +369,9 @@ float FBMDetail(float3 p, float lod)
         // oct=0 (coarser): fades to 0 at lod=1.
         // oct=1 (finer):   fades to 0 at lod=0.5 (2x faster).
         float octWeight = saturate(1.0f - lod * (1.0f + (float)oct));
-        v += a * octWeight * TexValue3D(s);
+        if (octWeight > 0.0f)
+            v += a * octWeight * TexValue3D(s);
+
         s *= 2.73f;
         a *= 0.35f;  // Persistence: lower second-octave weight reduces aliasing shimmer
     }
