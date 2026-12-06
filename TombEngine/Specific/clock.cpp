@@ -176,11 +176,20 @@ void FrameClock::RecordPresent()
 	auto now = std::chrono::steady_clock::now();
 	if (_lastPresentTime.time_since_epoch().count() != 0)
 	{
-		float interval = std::clamp(std::chrono::duration<float>(now - _lastPresentTime).count(), INTERVAL_MIN, INTERVAL_MAX);
+		float rawInterval = std::chrono::duration<float>(now - _lastPresentTime).count();
+		_frameTime = rawInterval * 1000.0f;
+
+		float interval = std::clamp(rawInterval, INTERVAL_MIN, INTERVAL_MAX);
 		_frameRate = (_frameRate <= 0.0f) ? (1.0f / interval) : Lerp(_frameRate, 1.0f / interval, SMOOTHING);
 	}
 
 	_lastPresentTime = now;
+}
+
+// Time between the last two presented frames of any kind, gameplay or menu, so a pause does not count as one frame.
+float FrameClock::GetFrameTime() const
+{
+	return _frameTime;
 }
 
 // Measured rate of presented frames, which differs from the display refresh rate when the frames take longer than a

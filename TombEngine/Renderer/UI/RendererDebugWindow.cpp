@@ -13,6 +13,7 @@
 #include "Game/Sky/SkyCloudSystem.h"
 #include "Renderer/UI/ImGuiIntegration.h"
 #include "Renderer/Backend/SceneRenderer.h"
+#include "Specific/clock.h"
 #include "Specific/configuration.h"
 #include "Specific/Input/Input.h"
 #include "Specific/Input/InputAction.h"
@@ -908,7 +909,7 @@ namespace TEN::Renderer
 	void Renderer::DrawDebugOverlay(const RenderView& view)
 	{
 		// The frame history keeps running while other pages are shown.
-		_statsFrameTimes[_statsHistoryIndex] = ImGui::GetIO().DeltaTime * 1000.0f;
+		_statsFrameTimes[_statsHistoryIndex] = g_FrameClock.GetFrameTime();
 		_statsBackendCpuTimes[_statsHistoryIndex] = g_SceneRenderer.IsActive() ? g_SceneRenderer.GetFrameStats().CpuTime : 0.0f;
 		_statsHistoryIndex = (_statsHistoryIndex + 1) % GRAPHICS_STATS_HISTORY;
 

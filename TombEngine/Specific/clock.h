@@ -48,6 +48,7 @@ private:
 	float								  _interpolationFactor = 0.0f;
 	unsigned int						  _frameIndex		   = 0;	   // Incremented when a frame sets its interpolation factor.
 	float								  _frameRate		   = 0.0f; // Presented frames per second, smoothed.
+	float								  _frameTime		   = 0.0f; // Milliseconds between the last two presents.
 	std::chrono::steady_clock::time_point _lastPresentTime	   = {};
 
 public:
@@ -56,6 +57,7 @@ public:
 	unsigned int GetFrameIndex() const;
 
 	void  RecordPresent();
+	float GetFrameTime() const;
 	float GetFrameRate() const;
 	float GetFramerateMultiplier() const;
 	int	  GetScreenRefreshRate() const;
