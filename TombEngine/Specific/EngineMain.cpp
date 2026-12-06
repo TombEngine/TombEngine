@@ -225,6 +225,19 @@ int SDLCALL ConsoleInput(void*)
 	return 0;
 }
 
+// In debug mode the window title also names the renderer backend and the graphics adapter in use.
+static void ShowRendererInWindowTitle(SDL_Window* window)
+{
+	if (!DebugMode)
+		return;
+
+	auto info = TEN::Renderer::Backend::g_SceneRenderer.GetInfo();
+	// SDL GPU device names end with the driver in parentheses, which the backend name already gives.
+	auto deviceName = info.DeviceName.substr(0, info.DeviceName.find(" ("));
+	auto title = std::string(g_GameFlow->GetString(STRING_WINDOW_TITLE)) + " - " + info.Backend + " (" + deviceName + ")";
+	SDL_SetWindowTitle(window, title.c_str());
+}
+
 static void HandleWindowFocusGained(SDL_Window* window)
 {
 	SetInputLockState(false);
@@ -322,6 +335,8 @@ int main(int argc, char* argv[])
 	int renderScaleOverride = -1;
 	int ambientOcclusionOverride = -1;
 	int antialiasingOverride = -1;
+	int shadowOverride = -1;
+	int shadowMapSizeOverride = 0;
 	int widthOverride = 0;
 	int heightOverride = 0;
 
@@ -387,6 +402,16 @@ int main(int argc, char* argv[])
 		{
 			// Antialiasing mode for this run (0 none to 3 high), overriding the configuration, for benchmarks.
 			antialiasingOverride = std::stoi(argv[++i]);
+		}
+		else if (ArgEquals(arg.c_str(), "shadows") && i + 1 < argc)
+		{
+			// Shadow mode for this run (0 none, 1 player, 2 all), overriding the configuration, for benchmarks.
+			shadowOverride = std::stoi(argv[++i]);
+		}
+		else if (ArgEquals(arg.c_str(), "shadowmapsize") && i + 1 < argc)
+		{
+			// Shadow map size for this run, overriding the configuration, for benchmarks.
+			shadowMapSizeOverride = std::stoi(argv[++i]);
 		}
 		else if (ArgEquals(arg.c_str(), "resolution") && i + 2 < argc)
 		{
@@ -516,6 +541,12 @@ int main(int argc, char* argv[])
 	if (antialiasingOverride >= 0)
 		g_Configuration.AntialiasingMode = (AntialiasingMode)std::clamp(antialiasingOverride, 0, (int)AntialiasingMode::High);
 
+	if (shadowOverride >= 0)
+		g_Configuration.ShadowType = (ShadowMode)std::clamp(shadowOverride, 0, (int)ShadowMode::All);
+
+	if (shadowMapSizeOverride > 0)
+		g_Configuration.ShadowMapSize = shadowMapSizeOverride;
+
 	if (widthOverride > 0 && heightOverride > 0)
 	{
 		g_Configuration.ScreenWidth = widthOverride;
@@ -583,6 +614,7 @@ int main(int argc, char* argv[])
 
 		g_Renderer.Initialize(GameDirectory);
 		TEN::Window::ApplyWindowMode();
+		ShowRendererInWindowTitle(sdlWindow);
 
 		// Initialize ImGui (debug overlay), drawn by the scene renderer.
 		TEN::Renderer::ImGuiInit(sdlWindow);
