@@ -248,6 +248,7 @@ namespace TEN::Renderer
 		int                                       _statsHistoryIndex = 0;
 
 		void DrawDebugOverlay(const RenderView& view);
+		void RecordDebugOverlay();
 		void DrawPerformancePanel();
 		void DrawVideoMemoryStats();
 		void DrawDebugMessageSection();

@@ -1478,15 +1478,6 @@ namespace TEN::Renderer
 
 		RenderScene(_gameCamera);
 
-		// ImGui debug overlay, shown in debug mode with the performance panel or a debug page. Drawn after RenderScene, so it is on top.
-		ImGuiSetOverlayVisible(IsDebugOverlayVisible());
-		ImGuiNewFrame();
-		if (ImGuiIsOverlayVisible())
-			DrawDebugOverlay(_gameCamera);
-
-		ImGuiRenderFrame();
-		_uiFrame.DebugDrawData = ImGuiGetDrawData();
-
 		auto presentStartTime = std::chrono::steady_clock::now();
 		PresentFrame();
 
@@ -1541,10 +1532,24 @@ namespace TEN::Renderer
 		_uiFrame.Objects.back().MeshCount++;
 	}
 
+	// ImGui debug overlay, shown in debug mode with the performance panel or a debug page. Recorded once per present, so it
+	// stays visible in menus, freeze mode and loading screens, and is drawn on top of the 2D layer.
+	void Renderer::RecordDebugOverlay()
+	{
+		ImGuiSetOverlayVisible(IsDebugOverlayVisible());
+		ImGuiNewFrame();
+		if (ImGuiIsOverlayVisible())
+			DrawDebugOverlay(_gameCamera);
+
+		ImGuiRenderFrame();
+		_uiFrame.DebugDrawData = ImGuiGetDrawData();
+	}
+
 	// Every present goes through here: the scene renderer composes its frame from the recorded 2D layer.
 	void Renderer::PresentFrame()
 	{
 		g_FrameClock.RecordPresent();
+		RecordDebugOverlay();
 
 		if (Backend::g_SceneRenderer.IsActive())
 		{
