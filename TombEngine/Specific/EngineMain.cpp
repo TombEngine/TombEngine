@@ -107,12 +107,31 @@ TEN::Renderer::RHI::GraphicsApi GetConfiguredRHIBackend(GraphicsBackend backend)
 }
 
 // Starts the scene renderer on the given backend, DirectX 11 unless a benchmark asks otherwise. Returns false when it does not start.
+// Starts the scene renderer on the requested backend, or on the other backends of the platform in the order of the
+// display settings when it fails, for example when the shader binaries of that backend are missing. OpenGL needs its
+// window flag at creation, so it is never a fallback.
 bool StartSceneRenderer(SDL_Window* window, TEN::Renderer::RHI::GraphicsApi backend, bool preferLowPowerGpu)
 {
-	if (TEN::Renderer::Backend::g_SceneRenderer.Initialize(window, backend, GameDirectory, preferLowPowerGpu))
+	auto& sceneRenderer = TEN::Renderer::Backend::g_SceneRenderer;
+	if (sceneRenderer.Initialize(window, backend, GameDirectory, preferLowPowerGpu))
 		return true;
 
-	TENLog("Scene renderer could not start on the requested backend.", LogLevel::Error);
+	TENLog("Scene renderer could not start on the requested backend, trying the other backends.", LogLevel::Warning);
+
+	for (auto option : GetSupportedGraphicsBackends())
+	{
+		auto fallback = GetConfiguredRHIBackend(option);
+		if (fallback == backend || fallback == TEN::Renderer::RHI::GraphicsApi::OpenGL)
+			continue;
+
+		if (!sceneRenderer.Initialize(window, fallback, GameDirectory, preferLowPowerGpu))
+			continue;
+
+		TENLog("Scene renderer started on the fallback backend " + sceneRenderer.GetInfo().Backend + ".", LogLevel::Warning);
+		return true;
+	}
+
+	TENLog("Scene renderer could not start on any backend.", LogLevel::Error);
 	return false;
 }
 
