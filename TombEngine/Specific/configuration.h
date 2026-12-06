@@ -78,6 +78,9 @@ AntialiasingMode GetAntialiasingMode(int value);
 RenderScaleMode GetRenderScaleMode(int value);
 // Size of the game window in pixels, which the renderer follows.
 Vector2i GetConfiguredScreenResolution();
+// Incremented whenever the game changes a graphics setting the renderer shows, such as the resolution or gamma.
+void InvalidateGraphicsSettings();
+unsigned int GetGraphicsSettingsRevision();
 
 std::vector<GraphicsBackend> GetSupportedGraphicsBackends();
 GraphicsBackend GetEffectiveGraphicsBackend(GraphicsBackend backend);

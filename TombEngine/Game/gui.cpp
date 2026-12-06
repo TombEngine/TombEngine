@@ -28,6 +28,7 @@
 #include "Specific/level.h"
 #include "Specific/trutils.h"
 #include "Specific/Video/Video.h"
+#include "Specific/WindowMode.h"
 
 using namespace TEN::Animation;
 using namespace TEN::Effects::DisplaySprite;
@@ -638,7 +639,7 @@ namespace TEN::Gui
 						CurrentSettings.Configuration.Gamma = GAMMA_MIN;
 					
 					g_Configuration.Gamma = CurrentSettings.Configuration.Gamma;
-					g_Renderer.SetGraphicsSettingsChanged();
+					InvalidateGraphicsSettings();
 					SoundEffect(SFX_TR4_MENU_CHOOSE, nullptr, SoundEnvironment::Always);
 				}
 				break;
@@ -735,7 +736,7 @@ namespace TEN::Gui
 						CurrentSettings.Configuration.Gamma = GAMMA_MAX;
 
 					g_Configuration.Gamma = CurrentSettings.Configuration.Gamma;
-					g_Renderer.SetGraphicsSettingsChanged();
+					InvalidateGraphicsSettings();
 					SoundEffect(SFX_TR4_MENU_CHOOSE, nullptr, SoundEnvironment::Always);
 				}
 				break;
@@ -784,12 +785,11 @@ namespace TEN::Gui
 				// Reset screen and go back.
 				if (screenResolutionChanged)
 				{
-					g_Renderer.ChangeScreenResolution(CurrentSettings.Configuration.ScreenWidth, CurrentSettings.Configuration.ScreenHeight,
-						CurrentSettings.Configuration.EnableWindowedMode);
+					TEN::Window::ApplyWindowMode();
 					RebuildDisplayResolutions();
 				}
 
-				g_Renderer.SetGraphicsSettingsChanged();
+				InvalidateGraphicsSettings();
 
 				MenuToDisplay = Menu::Options;
 				SelectedOption = 0;
@@ -798,7 +798,7 @@ namespace TEN::Gui
 			{
 				g_Configuration.Gamma = BackupGamma;
 				g_Configuration.AtmosphericSkyQuality = BackupAtmoSkyQuality;
-				g_Renderer.SetGraphicsSettingsChanged();
+				InvalidateGraphicsSettings();
 				MenuToDisplay = Menu::Options;
 				SelectedOption = 0;
 			}

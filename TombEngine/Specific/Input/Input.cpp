@@ -17,6 +17,7 @@
 #include "Specific/EngineMain.h"
 #include "Specific/Screenshot.h"
 #include "Specific/trutils.h"
+#include "Specific/WindowMode.h"
 
 using namespace TEN::Gui;
 using namespace TEN::Math;
@@ -667,11 +668,8 @@ namespace TEN::Input
 		bool altHeld = KeyMap[SDL_SCANCODE_LALT] || KeyMap[SDL_SCANCODE_RALT];
 		bool fullscreenKey = altHeld && KeyMap[SDL_SCANCODE_RETURN];
 		if (fullscreenKey && dbFullscreen)
-		{
-			g_Configuration.EnableWindowedMode = !g_Configuration.EnableWindowedMode;
-			SaveConfiguration();
-			g_Renderer.ToggleFullScreen();
-		}
+			TEN::Window::ToggleWindowMode();
+
 		dbFullscreen = !fullscreenKey;
 
 		if (!DebugMode)

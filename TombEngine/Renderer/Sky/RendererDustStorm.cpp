@@ -206,8 +206,9 @@ namespace TEN::Renderer
 		}
 
 		// Camera and viewport.
-		_stDustStorm.ViewSize    = Vector2((float)_screenWidth, (float)_screenHeight);
-		_stDustStorm.InvViewSize = Vector2(1.0f / _screenWidth, 1.0f / _screenHeight);
+		auto screenRes = GetScreenResolution().ToVector2();
+		_stDustStorm.ViewSize    = screenRes;
+		_stDustStorm.InvViewSize = Vector2::One / screenRes;
 		_stDustStorm.CameraPos   = view.Camera.WorldPosition;
 		_stDustStorm.FarPlane    = view.Camera.FarPlane;
 

@@ -952,6 +952,8 @@ namespace TEN::Renderer
 	// primitives and strings, updates the blink color and unlocks the renderer for new additions.
 	void Renderer::PrepareScene()
 	{
+		UpdateViewSizes();
+
 		if (g_GameFlow->CurrentFreezeMode != FreezeMode::Full &&
 			g_Gui.GetInventoryMode() == InventoryMode::None)
 		{

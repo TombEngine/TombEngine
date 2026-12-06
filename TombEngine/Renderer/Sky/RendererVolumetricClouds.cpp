@@ -175,8 +175,9 @@ namespace TEN::Renderer
 		_stVolumetricCloud.DebugView          = (int)runtimeState.DebugView;
 
 		float scale = q.RenderResolutionScale;
-		float w = (float)std::max(1, (int)(_screenWidth * scale));
-		float h = (float)std::max(1, (int)(_screenHeight * scale));
+		auto screenRes = GetScreenResolution();
+		float w = (float)std::max(1, (int)(screenRes.x * scale));
+		float h = (float)std::max(1, (int)(screenRes.y * scale));
 		_stVolumetricCloud.CloudRenderSize    = Vector2(w, h);
 		_stVolumetricCloud.InvCloudRenderSize = Vector2(1.0f / w, 1.0f / h);
 

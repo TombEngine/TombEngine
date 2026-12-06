@@ -277,8 +277,9 @@ namespace TEN::Renderer
 		_stGodRay.SunColor      = rayColor;
 		_stGodRay.Softness      = raySoftness;
 
-		_stGodRay.ViewSize      = Vector2((float)_screenWidth, (float)_screenHeight);
-		_stGodRay.InvViewSize   = Vector2(1.0f / (float)_screenWidth, 1.0f / (float)_screenHeight);
+		auto screenRes = GetScreenResolution().ToVector2();
+		_stGodRay.ViewSize      = screenRes;
+		_stGodRay.InvViewSize   = Vector2::One / screenRes;
 
 		// Underwater shaft mode: when the underwater sky is visible, drive the god
 		// ray shader with a procedural wave mask instead of the (empty) cloud occlusion mask.

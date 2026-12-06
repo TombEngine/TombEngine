@@ -16,6 +16,7 @@
 #include "Specific/level.h"
 #include "Specific/Parallel.h"
 #include "Specific/trutils.h"
+#include "Specific/WindowMode.h"
 #include "Scripting/Include/ScriptInterfaceState.h"
 #include "Scripting/Include/ScriptInterfaceLevel.h"
 #include "Scripting/Internal/LanguageScript.h"
@@ -229,9 +230,7 @@ static void HandleWindowFocusGained(SDL_Window* window)
 	SetInputLockState(false);
 
 	if (!g_Configuration.EnableWindowedMode)
-	{
-		g_Renderer.ToggleFullScreen(true);
-	}
+		TEN::Window::ApplyWindowMode();
 
 	if (ThreadSuspendCount > 0)
 	{
@@ -582,7 +581,8 @@ int main(int argc, char* argv[])
 
 		TEN::Renderer::Backend::g_SceneRenderer.SetBenchmarkGpuTimingEnabled(!isGpuTimingDisabled);
 
-		g_Renderer.Initialize(GameDirectory, g_Configuration.ScreenWidth, g_Configuration.ScreenHeight, g_Configuration.EnableWindowedMode);
+		g_Renderer.Initialize(GameDirectory);
+		TEN::Window::ApplyWindowMode();
 
 		// Initialize ImGui (debug overlay), drawn by the scene renderer.
 		TEN::Renderer::ImGuiInit(sdlWindow);
@@ -744,10 +744,9 @@ void ApplyPendingWindowResize()
 	if (res.x == g_Configuration.ScreenWidth && res.y == g_Configuration.ScreenHeight)
 		return;
 
-	g_Renderer.ChangeScreenResolution(res.x, res.y, true, false);
-	g_Renderer.SetGraphicsSettingsChanged();
 	g_Configuration.ScreenWidth = res.x;
 	g_Configuration.ScreenHeight = res.y;
+	InvalidateGraphicsSettings();
 	SaveConfiguration();
 }
 

@@ -1391,13 +1391,14 @@ namespace TEN::Renderer
 	// The scene behind menus is rendered again after graphics settings change.
 	void Renderer::UpdateDumpScreenRenderTarget()
 	{
-		if (!_graphicsSettingsChanged)
+		unsigned int revision = GetGraphicsSettingsRevision();
+		if (_graphicsSettingsRevision == revision)
 			return;
 
 		UpdateCameraMatrices(&Camera, BLOCK(g_GameFlow->GetLevel(CurrentLevel)->GetFarView()));
 		_isCameraInterpolationSuspended = true;
 		DumpGameScene(SceneRenderMode::NoHud, g_GameFlow->GetSettings()->UI.MenuBackgroundBlur);
-		_graphicsSettingsChanged = false;
+		_graphicsSettingsRevision = revision;
 	}
 
 	void Renderer::DrawDebugInfo(RenderView& view)

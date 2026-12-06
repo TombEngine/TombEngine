@@ -898,6 +898,7 @@
     <ClInclude Include="Specific\trutils.h" />
     <ClInclude Include="Specific\Video\Video.h" />
     <ClInclude Include="Specific\EngineMain.h" />
+    <ClInclude Include="Specific\WindowMode.h" />
     <ClInclude Include="framework.h" />
     <ClInclude Include="resource.h" />
     <ClInclude Include="targetver.h" />
@@ -1445,6 +1446,7 @@
     <ClCompile Include="Specific\trutils.cpp" />
     <ClCompile Include="Specific\Video\Video.cpp" />
     <ClCompile Include="Specific\EngineMain.cpp" />
+    <ClCompile Include="Specific\WindowMode.cpp" />
   </ItemGroup>
   <ItemGroup>
     <None Include="Objects\Generic\Switches\rail_switch.h" />

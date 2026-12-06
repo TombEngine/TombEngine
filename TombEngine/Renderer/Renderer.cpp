@@ -141,8 +141,4 @@ namespace TEN::Renderer
 		return fps;
 	}
 
-	void Renderer::SetGraphicsSettingsChanged()
-	{
-		_graphicsSettingsChanged = true;
-	}
 }

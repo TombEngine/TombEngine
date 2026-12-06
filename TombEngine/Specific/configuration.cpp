@@ -18,6 +18,8 @@ using namespace TEN::Utils;
 
 GameConfiguration g_Configuration;
 
+static unsigned int GraphicsSettingsRevision = 0;
+
 static std::string GetConfigFilePath()
 {
 	char* base = SDL_GetPrefPath("TEN", "TombEngine");
@@ -353,4 +355,14 @@ GraphicsBackend GetEffectiveGraphicsBackend(GraphicsBackend backend)
 Vector2i GetConfiguredScreenResolution()
 {
 	return Vector2i(g_Configuration.ScreenWidth, g_Configuration.ScreenHeight);
+}
+
+void InvalidateGraphicsSettings()
+{
+	GraphicsSettingsRevision++;
+}
+
+unsigned int GetGraphicsSettingsRevision()
+{
+	return GraphicsSettingsRevision;
 }

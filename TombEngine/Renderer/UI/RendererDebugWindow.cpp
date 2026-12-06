@@ -113,7 +113,7 @@ namespace TEN::Renderer
 		AddStatRow("Game update time", "%d ms", _timeUpdate);
 		AddStatRow("Control phase time", "%d", ControlPhaseTime);
 		AddStatRow("Frontend frame time", "%d ms", _timeFrame);
-		AddStatRow("Screen resolution", "%d x %d", _screenWidth, _screenHeight);
+		AddStatRow("Screen resolution", "%d x %d", g_Configuration.ScreenWidth, g_Configuration.ScreenHeight);
 		AddStatRow("Windowed", YesNo(g_Configuration.EnableWindowedMode));
 		constexpr const char* ANTIALIASING_NAMES[] = { "none", "low (FXAA)", "medium (SMAA)", "high (SMAA)" };
 		constexpr const char* SHADOW_NAMES[] = { "none", "player", "all" };
@@ -657,10 +657,10 @@ namespace TEN::Renderer
 			AddStatRow("Triangles", "%d", triangles);
 			AddStatRow("Rooms", "%d", stats.RoomsDrawn);
 			auto info = g_SceneRenderer.GetInfo();
-			if (info.Width > 0 && info.Width != _screenWidth)
-				AddStatRow("Resolution", "%d x %d (FSR 1 from %d x %d)", _screenWidth, _screenHeight, info.Width, info.Height);
+			if (info.Width > 0 && info.Width != g_Configuration.ScreenWidth)
+				AddStatRow("Resolution", "%d x %d (FSR 1 from %d x %d)", g_Configuration.ScreenWidth, g_Configuration.ScreenHeight, info.Width, info.Height);
 			else
-				AddStatRow("Resolution", "%d x %d", _screenWidth, _screenHeight);
+				AddStatRow("Resolution", "%d x %d", g_Configuration.ScreenWidth, g_Configuration.ScreenHeight);
 
 			AddStatRow("Device", "%s", info.DeviceName.c_str());
 			ImGui::EndTable();

@@ -295,7 +295,7 @@ namespace TEN::Renderer
 
 	Vector2i Renderer::GetScreenResolution() const
 	{
-		return Vector2i(_screenWidth, _screenHeight);
+		return GetConfiguredScreenResolution();
 	}
 
 	// A room is reflected when it holds a mirror of the view and the camera or the player is in it.

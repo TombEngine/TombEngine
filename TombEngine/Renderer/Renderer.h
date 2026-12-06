@@ -269,10 +269,8 @@ namespace TEN::Renderer
 		void DrawGraphicsStatsSky();
 		void DrawGraphicsStatsFrontend();
 
-		// Screen settings
-		int _screenWidth  = 0;
-		int _screenHeight = 0;
-		bool _isWindowed;
+		// Configured screen resolution the cached views were last built for.
+		Vector2i _viewSize = Vector2i::Zero;
 
 		// Set by Lock() to block debug primitives, debug messages and dynamic lights until the next PrepareScene.
 
@@ -286,7 +284,8 @@ namespace TEN::Renderer
 
 		// High framerate: the interpolation factor and the frame rate are read from g_FrameClock.
 
-		bool  _graphicsSettingsChanged = false;
+		// Graphics settings revision of the game the scene behind menus was last rendered for.
+		unsigned int _graphicsSettingsRevision = 0;
 
 		// Frame collection, lights and 2D layer helpers (RendererFrame.cpp, RendererHelper.cpp, RendererDraw.cpp, UI/).
 		void BuildHierarchy(RendererObject* obj);
@@ -307,7 +306,7 @@ namespace TEN::Renderer
 		void CollectLightsForCamera();
 		void CalculateLightFades(RendererItem* item);
 		void CollectDecalsForRoom(short roomNumber, RenderView& renderView);
-		void InitializeScreen(int w, int h, bool resyncWindow = true);
+		void UpdateViewSizes();
 		void InitializeCommonTextures();
 		void InitializeGameBars();
 		void InitializeMenuBars(int y);
@@ -346,7 +345,7 @@ namespace TEN::Renderer
 		                                 RenderView& view);
 		void UpdateLightningThunder(const VolumetricCloud::CloudRenderSettings& settings, VolumetricCloud::CloudRuntimeState& state, float dt);
 
-		// Window size of the renderer, the same as the configured screen resolution.
+		// Configured screen resolution, which the window follows.
 		Vector2i GetScreenResolution() const;
 
 	public:
@@ -560,7 +559,7 @@ namespace TEN::Renderer
 
 		RendererMesh* GetRendererMeshFromTrMesh(RendererObject* obj, MESH* meshPtr, short boneIndex, int isJoints, int isHairs, int* lastVertex, int* lastIndex);
 		void DrawBar(float percent, const RendererHudBar& bar, GAME_OBJECT_ID textureSlot, int frame, bool poison);
-		void Initialize(const std::string& gameDir, int w, int h, bool windowed);
+		void Initialize(const std::string& gameDir);
 
 		// Frame and scene flow.
 		void ReloadShaders();
@@ -597,8 +596,6 @@ namespace TEN::Renderer
 		void ClearVideoSprite();
 		void UpdateProgress(float value);
 		void UpdatePlayerSkinVertices(GAME_OBJECT_ID skinID, GAME_OBJECT_ID skinJointsID, GAME_OBJECT_ID hairPrimaryID, GAME_OBJECT_ID hairSecondaryID);
-		void ToggleFullScreen(bool force = false);
-		void SetFullScreen();
 		void RenderTitleImage();
 
 		// Debug primitives and messages, shown in debug mode.
@@ -620,7 +617,6 @@ namespace TEN::Renderer
 		void SwitchDebugPage(bool goBack, bool byGroup = false);
 
 		// Screen, animation, bone and display item queries.
-		void ChangeScreenResolution(int width, int height, bool windowed, bool resyncWindow = true);
 		void FlipRooms(short roomNumber1, short roomNumber2);
 		std::vector<BoundingSphere> GetSpheres(int itemNumber);
 		int GetSpheres(int itemNumber, BoundingSphere* spheres, int maxCount);
@@ -636,7 +632,6 @@ namespace TEN::Renderer
 			int priority, BlendMode blendMode, const Vector2& aspectCorrection, RenderView& renderView);
 		void CollectDisplaySprites(RenderView& renderView);
 
-		void SetGraphicsSettingsChanged();
 		void UpdateDumpScreenRenderTarget();
 
 		void TogglePerformanceOverlay();

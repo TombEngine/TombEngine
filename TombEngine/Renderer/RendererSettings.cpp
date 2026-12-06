@@ -6,17 +6,10 @@
 #include "Renderer/Backend/TextureLoader.h"
 #include "Specific/EngineMain.h"
 
-// Screen resolution changes and image file metadata loading.
+// Image file metadata loading.
 
 namespace TEN::Renderer 
 {
-	// Applies a new resolution and window mode; resyncWindow is false when the change originates from a window resize by the user.
-	void Renderer::ChangeScreenResolution(int width, int height, bool windowed, bool resyncWindow)
-	{
-		_isWindowed = windowed;
-		InitializeScreen(width, height, resyncWindow);
-	}
-
 	// Image files are decoded by the scene renderer; only their size is read here, for layouts.
 	RendererImage Renderer::LoadImage(const std::string& path)
 	{
