@@ -182,7 +182,7 @@ svg #arrowhead path { fill: var(--muted); }
 <main>
 
 <h1>TombEngine Renderer</h1>
-<p class="subtitle">How the new renderer works: architecture, frame flow, APIs, benchmarks, debugging and a review of its weak points. State of <code>v2.1/new-renderer</code> on 2026-12-06 (PR #2190).</p>
+<p class="subtitle">How the new renderer works: architecture, frame flow, APIs, benchmarks, debugging and a review of its weak points. State of <code>v2.1/new-renderer</code> on 2026-12-06 (PR #2190), updated after the cloud noise optimization.</p>
 
 <!-- ================================================================== -->
 <h2 id="overview">1. Overview</h2>
@@ -196,8 +196,8 @@ svg #arrowhead path { fill: var(--muted); }
     <div class="card"><div class="k">Shader sources</div><div class="v">18 .hlsl</div></div>
     <div class="card"><div class="k">Compiled variants per API</div><div class="v">172</div></div>
     <div class="card"><div class="k">Frames in flight</div><div class="v">2</div></div>
-    <div class="card"><div class="k">GPU frame 1080p, DX11 / Vulkan</div><div class="v">4.3 / 7.7 ms</div></div>
-    <div class="card"><div class="k">Largest pass</div><div class="v">Sky (50-70%)</div></div>
+    <div class="card"><div class="k">Frame 1080p, DX11 / D3D12 / Vulkan</div><div class="v">4.1 / 4.3 / 4.9-5.8 ms</div></div>
+    <div class="card"><div class="k">Largest pass</div><div class="v">Sky (50-60%)</div></div>
 </div>
 
 <h3>Design rules</h3>
@@ -626,7 +626,8 @@ svg #arrowhead path { fill: var(--muted); }
 <!-- ================================================================== -->
 <h2 id="sky">9. Sky</h2>
 <p>The CPU side (<code>Game/Sky</code> for settings and animation, <code>Renderer/Sky</code> for uniforms) prepares the atmosphere, volumetric clouds, aurora, god rays and dust storm once per frame. The GPU side lives in the <b>Sky</b> pass, which clears the scene target to the fog color and draws, in order: the sky background (atmospheric dome or classic layers), cloud layers behind the discs, sun and moon discs and aurora, horizons, cloud layers in front, and god rays. Volumetric clouds raymarch at a fraction of the screen resolution (quality presets, default quarter resolution) with temporal reprojection.</p>
-<div class="warn">The Sky pass is the most expensive pass of the benchmark scene, and the cloud render size is computed from the window resolution, not from the scene resolution, so it does not shrink with the render scale. See <a href="#benchmarks">section 15</a> and <a href="#review">section 17</a>.</div>
+<p>The cloud noise is generated once on the CPU (Perlin, value and curl noise in a 128<sup>3</sup> volume, plus a 2D Worley texture) and uploaded at startup, before any level, as three single channel 3D textures: each fetch then reads only the bytes it needs, which keeps the Perlin noise read by most octaves in the GPU cache. With a single RGBA volume, cache misses cost Vulkan about 3 ms per frame (<a href="#benchmarks">section 15</a>). Noise octaves that the distance fades out completely are not sampled.</p>
+<div class="warn">The Sky pass is still the most expensive pass of the benchmark scene, and the cloud render size is computed from the window resolution, not from the scene resolution, so it does not shrink with the render scale. See <a href="#review">section 17</a>.</div>
 
 <!-- ================================================================== -->
 <h2 id="overlay">10. 2D layer, menus and ImGui</h2>
@@ -749,142 +750,150 @@ svg #arrowhead path { fill: var(--muted); }
 
 <!-- ================================================================== -->
 <h2 id="benchmarks">15. Benchmarks</h2>
+
 <h3>Method</h3>
 <ul>
-    <li><b>Machine:</b> Windows 11 laptop, NVIDIA GeForce RTX 3050 Laptop (6 GB), AMD Radeon integrated GPU not used.</li>
+    <li><b>Machine:</b> Windows 11 laptop, NVIDIA GeForce RTX 3050 Laptop (6 GB, 2 MB L2 cache); about 4.5 GB of its memory is used by other applications.</li>
     <li><b>Build:</b> Release x64 executable with Release shaders (optimized), run on the Debug game folder so that every run uses the same level and scripts.</li>
-    <li><b>Scene:</b> <code>tut1_water.ten</code> with <code>Scripts/Levels/Benchmark.lua</code>: the player turns slowly so the chase camera sweeps the scene, a shadow casting light follows the camera, a colored fog bulb, additive and alpha blended particles, a lens flare and depth of field on the player. About 240 draw calls per frame.</li>
-    <li><b>Command:</b> <code>TombEngine.exe gamedir ... debug level Data/tut1_water.ten benchmark 12 novsync shadows 1 shadowmapsize 1024 backend &lt;api&gt; resolution &lt;w h&gt;</code>. Averages of every recorded frame after the 3 s warm-up.</li>
-    <li><b>Caveats:</b> GPU per-pass times come from timestamp queries on DX11 and OpenGL and from fences on SDL GPU (see finding 6). Without vsync, "CPU frame" is the time between frames and is bound by the slower of CPU and GPU. "Backend CPU" is the time spent in <code>SceneRenderer</code> calls, including time blocked in the API.</li>
+    <li><b>Scene:</b> <code>tut1_water.ten</code> with <code>Scripts/Levels/Benchmark.lua</code>: the player turns slowly so the chase camera sweeps the scene, a shadow casting light follows the camera, a colored fog bulb, additive and alpha blended particles, a lens flare, depth of field and volumetric clouds. About 240 draw calls per frame.</li>
+    <li><b>Command:</b> <code>TombEngine.exe gamedir ... debug level Data/tut1_water.ten benchmark 10 novsync shadows 1 shadowmapsize 1024 backend &lt;api&gt; resolution &lt;w h&gt; [nogputiming]</code>. Averages of every recorded frame after the 3 s warm-up; repeated runs alternate the APIs.</li>
+    <li><b>Totals are measured with <code>nogputiming</code></b>: the frame time is then the real time between frames, and every run is GPU bound (100% GPU utilization). Per-pass times need GPU timing, which on SDL GPU (Vulkan, D3D12) splits the command buffer at every pass and waits on fences; it changes the scheduling and inflates the D3D12 frame from 4.3 to 7.2 ms. Per-pass numbers are therefore only compared within one API.</li>
+    <li><b>Check the log</b> of every run: when the requested API cannot start, the game falls back to another one ("Scene renderer started on the fallback backend"), and the run silently measures the wrong API.</li>
 </ul>
 
-<h3>APIs at 1920x1080</h3>
+<h3>Real frame time per API, 1920x1080</h3>
 <figure>
-<svg viewBox="0 0 960 250" role="img" aria-label="GPU frame time per API at 1080p">
-    <text x="20" y="24" class="title">GPU frame time per API, 1920x1080 (ms)</text>
-    <line class="grid" x1="170" y1="36" x2="170" y2="196"></line>
-    <line class="grid" x1="250" y1="36" x2="250" y2="196"></line>
-    <line class="grid" x1="330" y1="36" x2="330" y2="196"></line>
-    <line class="grid" x1="410" y1="36" x2="410" y2="196"></line>
-    <line class="grid" x1="490" y1="36" x2="490" y2="196"></line>
-    <line class="grid" x1="570" y1="36" x2="570" y2="196"></line>
-    <line class="grid" x1="650" y1="36" x2="650" y2="196"></line>
-    <line class="grid" x1="730" y1="36" x2="730" y2="196"></line>
-    <line class="grid" x1="810" y1="36" x2="810" y2="196"></line>
-    <text x="166" y="212" class="small">0</text><text x="246" y="212" class="small">1</text><text x="326" y="212" class="small">2</text>
-    <text x="406" y="212" class="small">3</text><text x="486" y="212" class="small">4</text><text x="566" y="212" class="small">5</text>
-    <text x="646" y="212" class="small">6</text><text x="726" y="212" class="small">7</text><text x="806" y="212" class="small">8</text>
+<svg viewBox="0 0 960 310" role="img" aria-label="Real frame time per API before and after the optimizations">
+    <text x="20" y="24" class="title">Real frame time, 1920x1080, before and after the cloud noise change (ms, lower is better)</text>
+    <line class="grid" x1="170" y1="36" x2="170" y2="262"></line>
+    <line class="grid" x1="250" y1="36" x2="250" y2="262"></line>
+    <line class="grid" x1="330" y1="36" x2="330" y2="262"></line>
+    <line class="grid" x1="410" y1="36" x2="410" y2="262"></line>
+    <line class="grid" x1="490" y1="36" x2="490" y2="262"></line>
+    <line class="grid" x1="570" y1="36" x2="570" y2="262"></line>
+    <line class="grid" x1="650" y1="36" x2="650" y2="262"></line>
+    <line class="grid" x1="730" y1="36" x2="730" y2="262"></line>
+    <line class="grid" x1="810" y1="36" x2="810" y2="262"></line>
+    <line class="grid" x1="890" y1="36" x2="890" y2="262"></line>
+    <text x="166" y="278" class="small">0</text><text x="246" y="278" class="small">1</text><text x="326" y="278" class="small">2</text>
+    <text x="406" y="278" class="small">3</text><text x="486" y="278" class="small">4</text><text x="566" y="278" class="small">5</text>
+    <text x="646" y="278" class="small">6</text><text x="726" y="278" class="small">7</text><text x="806" y="278" class="small">8</text>
+    <text x="886" y="278" class="small">9</text>
 
     <text x="20" y="62" class="label">DirectX 11</text>
-    <rect class="bsky" x="170" y="44" width="172" height="26"></rect>
-    <rect class="bscene" x="342" y="44" width="60.8" height="26"></rect>
-    <rect class="bpost" x="402.8" y="44" width="35.2" height="26"></rect>
-    <rect class="bother" x="438" y="44" width="77.6" height="26"></rect>
-    <text x="523" y="62" class="label">4.32</text>
+    <rect class="bpost" x="170" y="44" width="361.6" height="18"></rect><text x="538" y="58" class="small">4.52</text>
+    <rect class="bscene" x="170" y="64" width="324" height="18"></rect><text x="501" y="78" class="label">4.05</text>
+
+    <text x="20" y="118" class="label">Vulkan</text>
+    <rect class="bpost" x="170" y="100" width="651.2" height="18"></rect><text x="828" y="114" class="small">8.14</text>
+    <rect class="bscene" x="170" y="120" width="428.8" height="18"></rect><text x="606" y="134" class="label">5.36 (4.9 to 5.8)</text>
+
+    <text x="20" y="174" class="label">Direct3D 12</text>
+    <rect class="bpost" x="170" y="156" width="363.2" height="18"></rect><text x="540" y="170" class="small">4.54</text>
+    <rect class="bscene" x="170" y="176" width="347.2" height="18"></rect><text x="524" y="190" class="label">4.34</text>
+
+    <text x="20" y="230" class="label">OpenGL</text>
+    <rect class="bpost" x="170" y="212" width="694.4" height="18"></rect><text x="871" y="226" class="small">8.68</text>
+    <rect class="bscene" x="170" y="232" width="552" height="18"></rect><text x="729" y="246" class="label">6.90</text>
+
+    <rect class="bpost" x="170" y="290" width="14" height="12"></rect><text x="190" y="301" class="small">Before</text>
+    <rect class="bscene" x="260" y="290" width="14" height="12"></rect><text x="280" y="301" class="small">After (commit 95d4ab860)</text>
+</svg>
+<figcaption>Figure 9. Vulkan went from 80% to 22-43% slower than DX11, OpenGL gained 2.4 ms, and D3D12 is within 7% of DX11. Vulkan runs are bimodal (4.9 or 5.8 ms) for reasons not found yet.</figcaption>
+</figure>
+
+<table>
+    <tr><th>API</th><th class="num">1080p before</th><th class="num">1080p after</th><th class="num">vs DX11</th><th class="num">4K before</th><th class="num">4K after</th><th class="num">vs DX11</th></tr>
+    <tr><td>DirectX 11</td><td class="num">4.52</td><td class="num">4.05</td><td class="num">-</td><td class="num">17.11</td><td class="num">16.17</td><td class="num">-</td></tr>
+    <tr><td>Direct3D 12</td><td class="num">4.54</td><td class="num">4.34</td><td class="num">+7%</td><td class="num">-</td><td class="num">17.40</td><td class="num">+8%</td></tr>
+    <tr><td>Vulkan</td><td class="num">8.14</td><td class="num">4.93 / 5.78</td><td class="num">+22% / +43%</td><td class="num">27.26</td><td class="num">19.22</td><td class="num">+19%</td></tr>
+    <tr><td>OpenGL</td><td class="num">8.68</td><td class="num">6.90</td><td class="num">+70%</td><td class="num">-</td><td class="num">-</td><td class="num">-</td></tr>
+    <tr><td>Vulkan, 4K, FSR 1 performance</td><td class="num">-</td><td class="num">-</td><td class="num">-</td><td class="num">17.49</td><td class="num">11.49</td><td class="num">-</td></tr>
+</table>
+<p>Milliseconds per frame. The 1080p "before" values are the Release build of commit 760c0a555 with <code>nogputiming</code> (OpenGL with GPU timing, which its timer queries barely affect); the 4K "before" values are with GPU timing, as measured in the first version of this document.</p>
+
+<h3>Passes after the optimization</h3>
+<figure>
+<svg viewBox="0 0 960 250" role="img" aria-label="GPU time per pass after the optimization">
+    <text x="20" y="24" class="title">GPU time per pass, 1920x1080, with GPU timing (ms)</text>
+    <line class="grid" x1="170" y1="36" x2="170" y2="196"></line>
+    <line class="grid" x1="270" y1="36" x2="270" y2="196"></line>
+    <line class="grid" x1="370" y1="36" x2="370" y2="196"></line>
+    <line class="grid" x1="470" y1="36" x2="470" y2="196"></line>
+    <line class="grid" x1="570" y1="36" x2="570" y2="196"></line>
+    <line class="grid" x1="670" y1="36" x2="670" y2="196"></line>
+    <line class="grid" x1="770" y1="36" x2="770" y2="196"></line>
+    <line class="grid" x1="870" y1="36" x2="870" y2="196"></line>
+    <text x="166" y="212" class="small">0</text><text x="266" y="212" class="small">1</text><text x="366" y="212" class="small">2</text>
+    <text x="466" y="212" class="small">3</text><text x="566" y="212" class="small">4</text><text x="666" y="212" class="small">5</text>
+    <text x="766" y="212" class="small">6</text><text x="866" y="212" class="small">7</text>
+
+    <text x="20" y="62" class="label">DirectX 11</text>
+    <rect class="bsky" x="170" y="44" width="209" height="26"></rect>
+    <rect class="bscene" x="379" y="44" width="79" height="26"></rect>
+    <rect class="bpost" x="458" y="44" width="45" height="26"></rect>
+    <rect class="bother" x="503" y="44" width="63" height="26"></rect>
+    <text x="574" y="62" class="label">3.96</text>
 
     <text x="20" y="102" class="label">Vulkan</text>
-    <rect class="bsky" x="170" y="84" width="432.8" height="26"></rect>
-    <rect class="bscene" x="602.8" y="84" width="67.2" height="26"></rect>
-    <rect class="bpost" x="670" y="84" width="40.8" height="26"></rect>
-    <rect class="bother" x="710.8" y="84" width="71.2" height="26"></rect>
-    <text x="790" y="102" class="label">7.65</text>
+    <rect class="bsky" x="170" y="84" width="351" height="26"></rect>
+    <rect class="bscene" x="521" y="84" width="88" height="26"></rect>
+    <rect class="bpost" x="609" y="84" width="52" height="26"></rect>
+    <rect class="bother" x="661" y="84" width="85" height="26"></rect>
+    <text x="754" y="102" class="label">5.76</text>
 
-    <text x="20" y="142" class="label">Direct3D 12</text>
-    <rect class="bsky" x="170" y="124" width="452.8" height="26"></rect>
-    <rect class="bscene" x="622.8" y="124" width="78.4" height="26"></rect>
-    <rect class="bpost" x="701.2" y="124" width="41.6" height="26"></rect>
-    <rect class="bother" x="742.8" y="124" width="73.6" height="26"></rect>
-    <text x="824" y="142" class="label">8.08</text>
+    <text x="20" y="142" class="label">Direct3D 12 *</text>
+    <rect class="bsky" x="170" y="124" width="324" height="26"></rect>
+    <rect class="bscene" x="494" y="124" width="97" height="26"></rect>
+    <rect class="bpost" x="591" y="124" width="52" height="26"></rect>
+    <rect class="bother" x="643" y="124" width="94" height="26"></rect>
+    <text x="745" y="142" class="label">5.67</text>
 
     <text x="20" y="182" class="label">OpenGL</text>
-    <rect class="bsky" x="170" y="164" width="470.4" height="26"></rect>
-    <rect class="bscene" x="640.4" y="164" width="104.8" height="26"></rect>
-    <rect class="bpost" x="745.2" y="164" width="42.4" height="26"></rect>
-    <rect class="bother" x="787.6" y="164" width="57.6" height="26"></rect>
-    <text x="853" y="182" class="label">8.44</text>
+    <rect class="bsky" x="170" y="164" width="425" height="26"></rect>
+    <rect class="bscene" x="595" y="164" width="131" height="26"></rect>
+    <rect class="bpost" x="726" y="164" width="52" height="26"></rect>
+    <rect class="bother" x="778" y="164" width="70" height="26"></rect>
+    <text x="856" y="182" class="label">6.78</text>
 
     <rect class="bsky" x="170" y="226" width="14" height="12"></rect><text x="190" y="237" class="small">Sky</text>
     <rect class="bscene" x="240" y="226" width="14" height="12"></rect><text x="260" y="237" class="small">Scene</text>
-    <rect class="bpost" x="320" y="226" width="14" height="12"></rect><text x="340" y="237" class="small">Post-process + upscale</text>
-    <rect class="bother" x="490" y="226" width="14" height="12"></rect><text x="510" y="237" class="small">Other passes (shadow, prepass, SSAO, distortion, DOF, upload)</text>
+    <rect class="bpost" x="320" y="226" width="14" height="12"></rect><text x="340" y="237" class="small">Post-process</text>
+    <rect class="bother" x="440" y="226" width="14" height="12"></rect><text x="460" y="237" class="small">Other passes</text>
+    <text x="620" y="237" class="small">* inflated by GPU timing: 4.34 ms without it</text>
 </svg>
-<figcaption>Figure 9. The difference between DirectX 11 and the other APIs is almost entirely the Sky pass: 2.15 ms on DX11, 5.4 to 5.9 ms elsewhere. The other passes are within 0.5 ms of each other.</figcaption>
+<figcaption>Figure 10. Sky is still the largest pass and still where Vulkan and OpenGL lose most of their time; the other passes are within 0.3 ms of DX11.</figcaption>
 </figure>
 
 <table>
-    <tr><th>API</th><th class="num">CPU frame</th><th class="num">Backend CPU</th><th class="num">GPU frame</th><th class="num">Sky</th><th class="num">Scene</th><th class="num">Post</th><th class="num">Prepass</th><th class="num">SSAO</th><th class="num">Shadow</th><th class="num">Draws</th></tr>
-    <tr><td>DirectX 11</td><td class="num">4.45</td><td class="num">0.24</td><td class="num">4.32</td><td class="num">2.15</td><td class="num">0.76</td><td class="num">0.44</td><td class="num">0.18</td><td class="num">0.10</td><td class="num">0.36</td><td class="num">241</td></tr>
-    <tr><td>Vulkan</td><td class="num">7.61</td><td class="num">0.61</td><td class="num">7.65</td><td class="num">5.41</td><td class="num">0.84</td><td class="num">0.51</td><td class="num">0.22</td><td class="num">0.24</td><td class="num">0.02</td><td class="num">241</td></tr>
-    <tr><td>Direct3D 12</td><td class="num">9.47</td><td class="num">8.62</td><td class="num">8.08</td><td class="num">5.66</td><td class="num">0.98</td><td class="num">0.52</td><td class="num">0.21</td><td class="num">0.15</td><td class="num">0.08</td><td class="num">241</td></tr>
-    <tr><td>OpenGL</td><td class="num">8.68</td><td class="num">4.65</td><td class="num">8.44</td><td class="num">5.88</td><td class="num">1.31</td><td class="num">0.53</td><td class="num">0.19</td><td class="num">0.12</td><td class="num">0.03</td><td class="num">241</td></tr>
+    <tr><th>API, 1080p, GPU timing</th><th class="num">GPU frame</th><th class="num">Sky</th><th class="num">Scene</th><th class="num">Post</th><th class="num">Prepass</th><th class="num">SSAO</th></tr>
+    <tr><td>DirectX 11</td><td class="num">3.96</td><td class="num">2.09</td><td class="num">0.79</td><td class="num">0.45</td><td class="num">0.18</td><td class="num">0.11</td></tr>
+    <tr><td>Vulkan</td><td class="num">5.76</td><td class="num">3.51</td><td class="num">0.88</td><td class="num">0.52</td><td class="num">0.21</td><td class="num">0.24</td></tr>
+    <tr><td>Direct3D 12</td><td class="num">5.67</td><td class="num">3.24</td><td class="num">0.97</td><td class="num">0.52</td><td class="num">0.21</td><td class="num">0.15</td></tr>
+    <tr><td>OpenGL</td><td class="num">6.78</td><td class="num">4.25</td><td class="num">1.31</td><td class="num">0.52</td><td class="num">0.18</td><td class="num">0.12</td></tr>
+    <tr><td>DirectX 11, 4K</td><td class="num">15.63</td><td class="num">8.77</td><td class="num">2.95</td><td class="num">1.69</td><td class="num">0.58</td><td class="num">0.43</td></tr>
+    <tr><td>Vulkan, 4K</td><td class="num">19.39</td><td class="num">11.10</td><td class="num">3.17</td><td class="num">1.92</td><td class="num">1.05</td><td class="num">0.72</td></tr>
+    <tr><td>Vulkan, 4K, FSR 1 performance</td><td class="num">11.02</td><td class="num">7.34</td><td class="num">0.90</td><td class="num">0.53</td><td class="num">0.48</td><td class="num">0.26</td></tr>
 </table>
-<p>All times in milliseconds. The shadow map column differs by API mainly because of how each API measures a short pass, not because of real cost.</p>
 
-<h3>Resolution and render scale</h3>
-<figure>
-<svg viewBox="0 0 960 290" role="img" aria-label="GPU frame time by resolution">
-    <text x="20" y="24" class="title">GPU frame time by resolution and render scale (ms)</text>
-    <line class="grid" x1="200" y1="36" x2="200" y2="236"></line>
-    <line class="grid" x1="325" y1="36" x2="325" y2="236"></line>
-    <line class="grid" x1="450" y1="36" x2="450" y2="236"></line>
-    <line class="grid" x1="575" y1="36" x2="575" y2="236"></line>
-    <line class="grid" x1="700" y1="36" x2="700" y2="236"></line>
-    <line class="grid" x1="825" y1="36" x2="825" y2="236"></line>
-    <text x="196" y="252" class="small">0</text><text x="321" y="252" class="small">5</text><text x="442" y="252" class="small">10</text>
-    <text x="567" y="252" class="small">15</text><text x="692" y="252" class="small">20</text><text x="817" y="252" class="small">25</text>
-
-    <text x="20" y="62" class="label">DX11 1080p</text>
-    <rect class="bsky" x="200" y="44" width="53.75" height="26"></rect>
-    <rect class="bscene" x="253.75" y="44" width="19" height="26"></rect>
-    <rect class="bpost" x="272.75" y="44" width="11" height="26"></rect>
-    <rect class="bother" x="283.75" y="44" width="24.25" height="26"></rect>
-    <text x="316" y="62" class="label">4.32</text>
-
-    <text x="20" y="102" class="label">Vulkan 1080p</text>
-    <rect class="bsky" x="200" y="84" width="135.25" height="26"></rect>
-    <rect class="bscene" x="335.25" y="84" width="21" height="26"></rect>
-    <rect class="bpost" x="356.25" y="84" width="12.75" height="26"></rect>
-    <rect class="bother" x="369" y="84" width="22.25" height="26"></rect>
-    <text x="399" y="102" class="label">7.65</text>
-
-    <text x="20" y="142" class="label">DX11 4K</text>
-    <rect class="bsky" x="200" y="124" width="233.25" height="26"></rect>
-    <rect class="bscene" x="433.25" y="124" width="74" height="26"></rect>
-    <rect class="bpost" x="507.25" y="124" width="42.5" height="26"></rect>
-    <rect class="bother" x="549.75" y="124" width="65" height="26"></rect>
-    <text x="622" y="142" class="label">16.59</text>
-
-    <text x="20" y="182" class="label">Vulkan 4K</text>
-    <rect class="bsky" x="200" y="164" width="468.5" height="26"></rect>
-    <rect class="bscene" x="668.5" y="164" width="81.75" height="26"></rect>
-    <rect class="bpost" x="750.25" y="164" width="49.25" height="26"></rect>
-    <rect class="bother" x="799.5" y="164" width="82.75" height="26"></rect>
-    <text x="890" y="182" class="label">27.29</text>
-
-    <text x="20" y="222" class="label">Vulkan 4K, FSR perf.</text>
-    <rect class="bsky" x="200" y="204" width="335" height="26"></rect>
-    <rect class="bscene" x="535" y="204" width="25" height="26"></rect>
-    <rect class="bpost" x="560" y="204" width="43.25" height="26"></rect>
-    <rect class="bother" x="603.25" y="204" width="24.75" height="26"></rect>
-    <text x="636" y="222" class="label">17.12</text>
-
-    <rect class="bsky" x="200" y="266" width="14" height="12"></rect><text x="220" y="277" class="small">Sky</text>
-    <rect class="bscene" x="270" y="266" width="14" height="12"></rect><text x="290" y="277" class="small">Scene</text>
-    <rect class="bpost" x="350" y="266" width="14" height="12"></rect><text x="370" y="277" class="small">Post-process + upscale</text>
-    <rect class="bother" x="520" y="266" width="14" height="12"></rect><text x="540" y="277" class="small">Other passes</text>
-</svg>
-<figcaption>Figure 10. With FSR performance (half resolution per axis) Scene drops from 3.27 to 1.00 ms and the other passes by a similar factor, but Sky only from 18.74 to 13.40 ms: the clouds keep the window resolution.</figcaption>
-</figure>
-
+<h3>How the Vulkan gap was found</h3>
+<p>The gap between DirectX 11 and Vulkan was almost entirely the Sky pass, and inside it the volumetric cloud raymarch. Each step below was a measurement on the Release build; the ruled out causes are listed so they are not tried again.</p>
 <table>
-    <tr><th>Configuration</th><th class="num">CPU frame</th><th class="num">GPU frame</th><th class="num">Sky</th><th class="num">Scene</th><th class="num">Post</th><th class="num">Upscale</th><th class="num">Prepass</th><th class="num">SSAO</th></tr>
-    <tr><td>DirectX 11, 3840x2160</td><td class="num">17.11</td><td class="num">16.59</td><td class="num">9.33</td><td class="num">2.96</td><td class="num">1.70</td><td class="num">-</td><td class="num">0.59</td><td class="num">0.58</td></tr>
-    <tr><td>Vulkan, 3840x2160</td><td class="num">27.26</td><td class="num">27.29</td><td class="num">18.74</td><td class="num">3.27</td><td class="num">1.97</td><td class="num">-</td><td class="num">1.13</td><td class="num">0.72</td></tr>
-    <tr><td>Vulkan, 3840x2160, FSR 1 performance</td><td class="num">17.49</td><td class="num">17.12</td><td class="num">13.40</td><td class="num">1.00</td><td class="num">0.55</td><td class="num">1.18</td><td class="num">0.31</td><td class="num">0.16</td></tr>
-    <tr><td>Vulkan, 1080p, SSAO off</td><td class="num">8.12</td><td class="num">8.06</td><td class="num">5.94</td><td class="num">0.85</td><td class="num">0.52</td><td class="num">-</td><td class="num">0.23</td><td class="num">-</td></tr>
-    <tr><td>Vulkan, 1080p, antialiasing high</td><td class="num">7.52</td><td class="num">7.57</td><td class="num">5.29</td><td class="num">0.84</td><td class="num">0.51</td><td class="num">-</td><td class="num">0.23</td><td class="num">0.26</td></tr>
+    <tr><th>Experiment</th><th>Result</th><th>Conclusion</th></tr>
+    <tr><td>Disable each part of the Sky pass in turn</td><td>Without the clouds, Vulkan 3.38 ms against DX11 3.20 ms per frame</td><td>The clouds are the whole gap</td></tr>
+    <tr><td>Replace the raymarch shader with an empty one</td><td>Vulkan frame 7.94 to 4.06 ms</td><td>The raymarch draw costs about 3.9 ms on Vulkan, 0.8 ms on DX11</td></tr>
+    <tr><td><code>nogputiming</code> on every API</td><td>D3D12 9.47 to 4.54 ms, Vulkan unchanged</td><td>The D3D12 slowness was the timing itself; D3D12 uses the same DXC shaders as Vulkan, so the shader compiler is not the cause</td></tr>
+    <tr><td>DXC <code>-O0</code>, <code>-HV 2018</code>, <code>-Gfa</code>, <code>-Gfp</code>; NaN-safe loop exit; lightning code removed</td><td>No change</td><td>Not code generation, not NaN, not register pressure from unused code</td></tr>
+    <tr><td>Disable temporal reprojection</td><td>DX11 +0.1 ms, Vulkan +3.5 ms</td><td>Vulkan pays far more per raymarched pixel</td></tr>
+    <tr><td>RenderDoc capture of the same frame on all APIs</td><td>Raymarch 4.6 to 5.7 ms on all three, at the same 480x270 target</td><td>Same work and cost when replayed in isolation: the difference only exists in real runs</td></tr>
+    <tr><td>GPU clocks, power and utilization</td><td>1680 to 1740 MHz, P0, 69 W, 100% on all APIs</td><td>Not clocks or stalls</td></tr>
+    <tr><td>Sample the 3D noise always at the same coordinate</td><td>Vulkan 8.14 to 5.57 ms</td><td>The cost is in the noise fetches</td></tr>
+    <tr><td>3D noise as a texture array (manual interpolation between layers)</td><td>No gain</td><td>Not the 3D texture layout that SDL GPU uses (<code>2D_ARRAY_COMPATIBLE</code>)</td></tr>
+    <tr><td>Noise created at startup instead of the first frame</td><td>Small gain, within run-to-run noise</td><td>Placement in system memory is not the main cause</td></tr>
+    <tr><td>3D noise at 64<sup>3</sup> instead of 128<sup>3</sup> (1 MB instead of 8 MB)</td><td>Vulkan 8.3 to 5.69 ms, DX11 4.41 to 4.18 ms</td><td>The noise footprint is the cost: when it fits in the 2 MB L2 cache, Vulkan is close to DX11</td></tr>
+    <tr><td><b>Fix:</b> split the RGBA noise into Perlin R8, value R8 and curl RG8 3D textures</td><td>Vulkan 8.1 to 4.9-5.8 ms, OpenGL 8.7 to 6.9 ms, DX11 4.5 to 4.05 ms; frames byte-identical</td><td>Each fetch reads only the bytes it uses, and the Perlin noise read by most octaves (2 MB) mostly stays in the cache</td></tr>
 </table>
-<p>SSAO costs about 0.25 ms at 1080p and 0.7 ms at 4K. The run with SSAO off is slower in total only because the Sky pass varies by about 0.5 ms between runs: compare single passes, not totals, and repeat runs alternately when the difference is small.</p>
+<p>Why cache misses on this texture cost Vulkan so much more than DX11 and D3D12 in real runs is still open: the next step is a GPU trace with Nsight Graphics.</p>
 
 <h3>Debug versus Release</h3>
 <table>
@@ -894,7 +903,7 @@ svg #arrowhead path { fill: var(--muted); }
     <tr><td>Direct3D 12</td><td class="num">8.48</td><td class="num">8.08</td><td class="num">13.85</td><td class="num">8.62</td></tr>
     <tr><td>OpenGL</td><td class="num">8.22</td><td class="num">8.44</td><td class="num">7.55</td><td class="num">4.65</td></tr>
 </table>
-<p>Debug builds run unoptimized shaders and C++ with validation layers: GPU times are up to 27% higher (DX11; OpenGL is unchanged) and backend CPU times are 12 to 18 times higher on DX11 and Vulkan, 1.6 times on D3D12 and OpenGL. Use them for correctness, not for performance.</p>
+<p>Measured before the cloud change, with GPU timing (D3D12 values inflated by it). Debug builds run unoptimized shaders and C++ with validation layers: GPU times are up to 27% higher and backend CPU times 12 to 18 times higher on DX11 and Vulkan. Use them for correctness, not for performance.</p>
 
 <h3>Shadow map optimization</h3>
 <table>
@@ -924,6 +933,9 @@ svg #arrowhead path { fill: var(--muted); }
     <li><b>Log.</b> <code>Logs/TENLog_*.txt</code> has the device, the adapter, missing shader binaries, pipeline creation, fallbacks, memory use at shutdown and the average GPU time per pass of the run.</li>
     <li><b>Validation.</b> Debug builds create the device in debug mode (D3D11 debug layer, SDL GPU debug mode). On Vulkan also count <code>DEVICE_LOST</code> in the output, not only <code>VUID-</code> messages: device losses caused by uniform data do not show up as validation errors.</li>
     <li><b>Graphics debuggers.</b> Every pass is a debug group, so RenderDoc, PIX and Nsight show the frame structure by pass name. RenderDoc per-event replay works on DX11 and Vulkan.</li>
+    <li><b>Per-draw GPU times with RenderDoc.</b> <code>renderdoccmd capture -w -c &lt;file&gt; TombEngine.exe ...</code> records a frame (a temporary call to the RenderDoc in-app API <code>TriggerCapture</code> at a chosen frame makes it reproducible), and <code>qrenderdoc --python script.py</code> can replay it and read <code>GPUCounter.EventGPUDuration</code> per event. Replay timings are useful to compare the same draw across APIs, not as real frame costs: on this machine every draw replays about 3 times slower than in a real run.</li>
+    <li><b>Isolating a cost.</b> Replacing one compiled shader in <code>Shaders/Bin</code> with a variant (empty, or with one input changed) and running the benchmark again measures its real cost without rebuilding the engine. The variant must keep the declared resources of the original, or pipeline creation fails and the game falls back to another API.</li>
+    <li><b>Benchmark hygiene.</b> Release builds and Release shaders only; <code>nogputiming</code> for totals across APIs; alternate the APIs between repeated runs; close applications that use video memory; check each log for fallbacks.</li>
     <li><b>Reproducible frames.</b> <code>fixedstep</code> with a level script that drives the player gives byte-identical screenshots between builds; compare with <code>cmp</code> and confirm the feature affects the image by disabling it once.</li>
     <li><b>Backend isolation.</b> <code>rhitest &lt;api&gt;</code> checks the RHI alone; <code>backend</code> switches the main window API without touching the configuration.</li>
     <li><b>Screenshots with extras.</b> A requested screenshot also saves the ambient occlusion target as <code>*_AO.png</code>.</li>
@@ -936,30 +948,33 @@ svg #arrowhead path { fill: var(--muted); }
 
 <table>
     <tr><th>#</th><th>Severity</th><th>Finding</th><th>Evidence</th><th>Proposed action</th></tr>
-    <tr><td>1</td><td><span class="sev high">High</span></td><td><b>ImGui disappears outside gameplay frames.</b> <code>ImGuiNewFrame</code>, <code>DrawDebugOverlay</code> and <code>ImGuiRenderFrame</code> run only in <code>Renderer::Render</code>; <code>PresentFrame</code> clears <code>DebugDrawData</code>. In pause, inventory, freeze, title, loading and video frames the overlay is not drawn.</td><td><code>RendererDraw.cpp</code> (<code>Render</code>, <code>PresentFrame</code>); reported in manual testing</td><td>Move the ImGui frame into <code>PresentFrame</code> so every path records it once.</td></tr>
-    <tr><td>2</td><td><span class="sev high">High</span></td><td><b>The Sky pass dominates the GPU frame and ignores the render scale.</b> The volumetric cloud size uses <code>GetScreenResolution()</code> times the quality scale, not the scene size, so FSR does not reduce it.</td><td>Section 15: Sky is 50 to 70% of the GPU frame. It costs 2.15 ms on DX11 but 5.4 to 5.9 ms on Vulkan, D3D12 and OpenGL at 1080p, which is almost the whole difference between DX11 and Vulkan. With FSR performance at 4K it drops only from 18.7 to 13.4 ms.</td><td>Size the clouds from the scene target; profile the dome and clouds separately (sub-scopes or a RenderDoc capture) on DX11 and Vulkan to find why the SPIR-V path is 2.5 times slower (DXC versus FXC code generation, half precision, temporal reprojection); lower the default cloud resolution on low quality.</td></tr>
+    <tr><td>1</td><td><span class="sev low">Fixed</span></td><td><b>ImGui disappeared outside gameplay frames.</b> The ImGui frame was recorded only by <code>Renderer::Render</code>; it is now recorded by <code>PresentFrame</code>, which every path calls.</td><td>Commit 760c0a555; overlay visible in freeze mode (screenshot)</td><td>-</td></tr>
+    <tr><td>2</td><td><span class="sev high">High</span></td><td><b>The Sky pass is still the largest pass and ignores the render scale.</b> Most of the Vulkan and OpenGL cost was the cloud noise fetches, fixed by splitting the noise (commit 95d4ab860). The volumetric cloud size still uses <code>GetScreenResolution()</code> times the quality scale, not the scene size, so FSR does not reduce it.</td><td>Section 15: Sky 2.09 ms on DX11, 3.51 on Vulkan, 4.25 on OpenGL at 1080p (was 2.15, 5.41, 5.88). At 4K with FSR performance Sky is 7.3 of 11.0 ms.</td><td>Size the clouds from the scene target; find why cache misses cost Vulkan more than DX11 (Nsight GPU trace); consider BC4 compression of the noise.</td></tr>
     <tr><td>3</td><td><span class="sev high">High</span></td><td><b>Builds without SPIR-V could not start on the default API.</b> Fixed: the build now stops without a SPIR-V capable DXC, and the game falls back to the other APIs.</td><td>Tester log with "Shader binary not found ... spirv"</td><td>Keep a CI build that packages every shader format; consider shipping a packaging check.</td></tr>
     <tr><td>4</td><td><span class="sev med">Medium</span></td><td><b>Render scale black screen</b> reported in manual testing, not reproduced on DX11, Vulkan, D3D12, NVIDIA and AMD integrated, any antialiasing, title, gameplay and freeze.</td><td>Captures of the final target are correct</td><td>Get backend, resolution and the exact steps; test a runtime change of the scale from the pause menu.</td></tr>
     <tr><td>5</td><td><span class="sev med">Medium</span></td><td><b>Pixel uniform slot 2 is shared</b> by the shadow block and the sky, screen space and post-process blocks. A pass that forgets to restore it makes later draws read the wrong data; on Vulkan this lost the device on outdoor levels once.</td><td><code>RestoreSceneUniforms</code> after every pass</td><td>Keep the restore; add a debug assertion of the last block pushed per slot, and keep data-driven loop bounds clamped in shaders.</td></tr>
-    <tr><td>6</td><td><span class="sev med">Medium</span></td><td><b>GPU per-pass timings are not comparable across APIs.</b> SDL GPU has no timestamp queries: it splits command buffers and waits on fences while timing is enabled, which changes scheduling. Under vsync the wait for present is attributed to one pass.</td><td><code>IDevice::SetGpuTimingEnabled</code> comments; runs with and without vsync</td><td>Benchmark with <code>novsync</code>, compare totals across APIs, use Nsight or RenderDoc for per-pass truth.</td></tr>
+    <tr><td>6</td><td><span class="sev med">Medium</span></td><td><b>GPU timing changes what it measures on SDL GPU.</b> SDL GPU has no timestamp queries: while timing is enabled (F8 panel, benchmark CSV) it splits command buffers at every pass and waits on fences. Under vsync the wait for present is attributed to one pass.</td><td>D3D12 at 1080p: 7.16 ms per frame with timing, 4.34 ms without; the first version of this review blamed D3D12 for 8.6 ms of backend CPU that was the timing itself</td><td>Compare APIs with <code>nogputiming</code>; compare per-pass times only within one API; consider timing only one frame out of N on SDL GPU.</td></tr>
     <tr><td>7</td><td><span class="sev med">Medium</span></td><td><b>Video memory pressure distorts measurements.</b> Other applications hold gigabytes of the GPU, Windows demotes our resources to system memory, and costs explode (shadow map 4096: 31.8 ms, almost all in clearing).</td><td>Shadow map experiments; nvidia-smi showed 4.5 of 6 GB used with the game closed</td><td>Close GPU heavy apps before benchmarks; use a 16-bit depth shadow map; cap the shadow map size.</td></tr>
-    <tr><td>8</td><td><span class="sev med">Medium</span></td><td><b>Direct3D 12 and OpenGL spend much more CPU time in the backend</b> than DX11 and Vulkan on the same scene.</td><td>Section 15, Release: backend CPU 8.62 ms on D3D12 and 4.65 ms on OpenGL, against 0.61 ms on Vulkan and 0.24 ms on DX11; on D3D12 the CPU frame (9.47 ms) is longer than the GPU frame (8.08 ms)</td><td>Profile SDL GPU D3D12 command recording; check descriptor and barrier churn.</td></tr>
+    <tr><td>8</td><td><span class="sev med">Medium</span></td><td><b>OpenGL spends more CPU time in the backend</b> than the other APIs (3.5 ms against 0.25 to 0.5 ms). The Direct3D 12 value of the first review was a timing artifact (finding 6).</td><td>Section 15, Release, <code>nogputiming</code></td><td>Profile the OpenGL backend (uniform and buffer uploads, state changes).</td></tr>
     <tr><td>9</td><td><span class="sev med">Medium</span></td><td><b>Other platforms do not build from this branch.</b> No CMake here; 14 includes with wrong letter case; MSVC permissive code (forward declared unscoped enums, extra qualifications, address of temporaries); <code>std::execution::par_unseq</code> on macOS.</td><td>g++ 13 syntax check of all 526 sources</td><td>Merge <code>develop_2.1</code>, which has the Linux and macOS port, then fix the two files it does not cover.</td></tr>
     <tr><td>10</td><td><span class="sev low">Low</span></td><td><b>Debug builds compile shaders with <code>/Od</code></b> and enable validation, so their GPU and CPU timings are not representative.</td><td>Debug vs Release benchmark tables</td><td>Always benchmark Release builds with Release shaders.</td></tr>
     <tr><td>11</td><td><span class="sev low">Low</span></td><td><b>Uncompressed level textures</b> cost about 4 times the memory of compressed pages (85 MB per 4096 page with mips).</td><td>Load log</td><td>Encourage texture compression in Tomb Editor; texture group fitting already respects the budget.</td></tr>
     <tr><td>12</td><td><span class="sev low">Low</span></td><td><b>OpenGL context ownership</b> must be handed off by every thread that renders or uploads.</td><td><code>ReleaseThread</code> call sites</td><td>Keep uploads on the game thread or document the hand-off where threads are added.</td></tr>
     <tr><td>13</td><td><span class="sev low">Low</span></td><td><b>VLC plugins are not copied</b> by the pre-build step of this branch, so a clean build may lack video playback.</td><td><code>Tools/BuildEvents/PreBuild.ps1</code> compared with <code>develop_2.1</code></td><td>Comes with the <code>develop_2.1</code> merge.</td></tr>
+    <tr><td>14</td><td><span class="sev med">Medium</span></td><td><b>Vulkan frame times are bimodal</b>: identical runs take 4.9 or 5.8 ms per frame, while DX11 and D3D12 vary by less than 0.1 ms.</td><td>Repeated Release runs at 1080p; shared GPU memory (70 MB) and GPU clocks are the same in both modes</td><td>Find the cause with a GPU trace; until then repeat Vulkan runs and report both values.</td></tr>
+    <tr><td>15</td><td><span class="sev low">Low</span></td><td><b>The API fallback can hide a failure in benchmarks.</b> When the requested API cannot start, the game falls back to another one and the run measures it instead.</td><td>Stub shader experiments that failed pipeline creation measured DX11 while asking for Vulkan</td><td>Check the log of every benchmark run; the benchmark could refuse to start when the API differs from the requested one.</td></tr>
 </table>
 
 <!-- ================================================================== -->
 <h2 id="next">18. Recommended next steps</h2>
 <ol>
-    <li>Fix the ImGui overlay in non gameplay frames (finding 1).</li>
-    <li>Make the cloud render size follow the scene size and profile the Sky pass in detail (finding 2); it is the largest single win on every API.</li>
+    <li>Make the cloud render size follow the scene size, and find why cache misses cost Vulkan more than DX11 with a GPU trace (finding 2).</li>
+    <li>Find the cause of the bimodal Vulkan frame times (finding 14).</li>
+    <li>Time only one frame out of N on SDL GPU, so the F8 panel and benchmarks do not slow down Vulkan and D3D12 (finding 6).</li>
     <li>Merge <code>develop_2.1</code> to get the Linux and macOS build back, then run the GCC check again (finding 9).</li>
     <li>Add a packaging check or CI build that verifies every shader format is present (finding 3).</li>
     <li>16-bit depth for the shadow map and a size cap (finding 7).</li>
-    <li>Look at Direct3D 12 CPU cost (finding 8).</li>
+    <li>Look at the OpenGL backend CPU cost (finding 8).</li>
     <li>HDR output on top of the prepared targets and tone mapping.</li>
 </ol>
 
