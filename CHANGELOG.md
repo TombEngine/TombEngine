@@ -18,6 +18,10 @@ TombEngine releases are located in this repository (alongside with Tomb Editor):
 * Added [BATS_EMITTER_TR3] (https://tombengine.com/asset/traps/bats-emitter-tr3/) object from TR3.
 * Added re-worked and expanded [WRECKING_BALL](https://tombengine.com/asset/traps/wrecking-ball/) object from TR5.
 * Added the [turn switch and obelisk puzzle from TR4](https://tombengine.com/docs/tr4-obelisk-puzzle-tomb-engine-setup-guide/).
+* Added TR2 Venice underwater mines.
+* Added TR3 fire breathing statue.
+* Added a bullet trace effect.
+* Added TR5 Gunship.
 
 ### Bug fixes
 
@@ -27,6 +31,7 @@ TombEngine releases are located in this repository (alongside with Tomb Editor):
 * Fixed UPV water surface dismount.
 * Fixed missing splash when SPEEDBOAT, RUBBER_BOAT or KAYAK falls into water from a height.
 * Fixed missing water effects for KAYAK.
+* Fixed missing Lara body parts when exploding with the KAYAK.
 * Fixed JEEP turning grip depending on the Action key instead of the Accelerate key.
 * Fixed static meshes in flipped rooms being lit with ambient light of the original room.
 * Fixed flyby camera roll persisting after the sequence ends.
