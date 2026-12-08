@@ -382,6 +382,7 @@ namespace TEN::Renderer::RHI::DirectX11
         int                  _frameIndex   = 0;
         int                  _openScopes[2] = { -1, -1 };
         std::vector<GpuTiming> _totals     = {};
+        bool                 _isFrameTimed = false;
 
         // Query creation failure is not handled: a null query makes the scope timings silently invalid.
         ComPtr<ID3D11Query> CreateQuery(D3D11_QUERY type)
@@ -462,6 +463,8 @@ namespace TEN::Renderer::RHI::DirectX11
         }
 
     public:
+        bool IsEnabled = true; // Applies from the next outermost group.
+
         void Initialize(ID3D11Device* device, ID3D11DeviceContext* context)
         {
             _device = device;
@@ -473,7 +476,10 @@ namespace TEN::Renderer::RHI::DirectX11
         // Depth 1 is the outermost group: it starts a new slot, resolving the group left there FRAME_LATENCY outermost groups earlier.
         void OnPushGroup(int depth, const char* name)
         {
-            if (_device == nullptr || depth > 2)
+            if (depth == 1)
+                _isFrameTimed = IsEnabled;
+
+            if (_device == nullptr || depth > 2 || !_isFrameTimed)
                 return;
 
             auto& frame = _frames[_frameIndex];
@@ -491,7 +497,7 @@ namespace TEN::Renderer::RHI::DirectX11
 
         void OnPopGroup(int depth)
         {
-            if (_device == nullptr || depth > 2)
+            if (_device == nullptr || depth > 2 || !_isFrameTimed)
                 return;
 
             auto& frame = _frames[_frameIndex];
@@ -1318,6 +1324,11 @@ namespace TEN::Renderer::RHI::DirectX11
         ITexture* GetSwapchainTexture()
         {
             return &_swapchainTexture;
+        }
+
+        void SetGpuTimingEnabled(bool enabled) override
+        {
+            _commandBuffer.Profiler.IsEnabled = enabled;
         }
 
         std::vector<GpuTiming> ConsumeGpuTimings() override

@@ -169,13 +169,11 @@ float3 GetRoomLighting(float3 vertexColor, float3 position, Surface surface, flo
 {
     float3 lighting = vertexColor * COLOR_MODULATION_SCALE;
     lighting = DoShadow(position, surface.Normal, lighting, -2.5f, BlendMode);
-#ifdef __spirv__
+
+    // The bounds of the shadow spheres skip the per sphere tests for most pixels.
     [branch]
     if (BlobShadowBoundsMin.w == 0.0f || (!any(position < BlobShadowBoundsMin.xyz) && !any(position > BlobShadowBoundsMax.xyz)))
         lighting = DoBlobShadows(position, lighting);
-#else
-    lighting = DoBlobShadows(position, lighting);
-#endif
 
     // The light type mask in the high bits tells whether the room has only point lights, which skips the type checks.
     uint count = min(LightCount & LT_MASK, LIGHTS_PER_DRAW_MAX);

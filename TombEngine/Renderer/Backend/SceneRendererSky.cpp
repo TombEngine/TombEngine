@@ -575,7 +575,7 @@ namespace TEN::Renderer::Backend
     {
         const auto& view = *_frameView;
 
-        _drawSkyWithScene = _device->GetBackend() == GraphicsApi::Vulkan && CanDrawSkyWithScene(view);
+        _drawSkyWithScene = CanDrawSkyWithScene(view);
         if (_drawSkyWithScene)
         {
             if (IsSkyVisible(view))

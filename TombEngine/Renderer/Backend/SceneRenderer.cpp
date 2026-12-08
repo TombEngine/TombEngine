@@ -67,7 +67,8 @@ namespace TEN::Renderer::Backend
 
         _window = window;
         _shaderDirectory = gameDirectory + "Shaders/Bin";
-        _isNativeDepthPrepassSupported = _device->GetBackend() == GraphicsApi::Vulkan &&
+        // Sampling the depth buffer is avoided on DX11, where some GPUs decompress it at each transition (Intel).
+        _isNativeDepthPrepassSupported = _device->GetBackend() != GraphicsApi::DirectX11 &&
             _device->SupportsTextureFormat(PixelFormat::D32Float, TextureType::Texture2D,
                                            TextureUsage::DepthStencilTarget | TextureUsage::Sampler);
 

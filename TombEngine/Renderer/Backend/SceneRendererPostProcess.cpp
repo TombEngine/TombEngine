@@ -75,12 +75,12 @@ namespace TEN::Renderer::Backend
 
         _postProcessPipeline = CreateFullscreenPipeline(_postProcessVertexShader.get(), _postProcessPixelShader.get(), _device->GetSwapchainFormat(), "PostProcess");
 
-        if (_device->GetBackend() == GraphicsApi::Vulkan)
-        {
-            _simplePostProcessShader = LoadShader(*_device, _shaderDirectory, "PostProcess", "PSSimple");
-            if (_simplePostProcessShader != nullptr)
-                _simplePostProcessPipeline = CreateFullscreenPipeline(_postProcessVertexShader.get(), _simplePostProcessShader.get(), _device->GetSwapchainFormat(), "PostProcess simple");
-        }
+        // Without distortion, depth of field, glow and lens flares the compose reads only the scene.
+        _simplePostProcessShader = LoadShader(*_device, _shaderDirectory, "PostProcess", "PSSimple");
+        if (_simplePostProcessShader == nullptr)
+            return false;
+
+        _simplePostProcessPipeline = CreateFullscreenPipeline(_postProcessVertexShader.get(), _simplePostProcessShader.get(), _device->GetSwapchainFormat(), "PostProcess simple");
 
         _fxaaPixelShader = LoadShader(*_device, _shaderDirectory, "PostProcess", "PSFXAA");
         if (_fxaaPixelShader == nullptr)
@@ -177,7 +177,7 @@ namespace TEN::Renderer::Backend
         bool isAntialiased = (environment.AntialiasingMode != 0);
         auto* outputTarget = _isUpscaleActive ? _upscaleSource.get() : _colorTarget.get();
 
-        bool deferSmaa = !_isUpscaleActive && _device->GetBackend() == GraphicsApi::Vulkan;
+        bool deferSmaa = !_isUpscaleActive;
         bool useSimplePostProcess = _simplePostProcessPipeline != nullptr && !uniforms.IsDistortionActive &&
                                     !uniforms.IsGlowActive && !uniforms.IsDofActive && uniforms.LensFlareCount == 0;
         auto format = outputTarget->GetDesc().Format;

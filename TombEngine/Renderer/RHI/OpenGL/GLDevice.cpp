@@ -698,6 +698,7 @@ namespace TEN::Renderer::RHI::OpenGL
         Frame                  _frames[FRAME_LATENCY] = {};
         int                    _frameIndex    = 0;
         int                    _openScopes[2] = { -1, -1 };
+        bool                   _isFrameTimed  = false;
         std::vector<GpuTiming> _totals        = {};
 
         void Accumulate(const std::string& name, float milliseconds)
@@ -783,10 +784,15 @@ namespace TEN::Renderer::RHI::OpenGL
             }
         }
 
+        std::atomic<bool> IsEnabled = true; // Applies from the next outermost group.
+
         // Depth 1 is the outermost (frame) group and depth 2 the groups directly inside it; deeper groups are not measured.
         void OnPushGroup(int depth, const char* name)
         {
-            if (depth > 2)
+            if (depth == 1)
+                _isFrameTimed = IsEnabled;
+
+            if (depth > 2 || !_isFrameTimed)
                 return;
 
             auto& frame = _frames[_frameIndex];
@@ -803,7 +809,7 @@ namespace TEN::Renderer::RHI::OpenGL
 
         void OnPopGroup(int depth)
         {
-            if (depth > 2)
+            if (depth > 2 || !_isFrameTimed)
                 return;
 
             auto& frame = _frames[_frameIndex];
@@ -1886,6 +1892,11 @@ namespace TEN::Renderer::RHI::OpenGL
 
             g_GL.Flush();
             SDL_GL_MakeCurrent(_context->Window, nullptr);
+        }
+
+        void SetGpuTimingEnabled(bool enabled) override
+        {
+            _commandBuffer.Profiler.IsEnabled = enabled;
         }
 
         std::vector<GpuTiming> ConsumeGpuTimings() override

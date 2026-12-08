@@ -58,9 +58,6 @@ namespace TEN::Renderer::Backend
         _smaaMaskFormat = PixelFormat::Unknown;
         for (auto format : { PixelFormat::D16Unorm, PixelFormat::D24UnormS8Uint, PixelFormat::D32FloatS8Uint })
         {
-            if (format == PixelFormat::D16Unorm && _device->GetBackend() != GraphicsApi::Vulkan)
-                continue;
-
             if (_device->SupportsTextureFormat(format, TextureType::Texture2D, TextureUsage::DepthStencilTarget))
             {
                 _smaaMaskFormat = format;
@@ -87,16 +84,14 @@ namespace TEN::Renderer::Backend
                     return false;
             }
 
-            if (_device->GetBackend() == GraphicsApi::Vulkan)
-            {
-                resources.OpaqueBlendShader = LoadShader(*_device, _shaderDirectory, shaderNames[preset], "PSNeighborhoodBlendingOpaque");
-                if (resources.OpaqueBlendShader != nullptr)
-                {
-                    auto name = std::string(shaderNames[preset]) + ".PSNeighborhoodBlendingOpaque";
-                    resources.OpaqueBlendPipeline = CreateFullscreenPipeline(resources.VertexShader.get(),
-                        resources.OpaqueBlendShader.get(), _device->GetSwapchainFormat(), name.c_str());
-                }
-            }
+            // Resolve for an opaque scene, which skips the blend where the 2x2 weights are zero.
+            resources.OpaqueBlendShader = LoadShader(*_device, _shaderDirectory, shaderNames[preset], "PSNeighborhoodBlendingOpaque");
+            if (resources.OpaqueBlendShader == nullptr)
+                return false;
+
+            auto name = std::string(shaderNames[preset]) + ".PSNeighborhoodBlendingOpaque";
+            resources.OpaqueBlendPipeline = CreateFullscreenPipeline(resources.VertexShader.get(),
+                resources.OpaqueBlendShader.get(), _device->GetSwapchainFormat(), name.c_str());
         }
 
         auto desc = TextureDesc{};

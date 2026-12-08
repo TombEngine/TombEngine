@@ -206,8 +206,7 @@ namespace TEN::Renderer::Backend
         _shadowUniforms = GpuShadowUniforms{};
         _shadowUniforms.SphereCount = std::min(environment.ShadowSphereCount, SHADOW_SPHERES_MAX);
         memcpy(_shadowUniforms.Spheres, environment.ShadowSpheres, sizeof(Vector4) * _shadowUniforms.SphereCount);
-        if (_device->GetBackend() == GraphicsApi::Vulkan)
-            SetBlobShadowBounds(_shadowUniforms);
+        SetBlobShadowBounds(_shadowUniforms);
 
         const auto* light = environment.ShadowLight;
         if (light == nullptr || (light->Type != LightType::Point && light->Type != LightType::Spot) || _shadowDraws.empty() ||
