@@ -168,13 +168,20 @@ float TexValue3D(float3 p)
     return CloudNoiseValue.SampleLevel(CloudNoiseValueSampler, p * NoiseUVScale, 0);
 }
 
-// Sample pre-computed curl vector from 3D texture.
-// Returns the 2D curl displacement in the XZ plane (divergence-free).
-// The texture stores (dN/dz, -dN/dx) remapped from [-1,1] to [0,1].
-float2 TexCurl2D(float3 p)
+// Read the Y=0 slices of the volume. The texture stores sums of the two UNORM8 samples.
+float2 TexCurl2D(float2 p)
 {
-    float2 curl = CloudNoiseCurl.SampleLevel(CloudNoiseCurlSampler, p * NoiseUVScale, 0);
-    return curl * 2.0f - 1.0f;
+    return CloudNoisePlane.SampleLevel(CloudNoisePlaneSampler, p * NoiseUVScale, 0).ba * (1.0f / 255.0f) - 1.0f;
+}
+
+float TexPerlinXZ(float2 p)
+{
+    return CloudNoisePlane.SampleLevel(CloudNoisePlaneSampler, p * NoiseUVScale, 0).r * (1.0f / 510.0f);
+}
+
+float TexValueXZ(float2 p)
+{
+    return CloudNoisePlane.SampleLevel(CloudNoisePlaneSampler, p * NoiseUVScale, 0).g * (1.0f / 510.0f);
 }
 
 // Sample Worley F1 distance from pre-baked 2D texture (channel R).
@@ -534,6 +541,28 @@ struct AltoDensityParams
     float EvolutionSpd;  // EvolutionSpeed     - formation cycling rate
 };
 
+static const float ALTO_CROWN_END = 0.90f;
+
+// Evaluate the bottom fade before sampling FBM. The noise only matters where the fade can be below one.
+float AltoBottomFade(float3 skyPos, float3 advection, float baseScale, float softness, float height, float lod)
+{
+    if (softness <= 0.001f)
+        return 1.0f;
+
+    float depthRange = softness * 0.35f;
+    float fadeRange = lerp(0.03f, 0.30f, softness);
+    if (height >= 0.05f + depthRange + fadeRange)
+        return 1.0f;
+
+    float2 pos = skyPos.xz + advection.xz / baseScale;
+    float coarse = TexValueXZ(pos * 0.000045f);
+    float detail = coarse;
+    if (lod < 0.5f)
+        detail = TexValueXZ(pos * 0.00012f);
+    float threshold = 0.05f + saturate(coarse * 0.65f + detail * 0.35f) * depthRange;
+    return smoothstep(threshold, threshold + fadeRange, height);
+}
+
 // skyPos is the sample position relative to the camera, heightFrac [0, 1] the position inside the slab
 // and skyH [0, 1] the flat-disk sky metric from RaymarchClouds (1 overhead, 0 at the far visible edge).
 // distLOD [0, 1] grows with the horizontal distance and distLOD2 is its square; they drop fine detail
@@ -542,6 +571,10 @@ struct AltoDensityParams
 float EvalAltoDensityCore(float3 skyPos, float heightFrac, float skyH,
                           float distLOD, float distLOD2, AltoDensityParams ap)
 {
+    // The bottom and crown envelopes are already zero at these heights.
+    if (heightFrac >= ALTO_CROWN_END || (heightFrac <= 0.05f && ap.BottomSoft > 0.001f))
+        return 0.0f;
+
     // --- Cheap early-outs before curl/FBM ---
     // AltoHorizonWidth zenith cap: pixels clearly outside the active sky zone
     // always produce zero density. Skip all expensive work for those rays.
@@ -588,6 +621,10 @@ float EvalAltoDensityCore(float3 skyPos, float heightFrac, float skyH,
     float3 evoDir = float3(-WindDirection.y, 0.0f, WindDirection.x);
     float3 evoOfs = evoDir * EvoAccumOffset;
 
+    float bottomFade = AltoBottomFade(skyPos, windOfs + evoOfs, baseScale, ap.BottomSoft, heightFrac, distLOD);
+    if (bottomFade <= 0.0f)
+        return 0.0f;
+
     float3 p = skyPos * baseScale + windOfs + evoOfs;
 
     // Save the pre-curl position. Curl deformation shifts p in world (scaled)
@@ -630,10 +667,7 @@ float EvalAltoDensityCore(float3 skyPos, float heightFrac, float skyH,
         // Low Frequency Band - always evaluated when curl is active.
         {
             float tLow  = flowTime * 0.35f * heightFlow;
-            float3 pLow = float3(p.x, 0.0f, p.z) * 0.41f
-                        + float3(3.17f + windBias.x + tLow * 0.7f,
-                                 0.0f,
-                                 7.63f + windBias.y + tLow * 0.5f);
+            float2 pLow = p.xz * 0.41f + float2(3.17f + windBias.x + tLow * 0.7f, 7.63f + windBias.y + tLow * 0.5f);
             float2 cLow = TexCurl2D(pLow);
             p.x += cLow.x * 0.11f * curlAmp;
             p.z += cLow.y * 0.11f * curlAmp;
@@ -643,10 +677,7 @@ float EvalAltoDensityCore(float3 skyPos, float heightFrac, float skyH,
         if (distLOD < 0.35f)
         {
             float tMid  = flowTime * 0.75f * heightFlow;
-            float3 pMid = float3(p.x, 0.0f, p.z) * 0.80f
-                        + float3(0.59f + tMid * 0.9f,
-                                 0.0f,
-                                 2.44f + tMid * 0.6f);
+            float2 pMid = p.xz * 0.80f + float2(0.59f + tMid * 0.9f, 2.44f + tMid * 0.6f);
             float2 cMid = TexCurl2D(pMid);
             p.x += cMid.x * 0.04f * curlAmp;
             p.z += cMid.y * 0.04f * curlAmp;
@@ -656,10 +687,7 @@ float EvalAltoDensityCore(float3 skyPos, float heightFrac, float skyH,
         if (distLOD < 0.25f)
         {
             float tHigh  = flowTime * 1.80f * heightFlow;
-            float3 pHigh = float3(p.x, 0.0f, p.z) * 1.60f
-                         + float3(5.33f + tHigh * 1.2f,
-                                  0.0f,
-                                  1.88f + tHigh * 0.8f);
+            float2 pHigh = p.xz * 1.60f + float2(5.33f + tHigh * 1.2f, 1.88f + tHigh * 0.8f);
             float2 cHigh = TexCurl2D(pHigh);
             p.x += cHigh.x * 0.015f * curlAmp;
             p.z += cHigh.y * 0.015f * curlAmp;
@@ -737,7 +765,7 @@ float EvalAltoDensityCore(float3 skyPos, float heightFrac, float skyH,
     }
 
     // Coverage threshold
-    float clusterNoise = TexPerlin3D(float3(p.x * 0.18f, 0.0f, p.z * 0.18f));
+    float clusterNoise = TexPerlinXZ(p.xz * 0.18f);
 
     if (abs(ap.ZenithBias) > 0.001f)
     {
@@ -810,7 +838,7 @@ float EvalAltoDensityCore(float3 skyPos, float heightFrac, float skyH,
         float clusterAmt = distLOD * sizeFactor * 0.22f;
         if (clusterAmt > 0.001f && distLOD < 0.6f)
         {
-            float cn = TexValue3D(float3(p.x * 0.22f, 0.0f, p.z * 0.22f));
+            float cn = TexValueXZ(p.xz * 0.22f);
             covThresh = saturate(covThresh - cn * clusterAmt);
         }
     }
@@ -825,12 +853,12 @@ float EvalAltoDensityCore(float3 skyPos, float heightFrac, float skyH,
         float  scaleG   = 0.18f;
 
         float3 pFwd    = p + windDir3 * 1.8f;
-        float  fwdPot  = TexValue3D(float3(pFwd.x * scaleG, 0.0f, pFwd.z * scaleG)) - 0.5f;
+        float  fwdPot  = TexValueXZ(pFwd.xz * scaleG) - 0.5f;
         float formStr  = saturate(fwdPot) * evoStr * covThresh * 0.28f;
         covThresh = saturate(covThresh - formStr);
 
         float3 pBwd    = p - windDir3 * 3.2f;
-        float  bwdPot  = TexValue3D(float3(pBwd.x * scaleG, 0.0f, pBwd.z * scaleG)) - 0.5f;
+        float  bwdPot  = TexValueXZ(pBwd.xz * scaleG) - 0.5f;
         float frayStr  = saturate(-bwdPot) * evoStr * covThresh * 0.22f;
         covThresh = saturate(covThresh + frayStr);
 
@@ -839,41 +867,16 @@ float EvalAltoDensityCore(float3 skyPos, float heightFrac, float skyH,
     }
 
     dens *= smoothstep(covThresh, covThresh + covSoft, dens);
+    if (dens <= 0.0f)
+        return 0.0f;
 
-    // Organic bottom shaping - at far distance use only coarse noise
-    // (saves 1 ValueNoise3D at distLOD >= 0.5).
-    if (ap.BottomSoft > 0.001f)
-    {
-        float3 basePos    = skyPos + (windOfs + evoOfs) / baseScale;
-        float3 coarsePos  = basePos * 0.000045f;
-        float coarseNoise = TexValue3D(float3(coarsePos.x,  0.0f, coarsePos.z));
-        float detailNoise;
-        if (distLOD < 0.5f)
-        {
-            float3 detailPos = basePos * 0.00012f;
-            detailNoise = TexValue3D(float3(detailPos.x,  0.0f, detailPos.z));
-        }
-        else
-        {
-            detailNoise = coarseNoise; // reuse coarse at distance
-        }
-
-        float combinedNoise = saturate(coarseNoise * 0.65f + detailNoise * 0.35f);
-
-        float depthBase  = 0.05f;
-        float depthRange = ap.BottomSoft * 0.35f;
-        float threshold  = depthBase + combinedNoise * depthRange;
-
-        float fadeRange  = lerp(0.03f, 0.30f, ap.BottomSoft);
-        float bottomFade = smoothstep(threshold, threshold + fadeRange, heightFrac);
-        dens *= bottomFade;
-    }
+    dens *= bottomFade;
 
     // Crown fade
     // Start earlier and finish earlier than the old 0.65->1.0 ramp so the rounded
     // top blends into the side silhouette instead of creating a visible "cap seam".
     // These bounds match the existing AltocumulusMid HeightGradient top envelope.
-    dens *= 1.0f - smoothstep(0.58f, 0.90f, heightFrac);
+    dens *= 1.0f - smoothstep(0.58f, ALTO_CROWN_END, heightFrac);
 
     return dens;
 }
@@ -899,6 +902,10 @@ float EvalAltoDensityCore(float3 skyPos, float heightFrac, float skyH,
 float EvalAltoDensityCoreLite(float3 skyPos, float heightFrac, float skyH,
                               float distLOD, float distLOD2, AltoDensityParams ap)
 {
+    // The bottom and crown envelopes are already zero at these heights.
+    if (heightFrac >= ALTO_CROWN_END || (heightFrac <= 0.05f && ap.BottomSoft > 0.001f))
+        return 0.0f;
+
     // --- Cheap early-outs (same as full path) ---
     if (AltoHorizonWidth > 0.001f && CloudIsBleedPass < 0.001f &&
         skyH < (AltoHorizonWidth * 0.90f - 0.09f))
@@ -945,10 +952,7 @@ float EvalAltoDensityCoreLite(float3 skyPos, float heightFrac, float skyH,
         float curlAmp = curlDamp * CurlWarpStrength;
 
         float tLow  = flowTime * 0.35f * heightFlow;
-        float3 pLow = float3(p.x, 0.0f, p.z) * 0.41f
-                    + float3(3.17f + windBias.x + tLow * 0.7f,
-                             0.0f,
-                             7.63f + windBias.y + tLow * 0.5f);
+        float2 pLow = p.xz * 0.41f + float2(3.17f + windBias.x + tLow * 0.7f, 7.63f + windBias.y + tLow * 0.5f);
         float2 cLow = TexCurl2D(pLow);
         p.x += cLow.x * 0.11f * curlAmp;
         p.z += cLow.y * 0.11f * curlAmp;
@@ -977,7 +981,7 @@ float EvalAltoDensityCoreLite(float3 skyPos, float heightFrac, float skyH,
     }
 
     // --- Coverage threshold (simplified: no evolution, no wind-directional, no cluster grouping) ---
-    float clusterNoise = TexPerlin3D(float3(p.x * 0.18f, 0.0f, p.z * 0.18f));
+    float clusterNoise = TexPerlinXZ(p.xz * 0.18f);
 
     if (abs(ap.ZenithBias) > 0.001f)
         densityShift += clusterNoise * abs(ap.ZenithBias) * 0.35f;
@@ -1005,13 +1009,15 @@ float EvalAltoDensityCoreLite(float3 skyPos, float heightFrac, float skyH,
     // Skip wind-directional formation / dissolution (minor visual effect).
 
     dens *= smoothstep(covThresh, covThresh + covSoft, dens);
+    if (dens <= 0.0f)
+        return 0.0f;
 
     // --- Bottom shaping (coarse only, skip detail noise) ---
     if (ap.BottomSoft > 0.001f)
     {
         float3 basePos    = skyPos + (windOfs + evoOfs) / baseScale;
         float3 coarsePos  = basePos * 0.000045f;
-        float coarseNoise = TexValue3D(float3(coarsePos.x, 0.0f, coarsePos.z));
+        float coarseNoise = TexValueXZ(coarsePos.xz);
 
         float depthBase  = 0.05f;
         float depthRange = ap.BottomSoft * 0.35f;
@@ -1023,7 +1029,7 @@ float EvalAltoDensityCoreLite(float3 skyPos, float heightFrac, float skyH,
     }
 
     // Crown fade
-    dens *= 1.0f - smoothstep(0.58f, 0.90f, heightFrac);
+    dens *= 1.0f - smoothstep(0.58f, ALTO_CROWN_END, heightFrac);
 
     return dens;
 }
@@ -1515,6 +1521,11 @@ float4 RaymarchClouds(float3 rayOrigin, float3 rayDir, float2 screenPos)
     float flatSkyH = 1.0f - saturate(cosElev / (sinElev * 6.0f));
     float altoSkyH = pow(flatSkyH, max(AltoHeightBlendPower, 0.001f));
 
+    // The zenith cap rejects this entire view ray before any density samples.
+    if (AltoHorizonWidth > 0.001f && CloudIsBleedPass < 0.001f &&
+        altoSkyH < (AltoHorizonWidth * 0.90f - 0.09f))
+        return 0.0f;
+
     // Bleed-zone lower bound: how far below 0 (in heightFrac units) the extended
     // slab reaches. Samples with heightFrac in [-bleedFracLimit, 0) are in the
     // pour-down zone and get wind-streamed XZ offsets with a depth-based fade.
@@ -1623,6 +1634,14 @@ float4 RaymarchClouds(float3 rayOrigin, float3 rayDir, float2 screenPos)
         float3 samplePos = rayOrigin + rayDir * (t + subOff);
         float  heightFrac = HeightFraction(samplePos.y,
                             rayOrigin.y - CloudBottomHeight, effThickness);
+
+        // Even the lowest jittered position has crossed the transparent crown.
+        if (heightFrac >= ALTO_CROWN_END && rayDir.y < 0.0f)
+        {
+            float lowestSampleY = rayOrigin.y + rayDir.y * (t - stepSize * 0.5f);
+            if (HeightFraction(lowestSampleY, rayOrigin.y - CloudBottomHeight, effThickness) >= ALTO_CROWN_END)
+                break;
+        }
 
         // Skip samples outside the cloud layer boundary.
         // In the bleed pass the lower bound is extended by bleedFracLimit.
@@ -2021,7 +2040,7 @@ float4 PS(VSOutput input) : SV_TARGET
 
             if (all(prevUV > 0.002f) && all(prevUV < 0.998f))
             {
-                reprojectedHistory = CloudTexture.Sample(CloudHistorySamp, prevUV);
+                reprojectedHistory = CloudTexture.SampleLevel(CloudHistorySamp, prevUV, 0.0f);
                 hasValidHistory = true;
 
                 // Checkerboard skip: every other pixel reuses reprojected history.
@@ -2422,6 +2441,19 @@ float4 PSCloudComposite(VSOutput input) : SV_TARGET
     float2 texelSize = InvCloudRenderSize;
     float2 uv = input.UV;
 
+    // Fade only the composited layer so the cloud target keeps valid data for upsampling and history.
+    float3 compRayDir = GetViewRayDir(uv);
+    float opacityScale;
+    if (CloudIsBleedPass < 0.001f)
+        opacityScale = HorizonAtmosphericFade(compRayDir) * CloudCompositeScale;
+    else
+        opacityScale = CloudIsBleedPass * CloudCompositeScale;
+
+    // The full kernel has no effect after the horizon fade reaches zero.
+    [branch]
+    if (opacityScale <= 0.0f)
+        return SceneBackgroundTex.SampleLevel(SceneBackgroundSamp, uv, 0.0f);
+
     // Centre sample   used as bilateral reference.
     float4 cCenter = SceneColorTexture.Sample(SceneColorSamp, uv);
     float  refAlpha = cCenter.a;
@@ -2452,6 +2484,11 @@ float4 PSCloudComposite(VSOutput input) : SV_TARGET
         filterRadius = (TemporalEnabled == 0) ? 1 : 4;
     else
         filterRadius = 2;
+
+    // The spatial Gaussian is separable. Its five weights are shared by both axes.
+    float spatialWeights[5] = { 1.0f, exp(-1.0f / spatialSigma2), exp(-4.0f / spatialSigma2),
+                                exp(-9.0f / spatialSigma2), exp(-16.0f / spatialSigma2) };
+
     [loop]
     for (int oy = -filterRadius; oy <= filterRadius; oy++)
     {
@@ -2462,8 +2499,7 @@ float4 PSCloudComposite(VSOutput input) : SV_TARGET
             float4 tap = SceneColorTexture.Sample(SceneColorSamp, uv + offset * texelSize);
 
             // Spatial Gaussian weight.
-            float spatialDist2 = float(ox * ox + oy * oy);
-            float wSpatial = exp(-spatialDist2 / spatialSigma2);
+            float wSpatial = spatialWeights[abs(ox)] * spatialWeights[abs(oy)];
 
             // Bilateral alpha weights.
             float alphaDiff = tap.a - refAlpha;
@@ -2499,24 +2535,6 @@ float4 PSCloudComposite(VSOutput input) : SV_TARGET
     float alphaSuppress      = saturate(outAlpha / tinyAlphaThresh);
     float3 outRGBPremulFinal = outRGBPremul * alphaSuppress;
     float  finalAlpha        = outAlpha * alphaSuppress;
-
-    // HorizonAtmosphericFade is applied here in the composite pass, NOT during
-    // raymarching.  The cloud RT stores un-faded alpha with valid RGB so the
-    // bilateral upsampler always has good signal - even near the horizon.
-    //
-    // Normal pass  (CloudIsBleedPass == 0): full HorizonAtmosphericFade, clouds
-    //   dissolve naturally at the horizon.
-    // Bleed pass   (CloudIsBleedPass > 0 == bleedStrength): no per-pixel
-    //   elevation masking at all. Organic cloud shapes come entirely from the
-    //   volumetric raymarcher (AltoBottomSoftness, cloud slab geometry). Any
-    //   screen-space elevation fade would produce a flat horizontal cut that
-    //   ignores the mountain silhouette - exactly what we don't want.
-    float3 compRayDir = GetViewRayDir(uv);
-    float opacityScale;
-    if (CloudIsBleedPass < 0.001f)
-        opacityScale = HorizonAtmosphericFade(compRayDir) * CloudCompositeScale;
-    else
-        opacityScale = CloudIsBleedPass * CloudCompositeScale;
 
     float3 cloudContrib = saturate(outRGBPremulFinal * opacityScale);
     float  cloudAlpha   = saturate(finalAlpha * opacityScale);

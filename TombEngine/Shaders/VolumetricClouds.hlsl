@@ -24,13 +24,13 @@ TEN_PS_UNIFORMS(CloudCameraUniforms, 3)
 #define TEN_VOLUMETRIC_CLOUD_UNIFORMS TEN_PS_UNIFORMS(CBVolumetricCloud, 2)
 #include "CBVolumetricCloud.hlsli"
 
-// Raymarch pass: history and noise textures. The 3D noises are separate single channel textures, so each fetch reads only the
-// bytes it needs and the Perlin noise, read by most octaves, mostly stays in the GPU cache.
+// Raymarch pass: history and noise textures. Perlin and value retain their separate 3D textures.
+// Curl and other fixed-height samples read the prefiltered XZ plane instead.
 TEN_PS_TEXTURE(Texture2D, CloudTexture, 0);
 TEN_PS_TEXTURE(Texture3D<float>, CloudNoisePerlin, 1);
 TEN_PS_TEXTURE(Texture2D<float2>, CloudWorley2D, 2);
 TEN_PS_TEXTURE(Texture3D<float>, CloudNoiseValue, 3);
-TEN_PS_TEXTURE(Texture3D<float2>, CloudNoiseCurl, 4);
+TEN_PS_TEXTURE(Texture2D<float4>, CloudNoisePlane, 4);
 
 // Composite pass: cloud layer and scene copy. The sun occlusion pass reads the cloud layer and the noise textures.
 TEN_PS_TEXTURE(Texture2D, SceneColorTexture, 0);

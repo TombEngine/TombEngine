@@ -5,10 +5,12 @@
 // drawn later inside the scene pass, also lives here.
 
 #include "framework.h"
-#include "Renderer/Backend/SceneRenderer.h"
 
-#include "Renderer/Scene/RenderView.h"
+#include <glm/gtc/packing.hpp>
+
+#include "Renderer/Backend/SceneRenderer.h"
 #include "Renderer/RHI/ShaderLibrary.h"
+#include "Renderer/Scene/RenderView.h"
 
 using namespace TEN::Renderer::RHI;
 
@@ -97,10 +99,26 @@ namespace TEN::Renderer::Backend
         return texture;
     }
 
-    // The noise is generated once by the frontend, which uploads it at startup; frames provide it again as a fallback.
-    // The RGBA 3D noise holds Perlin (R), value (G) and curl (BA) noise. Each is uploaded as its own texture: the raymarch
-    // reads one of them per fetch, so single channel texels keep the Perlin noise, read by most octaves, in the GPU cache.
-    // With one RGBA texture the cache misses cost about 3 ms per frame on Vulkan.
+    // At wrapped Y=0, linear sampling blends the first and last Y slices equally.
+    // Store their byte sums, which half floats represent exactly, for bilinear sampling in XZ.
+    static std::vector<unsigned int> BuildCloudNoisePlane(const CloudNoiseData& noise)
+    {
+        int size = noise.Noise3DSize;
+        auto plane = std::vector<unsigned int>(size * size * 2);
+        for (int z = 0; z < size; z++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                const auto* first = noise.Noise3D + ((z * size) * size + x) * 4;
+                const auto* last = first + (size - 1) * size * 4;
+                int index = (z * size + x) * 2;
+                plane[index] = glm::packHalf2x16(glm::vec2(first[0] + last[0], first[1] + last[1]));
+                plane[index + 1] = glm::packHalf2x16(glm::vec2(first[2] + last[2], first[3] + last[3]));
+            }
+        }
+        return plane;
+    }
+
     void SceneRenderer::EnsureCloudNoise(const CloudNoiseData& noise)
     {
         if (_device == nullptr || _cloudNoisePerlin != nullptr || noise.Noise3D == nullptr || noise.Worley2D == nullptr)
@@ -110,27 +128,26 @@ namespace TEN::Renderer::Backend
         int texelCount = size * size * size;
         auto perlin = std::vector<unsigned char>(texelCount);
         auto value = std::vector<unsigned char>(texelCount);
-        auto curl = std::vector<unsigned char>(texelCount * 2);
         for (int i = 0; i < texelCount; i++)
         {
             perlin[i] = noise.Noise3D[i * 4 + 0];
             value[i] = noise.Noise3D[i * 4 + 1];
-            curl[i * 2 + 0] = noise.Noise3D[i * 4 + 2];
-            curl[i * 2 + 1] = noise.Noise3D[i * 4 + 3];
         }
 
         _cloudNoisePerlin = CreateCloudNoiseTexture("Clouds.NoisePerlin", TextureType::Texture3D, PixelFormat::R8Unorm, size, perlin.data(), texelCount);
         _cloudNoiseValue = CreateCloudNoiseTexture("Clouds.NoiseValue", TextureType::Texture3D, PixelFormat::R8Unorm, size, value.data(), texelCount);
-        _cloudNoiseCurl = CreateCloudNoiseTexture("Clouds.NoiseCurl", TextureType::Texture3D, PixelFormat::RG8Unorm, size, curl.data(), texelCount * 2);
+        auto plane = BuildCloudNoisePlane(noise);
+        _cloudNoisePlane = CreateCloudNoiseTexture("Clouds.NoisePlane", TextureType::Texture2D, PixelFormat::RGBA16Float, size,
+                                                   (const unsigned char*)plane.data(), size * size * 8);
         _cloudWorley2D = CreateCloudNoiseTexture("Clouds.Worley2D", TextureType::Texture2D, PixelFormat::RG8Unorm, noise.Worley2DSize,
                                                  noise.Worley2D, noise.Worley2DSize * noise.Worley2DSize * 2);
 
         // The cloud passes need every texture; a partial set is released so the next frame tries again.
-        if (_cloudNoisePerlin == nullptr || _cloudNoiseValue == nullptr || _cloudNoiseCurl == nullptr || _cloudWorley2D == nullptr)
+        if (_cloudNoisePerlin == nullptr || _cloudNoiseValue == nullptr || _cloudNoisePlane == nullptr || _cloudWorley2D == nullptr)
         {
             _cloudNoisePerlin = nullptr;
             _cloudNoiseValue = nullptr;
-            _cloudNoiseCurl = nullptr;
+            _cloudNoisePlane = nullptr;
             _cloudWorley2D = nullptr;
         }
     }
@@ -255,7 +272,7 @@ namespace TEN::Renderer::Backend
             { _cloudNoisePerlin.get(), _linearWrapSampler.get() },
             { _cloudWorley2D.get(), _linearWrapSampler.get() },
             { _cloudNoiseValue.get(), _linearWrapSampler.get() },
-            { _cloudNoiseCurl.get(), _linearWrapSampler.get() }
+            { _cloudNoisePlane.get(), _linearWrapSampler.get() }
         };
         renderPass->BindPixelSamplers(0, bindings, 5);
 
@@ -283,7 +300,7 @@ namespace TEN::Renderer::Backend
             { _cloudNoisePerlin.get(), _linearWrapSampler.get() },
             { _cloudWorley2D.get(), _linearWrapSampler.get() },
             { _cloudNoiseValue.get(), _linearWrapSampler.get() },
-            { _cloudNoiseCurl.get(), _linearWrapSampler.get() }
+            { _cloudNoisePlane.get(), _linearWrapSampler.get() }
         };
         renderPass->BindPixelSamplers(0, bindings, 5);
 

@@ -163,7 +163,7 @@ namespace TEN::Renderer::Backend
         _linearWrapSampler = nullptr;
         _cloudNoisePerlin = nullptr;
         _cloudNoiseValue = nullptr;
-        _cloudNoiseCurl = nullptr;
+        _cloudNoisePlane = nullptr;
         _cloudWorley2D = nullptr;
         for (int layer = 0; layer < CLOUD_LAYER_COUNT; layer++)
         {

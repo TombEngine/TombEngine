@@ -889,7 +889,7 @@ namespace TEN::Renderer::Backend
         std::unique_ptr<RHI::ISampler>          _linearWrapSampler                     = nullptr;
         std::unique_ptr<RHI::ITexture>          _cloudNoisePerlin                      = nullptr;
         std::unique_ptr<RHI::ITexture>          _cloudNoiseValue                       = nullptr;
-        std::unique_ptr<RHI::ITexture>          _cloudNoiseCurl                        = nullptr;
+        std::unique_ptr<RHI::ITexture>          _cloudNoisePlane                       = nullptr;
         std::unique_ptr<RHI::ITexture>          _cloudWorley2D                         = nullptr;
         std::unique_ptr<RHI::ITexture>          _cloudTargets[CLOUD_LAYER_COUNT]        = {};
         std::unique_ptr<RHI::ITexture>          _cloudHistoryTargets[CLOUD_LAYER_COUNT] = {};
