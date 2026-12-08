@@ -1,6 +1,6 @@
 // Depth and normals prepass and SSAO. "Depth and normals prepass" in FRAME_PASSES always runs after the shadow map: opaque
-// rooms and objects write the scene depth, view space normals, emissive color and a sampled R32 depth copy, all at scene
-// resolution. "SSAO" (when enabled) reads the depth copy and normals and writes a blurred half resolution occlusion
+// rooms and objects write scene depth and view space normals, and can write emissive color and a sampled R32 depth copy.
+// "SSAO" reads the prepass depth and normals and writes a blurred half resolution occlusion
 // target sampled by the scene pass. Also hosts the shared RenderFullscreenPass helpers.
 
 #include "framework.h"
@@ -131,6 +131,23 @@ namespace TEN::Renderer::Backend
         return (_normalTarget != nullptr && _emissiveTarget != nullptr && _ssaoTarget != nullptr);
     }
 
+    // SSAO can sample D32 before the scene pass. Effects inside the scene pass, and effects that need the original
+    // prepass depth after scene depth writes, still use the separate copy.
+    bool SceneRenderer::CanUseNativeDepthPrepass(const FrameEnvironment& environment) const
+    {
+        if (!_isAmbientOcclusionActive || _hasEmissiveMaps || _hasDistortion ||
+            _isDofActive || environment.LensFlareCount != 0 || environment.DustStorm.IsDrawn)
+            return false;
+
+        const auto soft = [](const SpriteDraw& draw) { return draw.IsSoftParticle; };
+        const auto softSorted = [](const SortedDraw& draw) { return draw.IsSprite && draw.Sprites.IsSoftParticle; };
+        return !std::any_of(_spriteDraws.begin(), _spriteDraws.end(), soft) &&
+               !std::any_of(_mirrorSpriteDraws.begin(), _mirrorSpriteDraws.end(), soft) &&
+               !std::any_of(_skySpriteDraws.begin(), _skySpriteDraws.end(), soft) &&
+               !std::any_of(_sortedDraws.begin(), _sortedDraws.end(), softSorted) &&
+               !std::any_of(_mirrorSortedDraws.begin(), _mirrorSortedDraws.end(), softSorted);
+    }
+
     // Opaque geometry writes depth, view space normals, emissive and a sampled copy of the depth; the scene pass reuses
     // the depth.
     void SceneRenderer::RenderDepthPrepass(ICommandBuffer& commandBuffer)
@@ -141,13 +158,18 @@ namespace TEN::Renderer::Backend
         ColorTargetInfo colorTargets[3] = {};
         colorTargets[0].Texture = _normalTarget.get();
         colorTargets[1].Texture = _emissiveTarget.get();
+        if (!_hasEmissiveMaps)
+        {
+            colorTargets[1].Load = LoadOp::DontCare;
+            colorTargets[1].Store = StoreOp::DontCare;
+        }
         colorTargets[2].Texture = _sceneDepthCopy.get();
         colorTargets[2].ClearColor[0] = 1.0f; // Far plane, as the cleared depth.
 
         auto depthTarget = DepthTargetInfo{};
         depthTarget.Texture = _depthTarget.get();
 
-        auto* renderPass = commandBuffer.BeginRenderPass(colorTargets, 3, &depthTarget);
+        auto* renderPass = commandBuffer.BeginRenderPass(colorTargets, _isNativeDepthPrepass ? 1 : 3, &depthTarget);
         DrawRooms(commandBuffer, *renderPass, ScenePass::Prepass);
         DrawObjects(commandBuffer, *renderPass, ScenePass::Prepass);
         commandBuffer.EndRenderPass();
@@ -199,7 +221,8 @@ namespace TEN::Renderer::Backend
         commandBuffer.PushUniforms(RHI::ShaderStage::Pixel, 2, &uniforms, sizeof(uniforms));
 
         auto* blurTarget = _targetPool.Acquire(targetDesc);
-        RenderFullscreenPass(commandBuffer, _ssaoPipeline.get(), _ssaoTarget.get(), _sceneDepthCopy.get(), _pointClampSampler.get(), "Occlusion");
+        auto* sampledDepth = _isNativeDepthPrepass ? _depthTarget.get() : _sceneDepthCopy.get();
+        RenderFullscreenPass(commandBuffer, _ssaoPipeline.get(), _ssaoTarget.get(), sampledDepth, _pointClampSampler.get(), "Occlusion");
         RenderFullscreenPass(commandBuffer, _ssaoBlurHorizontalPipeline.get(), blurTarget, _ssaoTarget.get(), _pointClampSampler.get(), "Blur horizontal");
         RenderFullscreenPass(commandBuffer, _ssaoBlurVerticalPipeline.get(), _ssaoTarget.get(), blurTarget, _pointClampSampler.get(), "Blur vertical");
         _targetPool.Release(blurTarget);

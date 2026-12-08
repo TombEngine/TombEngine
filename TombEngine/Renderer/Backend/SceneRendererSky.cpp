@@ -175,6 +175,7 @@ namespace TEN::Renderer::Backend
 
             ClearColorTarget(commandBuffer, _cloudTargets[layer].get());
             ClearColorTarget(commandBuffer, _cloudHistoryTargets[layer].get());
+            _isCloudTargetEmpty[layer] = true;
         }
 
         return true;
@@ -206,6 +207,37 @@ namespace TEN::Renderer::Backend
         return false;
     }
 
+    // A transparent ray result can still inherit opacity from reprojected clouds.
+    bool SceneRenderer::SkipCloudLayer(const CloudLayerDraw& draw) const
+    {
+        const auto& uniforms = draw.Uniforms;
+        bool historyIsEmpty = uniforms.TemporalEnabled != 2 || (draw.IsHistoryUsed && _isCloudTargetEmpty[draw.Layer]);
+        return draw.IsRaymarched && uniforms.IsDensityEmpty != 0 &&
+               uniforms.LightningEnabled == 0 && uniforms.DebugView == 0 && historyIsEmpty;
+    }
+
+    // Cloud target clears and occlusion queries can run before the sky draws. Only composites read the scene color.
+    bool SceneRenderer::CanDrawSkyWithScene(const RenderView& view) const
+    {
+        if (!IsSkyVisible(view))
+            return true;
+
+        if (HasSkyDiscsOrAurora() || _frameEnvironment->GodRays.IsDrawn)
+            return false;
+
+        const auto* draws = _frameEnvironment->CloudDraws;
+        if (draws == nullptr || _cloudNoisePerlin == nullptr)
+            return true;
+
+        for (const auto& draw : *draws)
+        {
+            if (draw.Layer >= 0 && draw.Layer < CLOUD_LAYER_COUNT && !draw.IsCleared && !SkipCloudLayer(draw))
+                return false;
+        }
+
+        return true;
+    }
+
     // Replays the frontend cloud draws before or after the horizon meshes, outside of the sky render pass.
     void SceneRenderer::DrawCloudLayers(ICommandBuffer& commandBuffer, bool isAfterHorizons)
     {
@@ -221,8 +253,11 @@ namespace TEN::Renderer::Backend
             // Cleared layers carry no uniforms; their targets only exist once a layer was drawn.
             if (draw.IsCleared)
             {
-                if (_cloudTargets[draw.Layer] != nullptr)
+                if (_cloudTargets[draw.Layer] != nullptr && !_isCloudTargetEmpty[draw.Layer])
+                {
                     ClearColorTarget(commandBuffer, _cloudTargets[draw.Layer].get());
+                    _isCloudTargetEmpty[draw.Layer] = true;
+                }
 
                 continue;
             }
@@ -239,13 +274,26 @@ namespace TEN::Renderer::Backend
             if (draw.IsHistoryReset)
                 ClearColorTarget(commandBuffer, _cloudHistoryTargets[draw.Layer].get());
 
-            if (draw.IsRaymarched)
+            bool& isTargetEmpty = _isCloudTargetEmpty[draw.Layer];
+            bool skipLayer = SkipCloudLayer(draw);
+            if (skipLayer)
+            {
+                if (!isTargetEmpty)
+                    ClearColorTarget(commandBuffer, _cloudTargets[draw.Layer].get());
+
+                isTargetEmpty = true;
+            }
+            else if (draw.IsRaymarched)
+            {
                 RaymarchCloudLayer(commandBuffer, draw);
+                isTargetEmpty = false;
+            }
 
             if (draw.IsOcclusionQueried)
                 QueryCloudOcclusion(commandBuffer, draw);
 
-            CompositeCloudLayer(commandBuffer, draw.Layer);
+            if (!skipLayer)
+                CompositeCloudLayer(commandBuffer, draw.Layer);
         }
 
         commandBuffer.PopDebugGroup();
@@ -254,10 +302,11 @@ namespace TEN::Renderer::Backend
     // Pass 1: the current target becomes the history of the temporal reprojection, then the layer is raymarched.
     void SceneRenderer::RaymarchCloudLayer(ICommandBuffer& commandBuffer, const CloudLayerDraw& draw)
     {
+        if (draw.IsHistoryUsed)
+            _cloudTargets[draw.Layer].swap(_cloudHistoryTargets[draw.Layer]);
+
         auto* target = _cloudTargets[draw.Layer].get();
         auto* history = _cloudHistoryTargets[draw.Layer].get();
-        if (draw.IsHistoryUsed)
-            commandBuffer.BlitTexture(target, history);
 
         auto colorTarget = ColorTargetInfo{};
         colorTarget.Texture = target;
@@ -328,18 +377,16 @@ namespace TEN::Renderer::Backend
         return true;
     }
 
-    // Pass 2: the composite shader blends the layer with a copy of the scene and writes the coverage to alpha.
+    // Pass 2: read the old scene color and promote the full-screen composite to the new scene color.
     void SceneRenderer::CompositeCloudLayer(ICommandBuffer& commandBuffer, int layer)
     {
-        auto* sceneCopy = _targetPool.Acquire(_sceneTarget->GetDesc());
-        if (sceneCopy == nullptr)
+        auto* compositeTarget = _targetPool.Acquire(_sceneTarget->GetDesc());
+        if (compositeTarget == nullptr)
             return;
 
-        commandBuffer.BlitTexture(_sceneTarget.get(), sceneCopy);
-
         auto colorTarget = ColorTargetInfo{};
-        colorTarget.Texture = _sceneTarget.get();
-        colorTarget.Load = LoadOp::Load;
+        colorTarget.Texture = compositeTarget;
+        colorTarget.Load = LoadOp::DontCare;
 
         auto* renderPass = commandBuffer.BeginRenderPass(&colorTarget, 1, nullptr);
         renderPass->BindPipeline(_cloudCompositePipeline.get());
@@ -347,14 +394,14 @@ namespace TEN::Renderer::Backend
         TextureSamplerBinding bindings[2] =
         {
             { _cloudTargets[layer].get(), _linearClampSampler.get() },
-            { sceneCopy, _linearClampSampler.get() }
+            { _sceneTarget.get(), _linearClampSampler.get() }
         };
         renderPass->BindPixelSamplers(0, bindings, 2);
 
         CountDraw(DrawCategory::Sky, 1);
         renderPass->Draw(3, 1, 0, 0);
         commandBuffer.EndRenderPass();
-        _targetPool.Release(sceneCopy);
+        _targetPool.Exchange(compositeTarget, _sceneTarget);
     }
 
     // Half resolution radial blur pipeline and the additive composite pipeline of the god rays.
@@ -408,11 +455,9 @@ namespace TEN::Renderer::Backend
         auto* maskTarget = _targetPool.Acquire(desc);
         desc.Name = "Sky.GodRays";
         auto* rayTarget = _targetPool.Acquire(desc);
-        auto* sceneCopy = _targetPool.Acquire(sceneDesc);
-        if (maskTarget != nullptr && rayTarget != nullptr && sceneCopy != nullptr)
+        if (maskTarget != nullptr && rayTarget != nullptr)
         {
             commandBuffer.PushDebugGroup("God rays");
-            commandBuffer.BlitTexture(_sceneTarget.get(), sceneCopy);
 
             // Horizon silhouette.
             auto colorTarget = ColorTargetInfo{};
@@ -432,7 +477,7 @@ namespace TEN::Renderer::Backend
                 { _cloudTargets[0].get(), _linearClampSampler.get() },
                 { _cloudTargets[1].get(), _linearClampSampler.get() },
                 { maskTarget, _linearClampSampler.get() },
-                { sceneCopy, _linearClampSampler.get() }
+                { _sceneTarget.get(), _linearClampSampler.get() }
             };
             renderPass->BindPixelSamplers(0, bindings, 4);
             CountDraw(DrawCategory::Sky, 1);
@@ -450,7 +495,6 @@ namespace TEN::Renderer::Backend
 
         _targetPool.Release(maskTarget);
         _targetPool.Release(rayTarget);
-        _targetPool.Release(sceneCopy);
     }
 
     // Alpha blended fullscreen pipeline of the dust storm, compatible with the scene pass depth format.
@@ -505,7 +549,7 @@ namespace TEN::Renderer::Backend
 
     // Scene target with the depth of the prepass, which the sky pipelines test but never write, so the sky covers only
     // the texels left empty by the scene geometry.
-    IRenderPass* SceneRenderer::BeginSkyRenderPass(ICommandBuffer& commandBuffer, LoadOp load)
+    IRenderPass* SceneRenderer::BeginSceneTargetPass(ICommandBuffer& commandBuffer, LoadOp load, StoreOp depthStore)
     {
         const auto& fogColor = _frameEnvironment->FogColor;
 
@@ -520,6 +564,7 @@ namespace TEN::Renderer::Backend
         auto depthTarget = DepthTargetInfo{};
         depthTarget.Texture = _depthTarget.get();
         depthTarget.Load = LoadOp::Load;
+        depthTarget.Store = depthStore;
 
         return commandBuffer.BeginRenderPass(&colorTarget, 1, &depthTarget);
     }
@@ -530,8 +575,21 @@ namespace TEN::Renderer::Backend
     {
         const auto& view = *_frameView;
 
-        // The pass is begun even when no sky is visible, so the scene target is always cleared to the fog color.
-        auto* renderPass = BeginSkyRenderPass(commandBuffer, LoadOp::Clear);
+        _drawSkyWithScene = _device->GetBackend() == GraphicsApi::Vulkan && CanDrawSkyWithScene(view);
+        if (_drawSkyWithScene)
+        {
+            if (IsSkyVisible(view))
+            {
+                if (HasCloudDraws(false))
+                    DrawCloudLayers(commandBuffer, false);
+
+                if (HasCloudDraws(true))
+                    DrawCloudLayers(commandBuffer, true);
+            }
+            return;
+        }
+
+        auto* renderPass = BeginSceneTargetPass(commandBuffer, LoadOp::Clear, StoreOp::Store);
         if (!IsSkyVisible(view))
         {
             commandBuffer.EndRenderPass();
@@ -547,7 +605,7 @@ namespace TEN::Renderer::Backend
                 DrawCloudLayers(commandBuffer, false);
 
             DrawSkyDiscsAndAurora(commandBuffer);
-            renderPass = BeginSkyRenderPass(commandBuffer, LoadOp::Load);
+            renderPass = BeginSceneTargetPass(commandBuffer, LoadOp::Load, StoreOp::Store);
         }
 
         DrawSkyHorizons(commandBuffer, *renderPass, view, _frameEnvironment->InterpolationFactor, 0);

@@ -1,6 +1,7 @@
 // TEN_SHADER: Vertex VS samplers=0 storage_textures=0 storage_buffers=2 uniform_buffers=4
 // TEN_SHADER: Pixel PS samplers=9 storage_textures=0 storage_buffers=4 uniform_buffers=3 options=NO_ALPHA_TEST,NO_NORMAL_MAP,NO_ORSH_MAP,NO_EMISSIVE_MAP
 // TEN_SHADER: Pixel PSDepthNormal samplers=9 storage_textures=0 storage_buffers=3 uniform_buffers=3 options=NO_ALPHA_TEST,NO_NORMAL_MAP,NO_ORSH_MAP,NO_EMISSIVE_MAP
+// TEN_SHADER: Pixel PSDepthNormalOnly samplers=9 storage_textures=0 storage_buffers=3 uniform_buffers=3 options=NO_ALPHA_TEST,NO_NORMAL_MAP,NO_ORSH_MAP,NO_EMISSIVE_MAP
 
 // Room geometry: baked vertex lighting plus the room's dynamic lights with specular, material maps (normal,
 // ORSH, emissive, parallax), animated textures, vertex effects, water refraction and distance fog.
@@ -168,7 +169,13 @@ float3 GetRoomLighting(float3 vertexColor, float3 position, Surface surface, flo
 {
     float3 lighting = vertexColor * COLOR_MODULATION_SCALE;
     lighting = DoShadow(position, surface.Normal, lighting, -2.5f, BlendMode);
+#ifdef __spirv__
+    [branch]
+    if (BlobShadowBoundsMin.w == 0.0f || (!any(position < BlobShadowBoundsMin.xyz) && !any(position > BlobShadowBoundsMax.xyz)))
+        lighting = DoBlobShadows(position, lighting);
+#else
     lighting = DoBlobShadows(position, lighting);
+#endif
 
     // The light type mask in the high bits tells whether the room has only point lights, which skips the type checks.
     uint count = min(LightCount & LT_MASK, LIGHTS_PER_DRAW_MAX);
@@ -211,6 +218,15 @@ float4 PS(PixelInput input) : SV_TARGET
     // Fog bulb density darkens the lighting before the bulb color is added.
     float3 lighting = GetRoomLighting(input.Color.rgb, input.WorldPosition, surface, input.Tangent, input.Binormal) - input.FogBulbs.w;
     float4 color = float4(saturate(surface.Color.rgb * lighting * occlusion), surface.Color.a);
+    // These blend modes use the unmodulated fog colors.
+    [branch]
+    if (BlendMode == BLENDMODE_OPAQUE || BlendMode == BLENDMODE_ALPHATEST || BlendMode == BLENDMODE_ALPHABLEND)
+    {
+        color.rgb += saturate(input.FogBulbs.rgb);
+        float fogAlpha = BlendMode == BLENDMODE_ALPHABLEND ? color.a : min(FogColor.w, color.a);
+        return lerp(color, float4(FogColor.rgb, fogAlpha), input.Fog);
+    }
+
     color = ApplyFogBulbs(color, input.FogBulbs.rgb, BlendMode);
     float4 result = ApplyDistanceFog(color, FogColor, input.Fog, BlendMode);
     if (BlendMode == BLENDMODE_DISTORTION)
@@ -226,4 +242,9 @@ PrepassOutput PSDepthNormal(PixelInput input)
     float3 normal = SampleSurfaceNormal(TEN_LOAD_RAW(GpuMaterial, Materials, MaterialIndex), ApplyUVScroll(input.UV, input.UVScroll), AlphaThreshold, input.WorldPosition,
                                         PixelCameraPosition, input.Normal, input.Tangent, input.Binormal, input.FaceNormal, emissive);
     return GetPrepassOutput(EncodeViewNormal(normal, View), emissive, input.Fog, IsOutdoorRoom != 0, input.Position.z);
+}
+
+float4 PSDepthNormalOnly(PixelInput input) : SV_Target0
+{
+    return PSDepthNormal(input).Normal;
 }

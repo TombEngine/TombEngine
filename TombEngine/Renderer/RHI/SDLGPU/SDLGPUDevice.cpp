@@ -944,6 +944,7 @@ namespace TEN::Renderer::RHI::SDLGPU
         SDLGPUProfiler*       Profiler         = nullptr; // Set while GPU timings are requested.
         SDL_GPUDevice*        Device           = nullptr;
         SDL_Window*           Window           = nullptr;
+        GraphicsApi           Backend          = GraphicsApi::None;
         SDL_GPUCommandBuffer* Handle           = nullptr;
         std::atomic<bool>     IsInUse          = false; // Read by other threads looking for a free wrapper.
         SDLGPUTexture         SwapchainTexture = {};
@@ -1073,6 +1074,25 @@ namespace TEN::Renderer::RHI::SDLGPU
         {
             const auto& sourceDesc = source->GetDesc();
             const auto& destinationDesc = destination->GetDesc();
+
+            // Equal color targets require a copy, with no filtering or format conversion.
+            if (Backend == GraphicsApi::Vulkan && sourceDesc.Type == TextureType::Texture2D &&
+                destinationDesc.Type == TextureType::Texture2D && sourceDesc.SampleCount == 1 &&
+                destinationDesc.SampleCount == 1 && (sourceDesc.Usage & TextureUsage::ColorTarget) != 0 &&
+                sourceDesc.Format == destinationDesc.Format && sourceDesc.Width == destinationDesc.Width &&
+                sourceDesc.Height == destinationDesc.Height)
+            {
+                auto src = TextureRegion{};
+                src.Texture = source;
+                src.Width = sourceDesc.Width;
+                src.Height = sourceDesc.Height;
+                auto dst = src;
+                dst.Texture = destination;
+                BeginCopyPass()->CopyTexture(src, dst);
+                EndCopyPass();
+                Counters.Blits++;
+                return;
+            }
 
             auto blitInfo = SDL_GPUBlitInfo{};
             blitInfo.source.texture = GetHandle(source);
@@ -1220,6 +1240,7 @@ namespace TEN::Renderer::RHI::SDLGPU
             {
                 auto commandBuffer = std::make_unique<SDLGPUCommandBuffer>();
                 commandBuffer->Device = device;
+                commandBuffer->Backend = backend;
                 commandBuffer->Window = window;
                 _commandBuffers.push_back(std::move(commandBuffer));
             }

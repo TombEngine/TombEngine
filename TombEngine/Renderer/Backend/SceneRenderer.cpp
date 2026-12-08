@@ -67,6 +67,9 @@ namespace TEN::Renderer::Backend
 
         _window = window;
         _shaderDirectory = gameDirectory + "Shaders/Bin";
+        _isNativeDepthPrepassSupported = _device->GetBackend() == GraphicsApi::Vulkan &&
+            _device->SupportsTextureFormat(PixelFormat::D32Float, TextureType::Texture2D,
+                                           TextureUsage::DepthStencilTarget | TextureUsage::Sampler);
 
         int width = 0;
         int height = 0;
@@ -86,6 +89,9 @@ namespace TEN::Renderer::Backend
             return false;
         }
 
+        _independentPresentEvent = (_device->GetBackend() == GraphicsApi::Vulkan) ? SDL_RegisterEvents(1) : 0;
+        _independentPresentStopped = false;
+
         TENLog(fmt::format("Scene renderer initialized on {}, window {}x{}.", _device->GetDeviceName(), width, height), LogLevel::Info);
         return true;
     }
@@ -100,6 +106,13 @@ namespace TEN::Renderer::Backend
         _device->WaitIdle();
         _readback.Poll(*_device, true);
         _readback.Clear();
+        if (_independentPresentDraws != 0)
+            TENLog(fmt::format("Vulkan direct present: {} frames.", _independentPresentDraws), LogLevel::Info);
+
+        ReleaseIndependentBackground();
+        _presentFrame.Draws.clear();
+        _presentFrame.Vertices = {};
+        _independentPresentDraws = 0;
         _frameFences = {};
         LogMemoryUsage();
         _roomTextures.clear();
@@ -193,6 +206,8 @@ namespace TEN::Renderer::Backend
         _shadowSampler = nullptr;
         _dummyTextureArray = nullptr;
         _postProcessPipeline = nullptr;
+        _simplePostProcessPipeline = nullptr;
+        _simplePostProcessShader = nullptr;
         _postProcessVertexShader = nullptr;
         _postProcessPixelShader = nullptr;
         _sceneTarget = nullptr;
@@ -274,6 +289,8 @@ namespace TEN::Renderer::Backend
 
         _smaaAreaTexture = nullptr;
         _smaaSearchTexture = nullptr;
+        ReleaseDeferredSmaa();
+        _presentFrame.Scene.reset();
         _targetPool.Clear();
         _pointClampSampler = nullptr;
         _pointWrapSampler = nullptr;
@@ -432,7 +449,9 @@ namespace TEN::Renderer::Backend
             { SceneShader::Objects, "Objects", "PS" },
             { SceneShader::ObjectsMirrored, "Objects", "PS" },
             { SceneShader::ObjectsPrepass, "Objects", "PSDepthNormal" },
-            { SceneShader::ObjectsShadow, "Objects", "PSShadow", PIXEL_VARIANT_NO_ALPHA_TEST + 1 }
+            { SceneShader::ObjectsShadow, "Objects", "PSShadow", PIXEL_VARIANT_NO_ALPHA_TEST + 1 },
+            { SceneShader::RoomsPrepassNormalsOnly, "Rooms", "PSDepthNormalOnly" },
+            { SceneShader::ObjectsPrepassNormalsOnly, "Objects", "PSDepthNormalOnly" }
         };
 
         // Same order as the options of the TEN_SHADER lines, which name the compiled variants.
@@ -440,7 +459,12 @@ namespace TEN::Renderer::Backend
 
         for (const auto& entry : VARIANT_SHADERS)
         {
-            for (int variant = 1; variant < entry.VariantCount; variant++)
+            bool normalsOnly = entry.Shader == SceneShader::RoomsPrepassNormalsOnly ||
+                               entry.Shader == SceneShader::ObjectsPrepassNormalsOnly;
+            if (normalsOnly && !_isNativeDepthPrepassSupported)
+                continue;
+
+            for (int variant = normalsOnly ? 0 : 1; variant < entry.VariantCount; variant++)
             {
                 auto name = std::string();
                 for (int option = 0; option < (int)std::size(OPTION_NAMES); option++)
@@ -451,7 +475,13 @@ namespace TEN::Renderer::Backend
 
                 _pixelShaderVariants[(int)entry.Shader][variant] = LoadShader(*_device, _shaderDirectory, entry.File, entry.EntryPoint, name);
                 if (_pixelShaderVariants[(int)entry.Shader][variant] == nullptr)
-                    return false;
+                {
+                    if (!normalsOnly)
+                        return false;
+
+                    _isNativeDepthPrepassSupported = false;
+                    break;
+                }
             }
         }
 
@@ -678,16 +708,22 @@ namespace TEN::Renderer::Backend
         if (variant >= PIXEL_VARIANT_COUNT || _pixelShaderVariants[(int)shader][variant] == nullptr)
             variant = 0;
 
-        auto& pipeline = _scenePipelines[(int)shader][modeIndex][variant];
+        // A prepass always uses the opaque mode, leaving a separate cache slot for the pipeline without emissive writes.
+        constexpr auto PREPASS_NO_EMISSIVE_INDEX = 15;
+        bool normalsOnly = shader == SceneShader::RoomsPrepassNormalsOnly || shader == SceneShader::ObjectsPrepassNormalsOnly;
+        bool isPrepass = normalsOnly || shader == SceneShader::RoomsPrepass || shader == SceneShader::ObjectsPrepass;
+        bool skipEmissive = isPrepass && !normalsOnly && !_hasEmissiveMaps;
+        int cacheIndex = skipEmissive ? PREPASS_NO_EMISSIVE_INDEX : modeIndex;
+        auto& pipeline = _scenePipelines[(int)shader][cacheIndex][variant];
         if (pipeline != nullptr)
             return pipeline.get();
 
-        bool isObjects = (shader == SceneShader::Objects || shader == SceneShader::ObjectsPrepass);
+        bool isObjects = shader == SceneShader::Objects || shader == SceneShader::ObjectsPrepass ||
+                         shader == SceneShader::ObjectsPrepassNormalsOnly;
         bool isHorizonMask = (shader == SceneShader::SkyHorizonMask);
         bool isParaboloid = (shader == SceneShader::SkyParaboloid);
         bool isSky = (shader == SceneShader::Sky) || isParaboloid || isHorizonMask;
         bool isSprites = (shader == SceneShader::Sprites || shader == SceneShader::SkySprites);
-        bool isPrepass = (shader == SceneShader::RoomsPrepass || shader == SceneShader::ObjectsPrepass);
         bool isShadow = (shader == SceneShader::ObjectsShadow);
         bool isDebris = (shader == SceneShader::ObjectsDebris);
         bool isMirrored = (shader == SceneShader::ObjectsMirrored);
@@ -699,17 +735,21 @@ namespace TEN::Renderer::Backend
         {
             _roomsVertexShader.get(), _objectsVertexShader.get(), _skyVertexShader.get(), _spritesVertexShader.get(),
             _roomsVertexShader.get(), _objectsVertexShader.get(), _objectsVertexShader.get(), _objectsVertexShader.get(), _objectsVertexShader.get(),
-            _skyVertexShader.get(), _inventoryVertexShader.get(), _skyVertexShader.get(), _spritesVertexShader.get()
+            _skyVertexShader.get(), _inventoryVertexShader.get(), _skyVertexShader.get(), _spritesVertexShader.get(),
+            _roomsVertexShader.get(), _objectsVertexShader.get()
         };
         IShader* pixelShaders[(int)SceneShader::Count] =
         {
             _roomsPixelShader.get(), _objectsPixelShader.get(), _skyPixelShader.get(), _spritesPixelShader.get(),
             _roomsPrepassPixelShader.get(), _objectsPrepassPixelShader.get(), _objectsShadowPixelShader.get(), _objectsPixelShader.get(), _objectsPixelShader.get(),
-            _skyPixelShader.get(), _inventoryPixelShader.get(), _horizonMaskPixelShader.get(), _skySpritesPixelShader.get()
+            _skyPixelShader.get(), _inventoryPixelShader.get(), _horizonMaskPixelShader.get(), _skySpritesPixelShader.get(),
+            _pixelShaderVariants[(int)SceneShader::RoomsPrepassNormalsOnly][0].get(),
+            _pixelShaderVariants[(int)SceneShader::ObjectsPrepassNormalsOnly][0].get()
         };
         const char* names[(int)SceneShader::Count] =
         {
-            "Rooms", "Objects", "Sky", "Sprites", "RoomsPrepass", "ObjectsPrepass", "ObjectsShadow", "ObjectsDebris", "ObjectsMirrored", "SkyParaboloid", "Inventory", "SkyHorizonMask", "SkySprites"
+            "Rooms", "Objects", "Sky", "Sprites", "RoomsPrepass", "ObjectsPrepass", "ObjectsShadow", "ObjectsDebris", "ObjectsMirrored", "SkyParaboloid", "Inventory", "SkyHorizonMask", "SkySprites",
+            "RoomsPrepassNormalsOnly", "ObjectsPrepassNormalsOnly"
         };
 
         // Vertex streams: stream 0 holds the vertices, stream 1 the instance indices of objects and sprites.
@@ -762,12 +802,15 @@ namespace TEN::Renderer::Backend
         bool isDistortion = (modeIndex == (int)BlendMode::Distortion);
         // The 2D layer of the inventory is after the tone mapping; the scene and the sky reflections are before it.
         auto colorFormat = isInventory ? _device->GetSwapchainFormat() : (isDistortion ? PixelFormat::RGBA8Unorm : SCENE_COLOR_FORMAT);
-        desc.NumColorTargets = isShadow ? 0 : (isPrepass ? 3 : (isInventory ? 2 : 1));
+        desc.NumColorTargets = isShadow ? 0 : (isPrepass && !normalsOnly ? 3 : (isInventory ? 2 : 1));
         desc.ColorTargets[0].Format = isPrepass ? PixelFormat::RGBA8Unorm :
             (isHorizonMask ? PixelFormat::R11G11B10Float : colorFormat);
         desc.ColorTargets[0].Blend = GetBlendState(isPrepass ? BlendMode::Opaque : (isAlphaEdge ? BlendMode::AlphaBlend : (BlendMode)modeIndex));
         desc.ColorTargets[1].Format = PixelFormat::RGBA8Unorm;
         desc.ColorTargets[1].Blend = GetBlendState(BlendMode::Opaque);
+        if (skipEmissive)
+            desc.ColorTargets[1].Blend.WriteMask = 0;
+
         desc.ColorTargets[2].Format = PixelFormat::R32Float;
         desc.ColorTargets[2].Blend = GetBlendState(BlendMode::Opaque);
         desc.DepthStencil.EnableDepthWrite = ((modeIndex == (int)BlendMode::Opaque) && !isSky) || isInventory;
@@ -813,7 +856,8 @@ namespace TEN::Renderer::Backend
         ITexture* targets[] =
         {
             _distortionTarget.get(), _emissiveTarget.get(), _glowTarget.get(), _reflectionTarget.get(), _dofTargets[0].get(), _dofTargets[1].get(),
-            _antialiasingSource.get(), includeFrameTargets ? _colorTarget.get() : nullptr, _skyReflectionTarget.get()
+            _antialiasingSource.get(), includeFrameTargets ? _colorTarget.get() : nullptr, _skyReflectionTarget.get(),
+            _isNativeDepthPrepassSupported ? _sceneDepthCopy.get() : nullptr
         };
 
         auto* commandBuffer = _device->AcquireCommandBuffer();
@@ -850,6 +894,26 @@ namespace TEN::Renderer::Backend
         if (isFrameCurrent && isSceneCurrent)
             return true;
 
+        if (isFrameCurrent)
+            RestoreIndependentBackground();
+        ReleaseIndependentBackground();
+
+        // Preserve the last scene background when only the render scale changes.
+        if (isFrameCurrent && _deferredSmaaWeights != nullptr)
+        {
+            auto* commandBuffer = _device->AcquireCommandBuffer();
+            if (commandBuffer == nullptr)
+                return false;
+
+            ResolveDeferredSmaa(*commandBuffer);
+            commandBuffer->Submit();
+        }
+        else
+            ReleaseDeferredSmaa();
+
+        if (!isSceneCurrent)
+            _presentFrame.Scene.reset();
+
         // Pooled targets were created for the previous sizes.
         _targetPool.Clear();
 
@@ -870,12 +934,12 @@ namespace TEN::Renderer::Backend
     {
         auto edgesDesc = TextureDesc{};
         auto weightsDesc = TextureDesc{};
-        auto stencilDesc = TextureDesc{};
-        GetSMAATargetDescs((_isUpscaleActive ? _upscaleSource : _colorTarget)->GetDesc(), edgesDesc, weightsDesc, stencilDesc);
+        auto maskDesc = TextureDesc{};
+        GetSMAATargetDescs((_isUpscaleActive ? _upscaleSource : _colorTarget)->GetDesc(), edgesDesc, weightsDesc, maskDesc);
         _targetPool.Reserve(edgesDesc);
         _targetPool.Reserve(weightsDesc);
-        if (_smaaStencilFormat != PixelFormat::Unknown)
-            _targetPool.Reserve(stencilDesc);
+        if (_smaaMaskFormat != PixelFormat::Unknown)
+            _targetPool.Reserve(maskDesc);
 
         _targetPool.Reserve(_sceneTarget->GetDesc());
         _targetPool.Reserve(_dofTargets[0]->GetDesc());
@@ -931,8 +995,7 @@ namespace TEN::Renderer::Backend
         colorDesc.Name = "FSR.Source";
         _upscaleSource = _isUpscaleActive ? _device->CreateTexture(colorDesc) : nullptr;
 
-        // The prepass writes the depth also here, as a color target: later passes sample this copy because the depth
-        // buffer itself is never sampled.
+        // Later effects read a copy of the prepass depth when they need it alongside the hardware depth attachment.
         colorDesc.Format = PixelFormat::R32Float;
         colorDesc.Name = "Scene.DepthCopy";
         _sceneDepthCopy = _device->CreateTexture(colorDesc);
@@ -941,8 +1004,9 @@ namespace TEN::Renderer::Backend
         depthDesc.Width = width;
         depthDesc.Height = height;
         depthDesc.Format = PixelFormat::D32Float;
-        // Never sampled: a depth buffer read as a texture is decompressed at each transition on some GPUs (Intel).
         depthDesc.Usage = TextureUsage::DepthStencilTarget;
+        if (_isNativeDepthPrepassSupported)
+            depthDesc.Usage |= TextureUsage::Sampler;
         depthDesc.Name = "Scene.Depth";
         _depthTarget = _device->CreateTexture(depthDesc);
 
@@ -985,6 +1049,7 @@ namespace TEN::Renderer::Backend
     // The geometry vectors are referenced, not copied, and must outlive the level.
     void SceneRenderer::LoadLevel(const LevelGeometry& geometry)
     {
+        WaitForIndependentPresent();
         if (_device == nullptr)
             return;
 
@@ -1533,7 +1598,9 @@ namespace TEN::Renderer::Backend
     // the portal scissor change only between rooms.
     void SceneRenderer::DrawRoomBuckets(ICommandBuffer& commandBuffer, IRenderPass& renderPass, ScenePass pass, bool isAlphaTested)
     {
-        auto shader = (pass == ScenePass::Prepass) ? SceneShader::RoomsPrepass : SceneShader::Rooms;
+        auto shader = SceneShader::Rooms;
+        if (pass == ScenePass::Prepass)
+            shader = _isNativeDepthPrepass ? SceneShader::RoomsPrepassNormalsOnly : SceneShader::RoomsPrepass;
         renderPass.BindPipeline(GetScenePipeline(shader, GetPassBlendMode(pass), isAlphaTested, 0, pass == ScenePass::AlphaEdges));
 
         BindLevelGeometry(renderPass, MeshSource::Rooms, false);
@@ -2084,7 +2151,9 @@ namespace TEN::Renderer::Backend
     {
         bool isAlphaEdges = (pass == ScenePass::AlphaEdges);
 
-        auto shader = (pass == ScenePass::Prepass) ? SceneShader::ObjectsPrepass : (isMirrored ? SceneShader::ObjectsMirrored : SceneShader::Objects);
+        auto shader = isMirrored ? SceneShader::ObjectsMirrored : SceneShader::Objects;
+        if (pass == ScenePass::Prepass)
+            shader = _isNativeDepthPrepass ? SceneShader::ObjectsPrepassNormalsOnly : SceneShader::ObjectsPrepass;
         renderPass.BindPipeline(GetScenePipeline(shader, GetPassBlendMode(pass), isAlphaTested, 0, pass == ScenePass::AlphaEdges));
 
         // Vertex storage slots: animated texture frames and sets, then the instances and the bone palette of the frame.
@@ -2398,8 +2467,11 @@ namespace TEN::Renderer::Backend
             const auto& bucket = *draw.Bucket;
             auto shader = draw.IsRoom ? SceneShader::Rooms : (isMirrored ? SceneShader::ObjectsMirrored : SceneShader::Objects);
 
-            // The blend mode of the draw selects the pipeline; the faces were sorted back to front for blending.
-            auto* pipeline = GetScenePipeline(shader, draw.BlendMode);
+            const auto& pages = GetSourcePages(draw.Source);
+            // Keep the sampled fallback normal used by sorted surfaces. The ORSH and emissive fallbacks match their constants.
+            int missingMaps = GetMissingMaps(bucket, pages) & ~1;
+            bool isAlphaTested = draw.IsForcedAlphaTest || bucket.BlendMode == BlendMode::AlphaTest;
+            auto* pipeline = GetScenePipeline(shader, draw.BlendMode, isAlphaTested, missingMaps);
             if (pipeline != lastPipeline)
             {
                 renderPass.BindPipeline(pipeline);
@@ -2419,7 +2491,6 @@ namespace TEN::Renderer::Backend
                 lastStreamCount = streamCount;
             }
 
-            const auto& pages = draw.IsRoom ? _roomTextures : ((draw.Source == MeshSource::Statics) ? _staticTextures : _moveableTextures);
             // Decals are not drawn on sorted faces.
             auto roomInfo = BucketDrawInfo{ draw.IsWaterRoom ? 1u : 0u, draw.IsCausticsRoom ? 1u : 0u };
             roomInfo.IsForcedAlphaTest = draw.IsForcedAlphaTest;
@@ -2847,19 +2918,15 @@ namespace TEN::Renderer::Backend
         commandBuffer.PushUniforms(RHI::ShaderStage::Pixel, 2, &_shadowUniforms, sizeof(_shadowUniforms));
     }
 
-    // The sky pass cleared the target and drew the sky.
+    // Clear and draw the sky here when it needs no intermediate scene composite.
     void SceneRenderer::RenderScenePass(ICommandBuffer& commandBuffer)
     {
-        auto colorTarget = ColorTargetInfo{};
-        colorTarget.Texture = _sceneTarget.get();
-        colorTarget.Load = LoadOp::Load;
-
-        auto depthTarget = DepthTargetInfo{};
-        depthTarget.Texture = _depthTarget.get();
-        depthTarget.Load = LoadOp::Load;
-        depthTarget.Store = StoreOp::DontCare;
-
-        auto* renderPass = commandBuffer.BeginRenderPass(&colorTarget, 1, &depthTarget);
+        auto* renderPass = BeginSceneTargetPass(commandBuffer, _drawSkyWithScene ? LoadOp::Clear : LoadOp::Load, StoreOp::DontCare);
+        if (_drawSkyWithScene)
+        {
+            DrawSky(commandBuffer, *renderPass, *_frameView, _frameEnvironment->InterpolationFactor, 0);
+            RestoreSceneUniforms(commandBuffer);
+        }
 
         DrawRooms(commandBuffer, *renderPass, ScenePass::Opaque);
         DrawObjects(commandBuffer, *renderPass, ScenePass::Opaque);
@@ -2899,6 +2966,11 @@ namespace TEN::Renderer::Backend
         if (width <= 0 || height <= 0)
             return;
 
+        if (_independentPresentPending &&
+            (_colorTarget == nullptr || _colorTarget->GetDesc().Width != width || _colorTarget->GetDesc().Height != height ||
+             _renderScale != environment.RenderScale))
+            WaitForIndependentPresent();
+
         WaitForFrameInFlight();
 
         // The frame lock serializes the frame against LoadLevel, ReloadShaders and the present of the window thread.
@@ -2917,6 +2989,7 @@ namespace TEN::Renderer::Backend
         if (commandBuffer == nullptr)
             return;
 
+        ReleaseDeferredSmaa();
         commandBuffer->PushDebugGroup("Frame");
 
         // Projection is rebuilt for the target aspect ratio; position and orientation follow the game camera.
@@ -2999,6 +3072,7 @@ namespace TEN::Renderer::Backend
         _hasDistortion = HasDistortionDraws(view);
         _isDofActive = IsDOFActive(environment);
         _hasVisibleEmissive = HasVisibleEmissiveDraws(view);
+        _isNativeDepthPrepass = _isNativeDepthPrepassSupported && CanUseNativeDepthPrepass(environment);
 
         // Every pass starts with the scene uniforms; RestoreSceneUniforms puts them back after each one.
         RestoreSceneUniforms(*commandBuffer);
@@ -3065,6 +3139,7 @@ namespace TEN::Renderer::Backend
     // Menu frames that render no scene reuse the last one as their background.
     void SceneRenderer::FinishFrame(const UiFrame& ui)
     {
+        WaitForIndependentPresent();
         if (_device == nullptr)
             return;
 
@@ -3078,7 +3153,8 @@ namespace TEN::Renderer::Backend
             WaitForFrameInFlight();
 
         // GPU timings are measured while the debug window shows them or a benchmark runs.
-        _device->SetGpuTimingEnabled(_isGpuTimingRequested || (_isBenchmarkGpuTimingEnabled && TEN::Benchmark::IsBenchmarkActive()));
+        bool measureGpu = _isGpuTimingRequested || (_isBenchmarkGpuTimingEnabled && TEN::Benchmark::IsBenchmarkActive());
+        _device->SetGpuTimingEnabled(measureGpu);
         _isGpuTimingRequested = false;
 
         auto lock = std::lock_guard<std::mutex>(_frameMutex);
@@ -3098,7 +3174,10 @@ namespace TEN::Renderer::Backend
         // Without a scene rendered since the last call, the statistics of the previous scene no longer apply.
         bool hasScene = _isFramePending;
         if (!hasScene)
+        {
+            RestoreIndependentBackground();
             _frameStats = SceneFrameStats{};
+        }
 
         _isFramePending = false;
 
@@ -3114,6 +3193,12 @@ namespace TEN::Renderer::Backend
         UploadImGuiData(ui);
         _uploadRing.End();
         commandBuffer->EndCopyPass();
+
+        if (hasScene && !measureGpu && QueueIndependentPresent(*commandBuffer, ui, startTime))
+            return;
+
+        if (hasScene)
+            ReleaseIndependentBackground();
 
         // Draw the 2D layer over the scene into _finalTarget, then the menu post-process and the ImGui debug overlay.
         AcquireOverlayTargets();
@@ -3151,6 +3236,149 @@ namespace TEN::Renderer::Backend
             _isFrameReady = true;
     }
 
+    bool SceneRenderer::HasIndependentPresent() const
+    {
+        // Include 4K windows whose drawable area is reduced by the window frame or taskbar.
+        constexpr auto MIN_PIXELS = 8000000;
+        int width = _windowWidth;
+        int height = _windowHeight;
+        return _independentPresentEvent != 0 && width > 0 && height > 0 &&
+               (long long)width * height >= MIN_PIXELS;
+    }
+
+    bool SceneRenderer::QueueIndependentPresent(ICommandBuffer& commandBuffer, const UiFrame& ui,
+                                                std::chrono::steady_clock::time_point startTime)
+    {
+        if (!HasIndependentPresent() || _independentPresentStopped || _isVsyncEnabled || !_deferredSmaaOpaque ||
+            _deferredSmaaSource != _sceneTarget.get() || !_deferredSmaaWeights || ui.BackgroundFade != 1.0f ||
+            ui.IsMenu || !ui.Objects.empty() || ui.VideoFrame != nullptr || ui.DebugDrawData != nullptr || !_screenshotPath.empty() ||
+            _overlayDraws.empty())
+            return false;
+
+        const auto& desc = _sceneTarget->GetDesc();
+        if (_presentFrame.Scene == nullptr || _presentFrame.Scene->GetDesc().Width != desc.Width ||
+            _presentFrame.Scene->GetDesc().Height != desc.Height)
+            _presentFrame.Scene = _device->CreateTexture(desc);
+
+        if (_presentFrame.Scene == nullptr)
+            return false;
+
+        _presentFrame.Scene.swap(_sceneTarget);
+        ReleaseIndependentBackground();
+        _presentFrame.Weights = _deferredSmaaWeights;
+        _presentFrame.SmaaMode = _deferredSmaaMode;
+        _deferredSmaaSource = nullptr;
+        _deferredSmaaWeights = nullptr;
+
+        std::swap(_presentFrame.Vertices, _overlayVertexBuffer);
+        _presentFrame.Draws.swap(_overlayDraws);
+        CountDraw(DrawCategory::Fullscreen, 1);
+        for (auto draw = _presentFrame.Draws.begin() + 1; draw != _presentFrame.Draws.end(); ++draw)
+            CountDraw(DrawCategory::Overlay, draw->VertexCount / 3);
+
+        commandBuffer.PopDebugGroup();
+        _frameStats.CpuTime += GetMilliseconds(startTime, std::chrono::steady_clock::now());
+        _frameFences[_frameFenceIndex] = _readback.SubmitWithFence(commandBuffer);
+        _frameFenceIndex = (_frameFenceIndex + 1) % FRAMES_IN_FLIGHT_MAX;
+        _readback.Poll(*_device, false);
+
+        {
+            auto lock = std::lock_guard<std::mutex>(_independentPresentMutex);
+            if (_independentPresentStopped)
+                return true;
+
+            _isFrameReady = false;
+            _independentPresentPending = true;
+        }
+
+        auto wake = SDL_Event{};
+        wake.type = _independentPresentEvent;
+        SDL_PushEvent(&wake);
+        return true;
+    }
+
+    void SceneRenderer::PresentIndependentFrame()
+    {
+        auto* commandBuffer = _device->AcquireCommandBuffer();
+        if (commandBuffer == nullptr)
+        {
+            CompleteIndependentPresent();
+            return;
+        }
+
+        auto* target = commandBuffer->AcquireSwapchainTexture();
+        if (target == nullptr)
+        {
+            // A minimized window has no drawable image. Keep the scene available as a menu background.
+            commandBuffer->Submit();
+            CompleteIndependentPresent();
+            return;
+        }
+
+        auto lock = std::lock_guard<std::mutex>(_frameMutex);
+        const auto& source = _presentFrame.Scene->GetDesc();
+        const auto& swapchain = target->GetDesc();
+        bool drawDirect = swapchain.Width == source.Width && swapchain.Height == source.Height &&
+                          swapchain.Format == _finalTarget->GetDesc().Format;
+
+        commandBuffer->PushDebugGroup("Direct present");
+        DrawIndependentOverlay(*commandBuffer, drawDirect ? target : _finalTarget.get());
+        if (!drawDirect)
+            commandBuffer->BlitTexture(_finalTarget.get(), target);
+        commandBuffer->PopDebugGroup();
+        commandBuffer->Submit();
+        _independentPresentDraws += drawDirect ? 1 : 0;
+        CompleteIndependentPresent();
+    }
+
+    void SceneRenderer::CompleteIndependentPresent()
+    {
+        {
+            auto lock = std::lock_guard<std::mutex>(_independentPresentMutex);
+            _independentPresentPending = false;
+        }
+        _independentPresentCondition.notify_one();
+    }
+
+    void SceneRenderer::WaitForIndependentPresent()
+    {
+        if (!_independentPresentPending)
+            return;
+
+        auto lock = std::unique_lock<std::mutex>(_independentPresentMutex);
+        _independentPresentCondition.wait(lock, [this]() { return !_independentPresentPending; });
+    }
+
+    void SceneRenderer::RestoreIndependentBackground()
+    {
+        if (_deferredSmaaWeights != nullptr || _presentFrame.Weights == nullptr)
+            return;
+
+        _deferredSmaaSource = _presentFrame.Scene.get();
+        _deferredSmaaWeights = _presentFrame.Weights;
+        _deferredSmaaMode = _presentFrame.SmaaMode;
+        _deferredSmaaOpaque = true;
+        _presentFrame.Weights = nullptr;
+    }
+
+    void SceneRenderer::ReleaseIndependentBackground()
+    {
+        if (_presentFrame.Weights != nullptr)
+            _targetPool.Release(_presentFrame.Weights);
+
+        _presentFrame.Weights = nullptr;
+    }
+
+    void SceneRenderer::StopIndependentPresent()
+    {
+        {
+            auto lock = std::lock_guard<std::mutex>(_independentPresentMutex);
+            _independentPresentStopped = true;
+            _independentPresentPending = false;
+        }
+        _independentPresentCondition.notify_one();
+    }
+
     // The next FinishFrame records a readback of _finalTarget; the file is written once the GPU has rendered it.
     void SceneRenderer::RequestScreenshot(const std::string& path)
     {
@@ -3169,6 +3397,12 @@ namespace TEN::Renderer::Backend
         SDL_GetWindowSizeInPixels(_window, &width, &height);
         _windowWidth = width;
         _windowHeight = height;
+
+        if (_independentPresentPending)
+        {
+            PresentIndependentFrame();
+            return;
+        }
 
         if (!_device->RequiresWindowThreadPresent() || !_isFrameReady)
             return;

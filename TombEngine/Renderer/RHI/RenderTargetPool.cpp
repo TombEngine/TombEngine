@@ -70,6 +70,20 @@ namespace TEN::Renderer::RHI
         }
     }
 
+    // Promote an acquired texture and make the former target available for reuse.
+    void RenderTargetPool::Exchange(ITexture* replacement, std::unique_ptr<ITexture>& target)
+    {
+        for (auto& entry : _entries)
+        {
+            if (entry.Texture.get() == replacement && entry.IsInUse)
+            {
+                entry.Texture.swap(target);
+                entry.IsInUse = false;
+                return;
+            }
+        }
+    }
+
     // Unknown pointers are ignored.
     void RenderTargetPool::Release(ITexture* texture)
     {

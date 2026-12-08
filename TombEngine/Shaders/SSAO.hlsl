@@ -51,7 +51,8 @@ float3 ReconstructViewPosition(float2 uv)
 float ReconstructViewDepth(float2 uv)
 {
     float depth = SourceMap.SampleLevel(SourceMapSampler, uv, 0.0f).x;
-    float z = depth * InverseProjection._33 + InverseProjection._43;
+    // The inverse of the scene's perspective projection has no depth term in its view-space Z numerator.
+    float z = InverseProjection._43;
     float w = depth * InverseProjection._34 + InverseProjection._44;
     return z / w;
 }

@@ -74,4 +74,16 @@ float4 PSNeighborhoodBlending(FullscreenPixelInput input) : SV_Target
     return SMAANeighborhoodBlendingPS(input.UV, offset, SMAATexturePass2D(Map0), SMAATexturePass2D(Map1));
 }
 
+float4 PSNeighborhoodBlendingOpaque(FullscreenPixelInput input) : SV_Target
+{
+    // A zero bilinear sample means every weight in the nonnegative 2x2 footprint is zero.
+    float2 neighborhoodCenter = input.UV + 0.5f * SMAA_RT_METRICS.xy;
+    float4 weights = SMAASampleLevelZero(Map1, neighborhoodCenter);
+    [branch]
+    if (all(weights == 0.0f))
+        return float4(Map0.Load(int3(int2(input.Position.xy), 0)).rgb, 1.0f);
+
+    return float4(PSNeighborhoodBlending(input).rgb, 1.0f);
+}
+
 #endif // TEN_SMAA_COMMON

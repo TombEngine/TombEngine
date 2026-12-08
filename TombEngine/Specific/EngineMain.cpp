@@ -749,9 +749,13 @@ int main(int argc, char* argv[])
 		}
 
 		// Avoid looping at 100% where there are no events.
-		SDL_Delay(1);
+		if (TEN::Renderer::Backend::g_SceneRenderer.HasIndependentPresent())
+			SDL_WaitEventTimeout(nullptr, 1);
+		else
+			SDL_Delay(1);
 	}
 
+	TEN::Renderer::Backend::g_SceneRenderer.StopIndependentPresent();
 	ThreadEnded = true;
 
 	// The game thread may still render a last frame (EndGameLoop) after DoTheGame was cleared here,

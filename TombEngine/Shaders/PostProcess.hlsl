@@ -1,5 +1,6 @@
 // TEN_SHADER: Vertex VS samplers=0 storage_textures=0 storage_buffers=0 uniform_buffers=0
 // TEN_SHADER: Pixel PS samplers=6 storage_textures=0 storage_buffers=0 uniform_buffers=3
+// TEN_SHADER: Pixel PSSimple samplers=1 storage_textures=0 storage_buffers=0 uniform_buffers=3
 // TEN_SHADER: Pixel PSFXAA samplers=1 storage_textures=0 storage_buffers=0 uniform_buffers=3
 
 // Distortion, depth of field, glow, lens flares, color scheme (monochrome, negative, exclusion), screen fade,
@@ -261,46 +262,62 @@ float3 ApplyToneMapping(float3 color)
     return color;
 }
 
-float4 PS(FullscreenPixelInput input) : SV_Target
+float3 SamplePostProcessEffects(float2 inputUV)
 {
-    // Cinematic bars take the given fraction of the viewport height at the top and at the bottom.
-    float y = input.Position.y / ViewportHeight;
-    if (y > 1.0f - CinematicBarsHeight || y < CinematicBarsHeight)
-        return float4(0.0f, 0.0f, 0.0f, 1.0f);
-
-    float2 uv = IsDistortionActive ? GetDistortedUV(input.UV) : input.UV;
+    float2 uv = IsDistortionActive ? GetDistortedUV(inputUV) : inputUV;
     float3 color = SceneMap.SampleLevel(SceneMapSampler, uv, 0.0f).rgb;
 
     // Depth of field and glow use the undistorted UV.
     // Depth of field: far blur, then near blur on top.
     if (IsDofActive & 1)
     {
-        float4 farBlur = FarBlurMap.SampleLevel(FarBlurMapSampler, input.UV, 0.0f);
+        float4 farBlur = FarBlurMap.SampleLevel(FarBlurMapSampler, inputUV, 0.0f);
         color = lerp(color, farBlur.rgb, saturate(farBlur.a));
     }
 
     if (IsDofActive & 2)
     {
-        float4 nearBlur = NearBlurMap.SampleLevel(NearBlurMapSampler, input.UV, 0.0f);
+        float4 nearBlur = NearBlurMap.SampleLevel(NearBlurMapSampler, inputUV, 0.0f);
         color = lerp(color, nearBlur.rgb, saturate(nearBlur.a));
     }
 
     // Glow combine with soft add.
     if (IsGlowActive)
     {
-        float3 glow = GlowMap.SampleLevel(GlowMapSampler, input.UV, 0.0f).rgb;
+        float3 glow = GlowMap.SampleLevel(GlowMapSampler, inputUV, 0.0f).rgb;
         color = 1.0f - (1.0f - color) * (1.0f - glow);
     }
 
     if (LensFlareCount > 0)
-        color = ApplyLensFlares(color, input.UV);
+        color = ApplyLensFlares(color, inputUV);
+    return color;
+}
 
+float4 ComposePostProcess(FullscreenPixelInput input, bool useOptionalEffects)
+{
+    // Cinematic bars take the given fraction of the viewport height at the top and at the bottom.
+    float y = input.Position.y / ViewportHeight;
+    if (y > 1.0f - CinematicBarsHeight || y < CinematicBarsHeight)
+        return float4(0.0f, 0.0f, 0.0f, 1.0f);
+
+    float3 color = useOptionalEffects ? SamplePostProcessEffects(input.UV) :
+                                        SceneMap.SampleLevel(SceneMapSampler, input.UV, 0.0f).rgb;
     color = ApplyToneMapping(color);
     color = ApplyColorScheme(color) * ScreenFade;
 
     // Neutral tint is 0.5, compensated by the color modulation scale.
     color = saturate(pow(saturate(color * Tint * COLOR_MODULATION_SCALE), 1.0f / Gamma));
     return float4(color, 1.0f);
+}
+
+float4 PS(FullscreenPixelInput input) : SV_Target
+{
+    return ComposePostProcess(input, true);
+}
+
+float4 PSSimple(FullscreenPixelInput input) : SV_Target
+{
+    return ComposePostProcess(input, false);
 }
 
 // FXAA for the low antialiasing mode, sampling the post-processed image with a linear sampler.

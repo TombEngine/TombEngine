@@ -94,7 +94,7 @@ namespace TEN::Renderer::Backend
     static_assert(sizeof(FogBulbUniforms) == 2064, "FogBulbUniforms size.");
     static_assert(sizeof(FramePixelUniforms) == 224, "FramePixelUniforms size.");
     static_assert(sizeof(DrawPixelUniforms) == 48, "DrawPixelUniforms size.");
-    static_assert(sizeof(GpuShadowUniforms) == 816, "GpuShadowUniforms size.");
+    static_assert(sizeof(GpuShadowUniforms) == 848, "GpuShadowUniforms size.");
     static_assert(sizeof(OverlayUniforms) == 16, "OverlayUniforms size.");
 
     static_assert(offsetof(FramePixelUniforms, View) == 48, "FramePixelUniforms.View must start a register.");
@@ -104,4 +104,6 @@ namespace TEN::Renderer::Backend
     static_assert(offsetof(GpuShadowUniforms, LightViewProjections) == 64, "GpuShadowUniforms.LightViewProjections must start a register.");
     static_assert(offsetof(GpuShadowUniforms, Spheres) == 464, "GpuShadowUniforms.Spheres must start a register.");
     static_assert(offsetof(GpuShadowUniforms, ShadowFaceBounds) == 720, "GpuShadowUniforms.ShadowFaceBounds must start a register.");
+    static_assert(offsetof(GpuShadowUniforms, BlobShadowBoundsMin) == 816, "GpuShadowUniforms.BlobShadowBoundsMin must start a register.");
+    static_assert(offsetof(GpuShadowUniforms, BlobShadowBoundsMax) == 832, "GpuShadowUniforms.BlobShadowBoundsMax must start a register.");
 }

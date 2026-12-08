@@ -17,7 +17,7 @@ namespace TEN::Renderer::Backend
         bool IsCleared       = false; // Inactive layer: its target is cleared and nothing is drawn.
         bool IsHistoryReset  = false; // Cloud type change: the history target is cleared first.
         bool IsRaymarched    = false;
-        bool IsHistoryUsed   = false; // Temporal reprojection: the target is copied to the history before the raymarch.
+        bool IsHistoryUsed   = false; // Temporal reprojection: the target becomes the history before the raymarch.
         bool IsAfterHorizons = false; // Bleed overlay drawn over the horizon meshes.
         bool IsOcclusionQueried = false; // The sun transmittance through the layer is read back for the lens flares.
 

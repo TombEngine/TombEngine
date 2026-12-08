@@ -160,6 +160,32 @@ namespace TEN::Renderer::Backend
         return Vector4(bounds.Center.x, bounds.Center.y, bounds.Center.z, bounds.Radius + margin);
     }
 
+    // Bound the shadow spheres once per frame. The margin covers rounding when the shader evaluates a sphere.
+    static void SetBlobShadowBounds(GpuShadowUniforms& uniforms)
+    {
+        if (uniforms.SphereCount == 0)
+            return;
+
+        auto boundsMin = Vector3(FLT_MAX, FLT_MAX, FLT_MAX);
+        auto boundsMax = -boundsMin;
+        for (int i = 0; i < uniforms.SphereCount; i++)
+        {
+            const auto& sphere = uniforms.Spheres[i];
+            if (!std::isfinite(sphere.x) || !std::isfinite(sphere.y) || !std::isfinite(sphere.z) || !std::isfinite(sphere.w))
+                return;
+
+            auto center = Vector3(sphere);
+            float scale = std::max({ std::abs(sphere.x), std::abs(sphere.y), std::abs(sphere.z), std::abs(sphere.w) });
+            float radius = std::max(sphere.w, 0.0f) + std::max(1.0f, scale * 0.000002f);
+            auto extent = Vector3(radius, radius, radius);
+            boundsMin = Vector3::Min(boundsMin, center - extent);
+            boundsMax = Vector3::Max(boundsMax, center + extent);
+        }
+
+        uniforms.BlobShadowBoundsMin = Vector4(boundsMin, 1.0f);
+        uniforms.BlobShadowBoundsMax = Vector4(boundsMax, 0.0f);
+    }
+
     // Cube face view projections as in the frontend, and the uniforms read by the scene shaders.
     // Runs after the object collection, which fills the shadow draws, and before the frame passes.
     void SceneRenderer::PrepareShadows(const FrameEnvironment& environment, float interpolationFactor)
@@ -180,6 +206,8 @@ namespace TEN::Renderer::Backend
         _shadowUniforms = GpuShadowUniforms{};
         _shadowUniforms.SphereCount = std::min(environment.ShadowSphereCount, SHADOW_SPHERES_MAX);
         memcpy(_shadowUniforms.Spheres, environment.ShadowSpheres, sizeof(Vector4) * _shadowUniforms.SphereCount);
+        if (_device->GetBackend() == GraphicsApi::Vulkan)
+            SetBlobShadowBounds(_shadowUniforms);
 
         const auto* light = environment.ShadowLight;
         if (light == nullptr || (light->Type != LightType::Point && light->Type != LightType::Spot) || _shadowDraws.empty() ||

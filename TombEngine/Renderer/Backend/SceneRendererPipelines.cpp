@@ -20,6 +20,16 @@ namespace TEN::Renderer::Backend
         BlendMode::Lighten, BlendMode::AlphaBlend, BlendMode::FastAlphaBlend, BlendMode::PremultipliedAlphaBlend
     };
 
+    void SceneRenderer::PrecompileNativeDepthPipeline(SceneShader prepassShader, bool isAlphaTested, int missingMaps)
+    {
+        if (!_isNativeDepthPrepassSupported || _hasEmissiveMaps)
+            return;
+
+        auto normalsOnly = prepassShader == SceneShader::RoomsPrepass ?
+            SceneShader::RoomsPrepassNormalsOnly : SceneShader::ObjectsPrepassNormalsOnly;
+        GetScenePipeline(normalsOnly, BlendMode::Opaque, isAlphaTested, missingMaps);
+    }
+
     // Pixel shader variants of the passes that draw a bucket. The prepass variant without normal maps is used while
     // ambient occlusion is off, which the settings can change at any time.
     void SceneRenderer::PrecompileBucketPipelines(const RendererBucket& bucket, const std::vector<TexturePage>& pages, SceneShader shader, SceneShader prepassShader)
@@ -35,6 +45,7 @@ namespace TEN::Renderer::Backend
                 // Bit 0 of the missing maps is the normal map (NO_NORMAL_MAP).
                 GetScenePipeline(prepassShader, BlendMode::Opaque, isAlphaTested != 0, missingMaps);
                 GetScenePipeline(prepassShader, BlendMode::Opaque, isAlphaTested != 0, missingMaps | 1);
+                PrecompileNativeDepthPipeline(prepassShader, isAlphaTested != 0, missingMaps);
                 GetScenePipeline(shader, BlendMode::Opaque, isAlphaTested != 0, missingMaps);
             }
 
@@ -61,6 +72,7 @@ namespace TEN::Renderer::Backend
         for (int isAlphaTested = 0; isAlphaTested < 2; isAlphaTested++)
         {
             GetScenePipeline(prepassShader, BlendMode::Opaque, isAlphaTested != 0);
+            PrecompileNativeDepthPipeline(prepassShader, isAlphaTested != 0, 0);
             GetScenePipeline(shader, BlendMode::Opaque, isAlphaTested != 0);
         }
 

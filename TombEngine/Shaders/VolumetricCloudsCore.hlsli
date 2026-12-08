@@ -563,6 +563,33 @@ float AltoBottomFade(float3 skyPos, float3 advection, float baseScale, float sof
     return smoothstep(threshold, threshold + fadeRange, height);
 }
 
+float GetAltoCoverageThreshold(float clusterNoise, float densityShift, AltoDensityParams ap)
+{
+    if (abs(ap.ZenithBias) > 0.001f)
+        densityShift += clusterNoise * abs(ap.ZenithBias) * 0.35f;
+
+    float threshold = saturate(1.0f - saturate(ap.CloudAmount + densityShift));
+    return saturate(threshold - clusterNoise * (threshold * 0.30f));
+}
+
+// Bound the remaining coverage effects when only the first Perlin octave has nonzero weight.
+bool IsZeroGainSampleEmpty(float threshold, float distanceLod, float evolutionSpeed)
+{
+    float maxDensity = 1.0f - 0.5f / (1.30f * (1.0f + lerp(0.15f, 0.0f, distanceLod)));
+    if (evolutionSpeed > 0.001f && distanceLod < 0.6f)
+    {
+        float swell = abs(sin(FlowAccumOffset * 0.25f)) * (0.08f * saturate(evolutionSpeed * 0.5f + 0.1f));
+        threshold = saturate(threshold - swell);
+    }
+
+    // When horizon thinning saturates, its cluster subtraction can reach 0.22 but cannot go below 0.78.
+    threshold = min(threshold, 0.78f);
+    if (evolutionSpeed > 0.001f && distanceLod < 0.5f)
+        threshold *= 1.0f - 0.14f * saturate(evolutionSpeed * 2.0f);
+
+    return maxDensity + 0.001f < threshold;
+}
+
 // skyPos is the sample position relative to the camera, heightFrac [0, 1] the position inside the slab
 // and skyH [0, 1] the flat-disk sky metric from RaymarchClouds (1 overhead, 0 at the far visible edge).
 // distLOD [0, 1] grows with the horizontal distance and distLOD2 is its square; they drop fine detail
@@ -694,6 +721,18 @@ float EvalAltoDensityCore(float3 skyPos, float heightFrac, float skyH,
         }
     }
 
+    bool canUseSingleOctave = ap.FbmGain == 0.0f && ap.BillowStr >= 0.0f && ap.BillowStr <= 1.0f;
+    float clusterNoise = 0.0f;
+    float covThresh = 0.0f;
+    [branch]
+    if (canUseSingleOctave)
+    {
+        clusterNoise = TexPerlinXZ(p.xz * 0.18f);
+        covThresh = GetAltoCoverageThreshold(clusterNoise, densityShift, ap);
+        if (IsZeroGainSampleEmpty(covThresh, distLOD, ap.EvolutionSpd))
+            return 0.0f;
+    }
+
     // FBM evaluation.
     // p_shape: curl-deformed position minus advection - for coarse octaves (0-2).
     // p_shape_stable: pre-curl position minus advection - for fine octaves (3-4).
@@ -725,7 +764,12 @@ float EvalAltoDensityCore(float3 skyPos, float heightFrac, float skyH,
         // FbmScale-scaled accumulator and the old (per-frame FbmScale*accum) diverge).
         float3 curlDelta = p - p_before_curl;
         float3 p_shape   = (skyPos * baseScale + curlDelta) * ap.FbmScale;
-        if (distLOD < 0.4f)
+        if (canUseSingleOctave)
+        {
+            float noise = TexPerlin3D(p_shape + p_advect);
+            dens = 0.5f * lerp(noise, abs(noise * 2.0f - 1.0f), ap.BillowStr);
+        }
+        else if (distLOD < 0.4f)
         {
             float3 p_shape_stable = skyPos * baseScale * ap.FbmScale;
             dens = FBMAlto5(p_shape, p_shape_stable, p_advect, ap.FbmLac, ap.FbmGain,
@@ -764,20 +808,10 @@ float EvalAltoDensityCore(float3 skyPos, float heightFrac, float skyH,
         }
     }
 
-    // Coverage threshold
-    float clusterNoise = TexPerlinXZ(p.xz * 0.18f);
-
-    if (abs(ap.ZenithBias) > 0.001f)
+    if (!canUseSingleOctave)
     {
-        densityShift += clusterNoise * abs(ap.ZenithBias) * 0.35f;
-    }
-
-    float effectiveAmount = saturate(ap.CloudAmount + densityShift);
-    float covThresh = saturate(1.0f - effectiveAmount);
-
-    {
-        float clusterStrength = covThresh * 0.30f;
-        covThresh = saturate(covThresh - clusterNoise * clusterStrength);
+        clusterNoise = TexPerlinXZ(p.xz * 0.18f);
+        covThresh = GetAltoCoverageThreshold(clusterNoise, densityShift, ap);
     }
 
     float evoBias = -ap.ZenithBias * biasFactor;
@@ -1398,6 +1432,9 @@ float BoltFBM(float p)
 // screenPos (pixel coordinates) is only used for a jitter fallback on Low quality.
 float4 RaymarchClouds(float3 rayOrigin, float3 rayDir, float2 screenPos)
 {
+    if (IsDensityEmpty != 0)
+        return 0.0f;
+
     // AltocumulusMid uses its own thickness and absorption.
     float effThickness  = AltoThickness;
     float effAbsorption = AltoAbsorption;
@@ -2433,8 +2470,28 @@ float4 PS(VSOutput input) : SV_TARGET
 // and bilateral alpha weighting produces a continuous, dither-free boundary.
 // ===========================================================================
 
-// Slot 0 (SceneColorTexture) is the cloud target from PS and slot 1 (SceneBackgroundTex) is a copy of
-// the sky taken before the clouds, whose alpha holds the coverage of the previous cloud layer. The
+// A bilinear tap can touch two texels per axis. Pad the footprint by one texel to include
+// taps on fixed-point sampling boundaries.
+bool HasCloudCoverage(float2 uv, int radius)
+{
+    float2 texel = floor(uv * CloudRenderSize - 0.5f);
+    [loop]
+    for (int dy = -radius - 1; dy <= radius + 1; dy += 2)
+    {
+        [loop]
+        for (int dx = -radius - 1; dx <= radius + 1; dx += 2)
+        {
+            float2 corner = (texel + float2(dx + 1, dy + 1)) * InvCloudRenderSize;
+            if (any(SceneColorTexture.GatherAlpha(SceneColorSamp, corner) != 0.0f))
+                return true;
+        }
+    }
+
+    return false;
+}
+
+// Slot 0 (SceneColorTexture) is the cloud target from PS and slot 1 (SceneBackgroundTex) is the
+// scene before this cloud layer, whose alpha holds the coverage of the previous layer. The
 // output alpha is the accumulated coverage, read later by the sun, moon and aurora passes.
 float4 PSCloudComposite(VSOutput input) : SV_TARGET
 {
@@ -2484,6 +2541,13 @@ float4 PSCloudComposite(VSOutput input) : SV_TARGET
         filterRadius = (TemporalEnabled == 0) ? 1 : 4;
     else
         filterRadius = 2;
+
+    if (refAlpha == 0.0f)
+    {
+        [branch]
+        if (!HasCloudCoverage(uv, filterRadius))
+            return SceneBackgroundTex.SampleLevel(SceneBackgroundSamp, uv, 0.0f);
+    }
 
     // The spatial Gaussian is separable. Its five weights are shared by both axes.
     float spatialWeights[5] = { 1.0f, exp(-1.0f / spatialSigma2), exp(-4.0f / spatialSigma2),
@@ -2544,7 +2608,7 @@ float4 PSCloudComposite(VSOutput input) : SV_TARGET
                          ? (cloudContrib / cloudAlpha)
                          : float3(0.0f, 0.0f, 0.0f);
 
-    // Read the scene background (sky) from the pre-cloud backup copy.
+    // Read the scene background (sky) before compositing this layer.
     // The sun/moon disc is NO LONGER in this background - it is rendered in a
     // separate additive pass after cloud compositing. This means screen blend
     // works correctly (bg is never near 1.0 from the sun) and no special
@@ -2719,6 +2783,9 @@ float4 PSCloudComposite(VSOutput input) : SV_TARGET
 // March Beer-Lambert transmittance along one direction through the cloud volume.
 float MarchSunTransmittance(float3 rayOrigin, float3 rayDir)
 {
+    if (IsDensityEmpty != 0)
+        return 1.0f;
+
     // Intersect cloud slab. Negative tRange.x means no intersection.
     float2 tRange = IntersectCloudVolume(rayOrigin, rayDir);
     if (tRange.x < 0.0f)

@@ -32,6 +32,7 @@ namespace TEN::Renderer::RHI
         // are undefined, so the first pass must clear the target.
         ITexture* Acquire(const TextureDesc& desc);
         void      Release(ITexture* texture);
+        void      Exchange(ITexture* replacement, std::unique_ptr<ITexture>& target);
         void      Reserve(const TextureDesc& desc); // Creates a free target now, if none matches, for a later Acquire.
         int       GetCount() const { return (int)_entries.size(); }
     };

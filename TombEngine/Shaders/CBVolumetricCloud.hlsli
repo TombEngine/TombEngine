@@ -114,7 +114,7 @@ TEN_VOLUMETRIC_CLOUD_UNIFORMS
     int   LightningEnabled;	  // 0 or 1
     float LightningStrikeFreq;   // [0,1]
     float LightningInternalFreq; // [0,1]
-    float LightningPad;
+    int   IsDensityEmpty;
     //--
     // Row 18 - Lightning speed + glow
     float  LightningSpeed;		// [0.5,10]

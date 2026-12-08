@@ -1,5 +1,6 @@
 #pragma once
 
+#include <condition_variable>
 #include <mutex>
 
 #include "Objects/game_object_ids.h"
@@ -429,6 +430,9 @@ namespace TEN::Renderer::Backend
             SkyHorizonMask,  // Horizon silhouette of the god rays.
             SkySprites,      // Stars and meteors, hidden by the moon disc and the clouds.
 
+            RoomsPrepassNormalsOnly,
+            ObjectsPrepassNormalsOnly,
+
             Count
         };
 
@@ -531,6 +535,8 @@ namespace TEN::Renderer::Backend
         std::unique_ptr<RHI::IShader>           _postProcessVertexShader = nullptr;
         std::unique_ptr<RHI::IShader>           _postProcessPixelShader  = nullptr;
         std::unique_ptr<RHI::IGraphicsPipeline> _postProcessPipeline     = nullptr;
+        std::unique_ptr<RHI::IShader>           _simplePostProcessShader = nullptr;
+        std::unique_ptr<RHI::IGraphicsPipeline> _simplePostProcessPipeline = nullptr;
         std::unique_ptr<RHI::ITexture>          _sceneTarget             = nullptr;
         std::unique_ptr<RHI::IShader>           _fxaaPixelShader         = nullptr;
         std::unique_ptr<RHI::IGraphicsPipeline> _fxaaPipeline            = nullptr;
@@ -600,10 +606,16 @@ namespace TEN::Renderer::Backend
             std::unique_ptr<RHI::IShader>           VertexShader                  = nullptr;
             std::unique_ptr<RHI::IShader>           PixelShaders[SMAA_PASS_COUNT] = {};
             std::unique_ptr<RHI::IGraphicsPipeline> Pipelines[SMAA_PASS_COUNT]    = {};
+            std::unique_ptr<RHI::IShader>           OpaqueBlendShader           = nullptr;
+            std::unique_ptr<RHI::IGraphicsPipeline> OpaqueBlendPipeline         = nullptr;
         };
 
         SmaaPreset                              _smaaPresets[SMAA_PRESET_COUNT] = {};
-        RHI::PixelFormat                        _smaaStencilFormat              = RHI::PixelFormat::Unknown; // Unknown without stencil support.
+        RHI::ITexture*                         _deferredSmaaWeights = nullptr; // Held from the pool until the scene is replaced or resolved.
+        RHI::ITexture*                         _deferredSmaaSource = nullptr;
+        int                                    _deferredSmaaMode    = 0;
+        bool                                   _deferredSmaaOpaque  = false;
+        RHI::PixelFormat                        _smaaMaskFormat                 = RHI::PixelFormat::Unknown; // Unknown without a depth or stencil mask.
         std::unique_ptr<RHI::ITexture>          _smaaAreaTexture                = nullptr;
         std::unique_ptr<RHI::ITexture>          _smaaSearchTexture              = nullptr;
 
@@ -695,6 +707,31 @@ namespace TEN::Renderer::Backend
             bool               IsObjects   = false;
             bool               IsSharpened = false; // Upscaled scene, sharpened by RCAS while drawn.
         };
+
+        struct PresentFrame
+        {
+            std::unique_ptr<RHI::ITexture> Scene;
+            RHI::ITexture* Weights = nullptr;
+            int SmaaMode = 0;
+            FrameStorageBuffer Vertices;
+            std::vector<OverlayDraw> Draws;
+        };
+
+        PresentFrame _presentFrame;
+        unsigned int _independentPresentEvent = 0;
+        std::atomic<bool> _independentPresentPending = false;
+        std::atomic<bool> _independentPresentStopped = false;
+        std::mutex _independentPresentMutex;
+        std::condition_variable _independentPresentCondition;
+        int _independentPresentDraws = 0;
+
+        bool QueueIndependentPresent(RHI::ICommandBuffer& commandBuffer, const UiFrame& ui,
+                                     std::chrono::steady_clock::time_point startTime);
+        void PresentIndependentFrame();
+        void CompleteIndependentPresent();
+        void WaitForIndependentPresent();
+        void RestoreIndependentBackground();
+        void ReleaseIndependentBackground();
 
         struct OverlayObjectDraw
         {
@@ -892,6 +929,7 @@ namespace TEN::Renderer::Backend
         std::unique_ptr<RHI::ITexture>          _cloudNoisePlane                       = nullptr;
         std::unique_ptr<RHI::ITexture>          _cloudWorley2D                         = nullptr;
         std::unique_ptr<RHI::ITexture>          _cloudTargets[CLOUD_LAYER_COUNT]        = {};
+        bool                                   _isCloudTargetEmpty[CLOUD_LAYER_COUNT]  = {};
         std::unique_ptr<RHI::ITexture>          _cloudHistoryTargets[CLOUD_LAYER_COUNT] = {};
         std::unique_ptr<RHI::ITexture>          _cloudOcclusionTargets[CLOUD_LAYER_COUNT] = {}; // Sun transmittance, 1x1.
         // Sun transmittance of each cloud layer, filled asynchronously by the readback of QueryCloudOcclusion. The read flag marks a
@@ -937,11 +975,14 @@ namespace TEN::Renderer::Backend
         // Scene frame in _colorTarget; with the 2D layer in _finalTarget, handed from the render thread to the window thread.
         std::unique_ptr<RHI::ITexture> _colorTarget  = nullptr;
         std::unique_ptr<RHI::ITexture> _finalTarget  = nullptr;
-        // True once a scene frame was rendered into _colorTarget, so the 2D layer can show it behind menus (UiFrame::BackgroundFade).
+        // True once a scene frame is available as the background for the 2D layer.
         // Cleared when the frame targets are recreated.
         bool                           _hasScene     = false;
         bool                           _isFramePending = false; // Scene rendered and not yet finished: stats add up.
         std::unique_ptr<RHI::ITexture> _depthTarget  = nullptr;
+        bool _isNativeDepthPrepassSupported = false;
+        bool _isNativeDepthPrepass = false;
+        bool _drawSkyWithScene = false;
         std::mutex                     _frameMutex   = {};
         // Set by FinishFrame when a finished frame waits to be blitted by PresentOnWindowThread; cleared after the blit.
         // Only used on devices that must present on the window thread.
@@ -997,6 +1038,7 @@ namespace TEN::Renderer::Backend
         int  GetScenePipelineCount() const;
         void PrecompileLevelPipelines(const LevelGeometry& geometry);
         void PrecompilePassPipelines(SceneShader shader, SceneShader prepassShader);
+        void PrecompileNativeDepthPipeline(SceneShader prepassShader, bool isAlphaTested, int missingMaps);
         void PrecompileObjectPipelines(const std::vector<std::optional<Structures::RendererObject>>& objects, const std::vector<TexturePage>& pages);
         void PrecompileBucketPipelines(const Structures::RendererBucket& bucket, const std::vector<TexturePage>& pages, SceneShader shader, SceneShader prepassShader);
 
@@ -1109,6 +1151,8 @@ namespace TEN::Renderer::Backend
         bool EnsureCloudTargets(RHI::ICommandBuffer& commandBuffer, int width, int height);
         void ClearColorTarget(RHI::ICommandBuffer& commandBuffer, RHI::ITexture* texture);
         bool HasCloudDraws(bool isAfterHorizons) const;
+        bool SkipCloudLayer(const CloudLayerDraw& draw) const;
+        bool CanDrawSkyWithScene(const RenderView& view) const;
         void DrawCloudLayers(RHI::ICommandBuffer& commandBuffer, bool isAfterHorizons);
         void RaymarchCloudLayer(RHI::ICommandBuffer& commandBuffer, const CloudLayerDraw& draw);
         void CompositeCloudLayer(RHI::ICommandBuffer& commandBuffer, int layer);
@@ -1117,7 +1161,7 @@ namespace TEN::Renderer::Backend
         void DrawGodRays(RHI::ICommandBuffer& commandBuffer);
         bool CreateDustStormResources();
         void DrawDustStorm(RHI::ICommandBuffer& commandBuffer, RHI::IRenderPass& renderPass);
-        RHI::IRenderPass* BeginSkyRenderPass(RHI::ICommandBuffer& commandBuffer, RHI::LoadOp load);
+        RHI::IRenderPass* BeginSceneTargetPass(RHI::ICommandBuffer& commandBuffer, RHI::LoadOp load, RHI::StoreOp depthStore);
         void RenderSkyPass(RHI::ICommandBuffer& commandBuffer);
 
         // Sky reflections (SceneRendererSkyReflections.cpp).
@@ -1140,7 +1184,10 @@ namespace TEN::Renderer::Backend
         void AddOverlayBar(const OverlayBar& bar);
         void AddOverlayObjects(const UiFrame& ui, const OverlayLayer& layer);
         void UploadOverlayData(bool hasScene);
-        int  DrawOverlayQuads(RHI::ICommandBuffer& commandBuffer, int firstDraw, bool isFirstPass);
+        void DrawOverlayQuad(RHI::ICommandBuffer& commandBuffer, RHI::IRenderPass& renderPass, const OverlayDraw& draw,
+                             const RHI::BufferBinding& vertices, RHI::IGraphicsPipeline*& lastPipeline);
+        int  DrawOverlayQuads(RHI::ICommandBuffer& commandBuffer, int firstDraw, bool isFirstPass, bool resolveSmaa);
+        void DrawIndependentOverlay(RHI::ICommandBuffer& commandBuffer, RHI::ITexture* target);
         void DrawOverlayObjects(RHI::ICommandBuffer& commandBuffer, const UiFrame& ui, const OverlayDraw& draw, bool isFirstPass, bool isFirstObjectPass);
         void RenderOverlay(RHI::ICommandBuffer& commandBuffer, const UiFrame& ui);
         void RenderMenuPostProcess(RHI::ICommandBuffer& commandBuffer, const UiFrame& ui);
@@ -1193,6 +1240,7 @@ namespace TEN::Renderer::Backend
         // Prepass and ambient occlusion (SceneRendererSSAO.cpp).
         bool  CreateSSAOResources();
         bool  EnsureSSAOTargets(int width, int height);
+        bool  CanUseNativeDepthPrepass(const FrameEnvironment& environment) const;
 
         // Depth of field (SceneRendererDOF.cpp).
         bool  CreateDOFResources();
@@ -1228,8 +1276,13 @@ namespace TEN::Renderer::Backend
 
         // FXAA and SMAA antialiasing (SceneRendererSMAA.cpp).
         bool  CreateSMAAResources();
-        void  RenderAntialiasing(RHI::ICommandBuffer& commandBuffer, int antialiasingMode, RHI::ITexture* source, RHI::ITexture* target);
-        void  GetSMAATargetDescs(const RHI::TextureDesc& targetDesc, RHI::TextureDesc& edgesDesc, RHI::TextureDesc& weightsDesc, RHI::TextureDesc& stencilDesc) const;
+        void  RenderAntialiasing(RHI::ICommandBuffer& commandBuffer, int antialiasingMode, RHI::ITexture* source, RHI::ITexture* target, bool deferSmaa = false, bool forceOpaque = false);
+        void DrawSmaaBlend(RHI::ICommandBuffer& commandBuffer, RHI::IRenderPass& renderPass, RHI::ITexture* source,
+                           RHI::ITexture* weights, int mode, bool opaque);
+        void DrawDeferredSmaa(RHI::ICommandBuffer& commandBuffer, RHI::IRenderPass& renderPass);
+        void ResolveDeferredSmaa(RHI::ICommandBuffer& commandBuffer);
+        void ReleaseDeferredSmaa();
+        void  GetSMAATargetDescs(const RHI::TextureDesc& targetDesc, RHI::TextureDesc& edgesDesc, RHI::TextureDesc& weightsDesc, RHI::TextureDesc& maskDesc) const;
         std::unique_ptr<RHI::IGraphicsPipeline> CreateSMAAPipeline(const SmaaPreset& preset, int pass, const char* name);
 
         // FSR 1 upscaling and overlay targets (SceneRendererUpscale.cpp); CreateMaterialSampler is in SceneRenderer.cpp.
@@ -1284,6 +1337,8 @@ namespace TEN::Renderer::Backend
         void FinishFrame(const UiFrame& ui);
         void ResizeSwapchainToWindow(int width, int height);
         void PresentOnWindowThread();
+        void StopIndependentPresent();
+        bool HasIndependentPresent() const;
         // Deferred: the file is written once the GPU has rendered the next finished frame.
         void RequestScreenshot(const std::string& path);
         // Creates the cloud noise textures once. Called at startup, before any level: on Vulkan, textures created after a

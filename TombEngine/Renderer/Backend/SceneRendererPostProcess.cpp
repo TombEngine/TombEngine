@@ -75,6 +75,13 @@ namespace TEN::Renderer::Backend
 
         _postProcessPipeline = CreateFullscreenPipeline(_postProcessVertexShader.get(), _postProcessPixelShader.get(), _device->GetSwapchainFormat(), "PostProcess");
 
+        if (_device->GetBackend() == GraphicsApi::Vulkan)
+        {
+            _simplePostProcessShader = LoadShader(*_device, _shaderDirectory, "PostProcess", "PSSimple");
+            if (_simplePostProcessShader != nullptr)
+                _simplePostProcessPipeline = CreateFullscreenPipeline(_postProcessVertexShader.get(), _simplePostProcessShader.get(), _device->GetSwapchainFormat(), "PostProcess simple");
+        }
+
         _fxaaPixelShader = LoadShader(*_device, _shaderDirectory, "PostProcess", "PSFXAA");
         if (_fxaaPixelShader == nullptr)
             return false;
@@ -165,20 +172,36 @@ namespace TEN::Renderer::Backend
             uniforms.LensFlareColors[uniforms.LensFlareCount] = Vector4(environment.LensFlareColors[i].x, environment.LensFlareColors[i].y, environment.LensFlareColors[i].z, 0.0f);
             uniforms.LensFlareCount++;
         }
-        commandBuffer.PushUniforms(RHI::ShaderStage::Pixel, 2, &uniforms, sizeof(uniforms));
-
         // With antialiasing the compose result goes to an intermediate source and the AA pass writes outputTarget;
         // the final destination is the upscale source when the FSR 1 pass follows, otherwise the frame target.
         bool isAntialiased = (environment.AntialiasingMode != 0);
         auto* outputTarget = _isUpscaleActive ? _upscaleSource.get() : _colorTarget.get();
 
+        bool deferSmaa = !_isUpscaleActive && _device->GetBackend() == GraphicsApi::Vulkan;
+        bool useSimplePostProcess = _simplePostProcessPipeline != nullptr && !uniforms.IsDistortionActive &&
+                                    !uniforms.IsGlowActive && !uniforms.IsDofActive && uniforms.LensFlareCount == 0;
+        auto format = outputTarget->GetDesc().Format;
+        bool isLinearUnorm = format == PixelFormat::RGBA8Unorm || format == PixelFormat::BGRA8Unorm;
+        bool isNeutralColor = uniforms.ToneMapper == (unsigned int)ToneMapper::None && uniforms.Exposure == 1.0f &&
+                              uniforms.Tint == Vector3(0.5f, 0.5f, 0.5f) && uniforms.Gamma == 1.0f &&
+                              uniforms.ColorScheme == 0 && uniforms.ScreenFade == 1.0f && uniforms.CinematicBarsHeight == 0.0f;
+
+        // A neutral compose preserves RGB in linear UNORM8. The deferred SMAA resolve sets the output alpha.
+        if (deferSmaa && environment.AntialiasingMode > 1 && useSimplePostProcess && isLinearUnorm && isNeutralColor &&
+            _smaaPresets[(environment.AntialiasingMode == 2) ? 0 : 1].OpaqueBlendPipeline != nullptr)
+        {
+            RenderAntialiasing(commandBuffer, environment.AntialiasingMode, _sceneTarget.get(), outputTarget, true, true);
+            return;
+        }
+
+        commandBuffer.PushUniforms(RHI::ShaderStage::Pixel, 2, &uniforms, sizeof(uniforms));
         auto colorTarget = ColorTargetInfo{};
         colorTarget.Texture = isAntialiased ? _antialiasingSource.get() : outputTarget;
         // Every pixel is overwritten by the fullscreen triangle, so the previous contents are not loaded.
         colorTarget.Load = LoadOp::DontCare;
 
         auto* renderPass = commandBuffer.BeginRenderPass(&colorTarget, 1, nullptr);
-        renderPass->BindPipeline(_postProcessPipeline.get());
+        renderPass->BindPipeline(useSimplePostProcess ? _simplePostProcessPipeline.get() : _postProcessPipeline.get());
 
         // The depth target is never sampled: occlusion tests of the distortion and lens flares read the prepass copy.
         TextureSamplerBinding bindings[6] =
@@ -190,13 +213,13 @@ namespace TEN::Renderer::Backend
             { _dofTargets[0].get(), _linearClampSampler.get() },
             { _dofTargets[1].get(), _linearClampSampler.get() }
         };
-        renderPass->BindPixelSamplers(0, bindings, 6);
+        renderPass->BindPixelSamplers(0, bindings, useSimplePostProcess ? 1 : 6);
 
         CountDraw(DrawCategory::Fullscreen, 1);
         renderPass->Draw(3, 1, 0, 0);
         commandBuffer.EndRenderPass();
 
         if (isAntialiased)
-            RenderAntialiasing(commandBuffer, environment.AntialiasingMode, _antialiasingSource.get(), outputTarget);
+            RenderAntialiasing(commandBuffer, environment.AntialiasingMode, _antialiasingSource.get(), outputTarget, deferSmaa);
     }
 }

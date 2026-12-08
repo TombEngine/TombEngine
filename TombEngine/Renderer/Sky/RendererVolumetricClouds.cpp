@@ -52,6 +52,52 @@ namespace TEN::Renderer
 	// Per-frame uniform block update
 	// ========================================================================
 
+    // Bounds the density evaluated by EvalAltoDensityCore, for every sample of a low-gain layer.
+    static bool HasNoCloudDensity(const CVolumetricCloudBuffer& cloud, const CloudNoiseTextures& noise)
+    {
+        float gain = cloud.AltoFbmGain;
+        if (cloud.MorphActive > 0.5f || !(gain >= 0.0f && gain <= 0.1f) ||
+            !(cloud.AltoBillowStrength >= 0.0f && cloud.AltoBillowStrength <= 1.0f))
+            return false;
+
+        // Five octaves in [0, 1], followed by the two maximum Worley remaps.
+        float maxFbm = 0.5f * (1.0f + gain * (1.0f + gain * (1.0f + gain * (1.0f + gain))));
+        float maxDensity = 1.0f - (1.0f - maxFbm) / (1.30f * 1.15f);
+
+        // Zenith bias can add at most 0.75 of its magnitude to coverage.
+        float uncovered = 1.0f - std::clamp(cloud.AltoCloudAmount + 0.75f * std::abs(cloud.AltoZenithBias), 0.0f, 1.0f);
+        float maxSwell = 0.0f;
+        float formationStrength = 0.0f;
+        if (cloud.EvolutionSpeed > 0.001f)
+        {
+            maxSwell = std::abs(std::sin(cloud.FlowAccumOffset * 0.25f)) *
+                       (0.08f * std::clamp(cloud.EvolutionSpeed * 0.5f + 0.1f, 0.0f, 1.0f));
+            formationStrength = 0.28f * std::clamp(cloud.EvolutionSpeed * 2.0f, 0.0f, 1.0f);
+        }
+
+        constexpr auto DENSITY_MARGIN = 0.001f;
+        float minClustered = std::max(0.70f * uncovered - maxSwell, 0.0f);
+        float minThreshold = minClustered * (1.0f - 0.5f * formationStrength);
+        if (maxDensity + DENSITY_MARGIN < minThreshold)
+            return true;
+
+        // Formation samples only the near half of the distance LOD. At large noise coordinates
+        // float rounding can exceed the texel margin used by the windward texture bound.
+        float maxHorizontalDistance = std::max(6.0f * cloud.CloudBottomHeight, 2.0f);
+        float maxNoisePosition = maxHorizontalDistance * (0.001f * std::abs(cloud.AltoCloudSize)) +
+                                 1.01f * (std::abs(cloud.WindSpeed) + std::abs(cloud.EvoAccumOffset)) +
+                                 std::abs(cloud.CurlWarpStrength);
+        if (formationStrength == 0.0f || !(maxNoisePosition <= 4096.0f))
+            return false;
+
+        float maxWindward = noise.GetMaxWindwardNoise(cloud.WindDirection.x, cloud.WindDirection.y);
+        float lowPerlin = CloudNoiseTextures::COVERAGE_CLUSTER_SPLIT + 0.001f;
+        float lowThreshold = std::max((1.0f - 0.30f * lowPerlin) * uncovered - maxSwell, 0.0f) *
+                             (1.0f - 0.5f * formationStrength);
+        float highThreshold = minClustered * (1.0f - std::max(maxWindward - 0.5f, 0.0f) * formationStrength);
+        return maxDensity + DENSITY_MARGIN < std::min(lowThreshold, highThreshold);
+    }
+
 	void Renderer::UpdateVolumetricCloudBuffer(const CloudRenderSettings& settings,
 	                                             const CloudRuntimeState& runtimeState,
 	                                             RenderView& view)
@@ -255,7 +301,6 @@ namespace TEN::Renderer
 		_stVolumetricCloud.LightningEnabled       = settings.LightningEnabled;
 		_stVolumetricCloud.LightningStrikeFreq    = settings.LightningStrikeFreq;
 		_stVolumetricCloud.LightningInternalFreq  = settings.LightningInternalFreq;
-		_stVolumetricCloud.LightningPad           = 0.0f;
 		_stVolumetricCloud.LightningSpeed         = settings.LightningSpeed;
 		_stVolumetricCloud.LightningInternalSpeed = settings.LightningInternalSpeed;
 		_stVolumetricCloud.LightningGlowIntensity = settings.LightningGlowIntensity;
@@ -384,6 +429,7 @@ namespace TEN::Renderer
 		_stVolumetricCloud.CurlWarpStrength     = q.DetailNoiseEnabled ? settings.CurlWarpStrength : 0.0f;
 		_stVolumetricCloud.EvoAccumOffset        = runtimeState.EvoAccumOffset;
 		_stVolumetricCloud.FlowAccumOffset       = runtimeState.FlowAccumOffset;
+        _stVolumetricCloud.IsDensityEmpty = HasNoCloudDensity(_stVolumetricCloud, _cloudNoiseTextures);
 		_stVolumetricCloud.WindAccumOffsetScaled = runtimeState.FreezeWind      ? 0.0f : runtimeState.WindAccumOffsetScaled;
 		_stVolumetricCloud.EvoAccumOffsetScaled  = runtimeState.FreezeEvolution ? 0.0f : runtimeState.EvoAccumOffsetScaled;
 		_stVolumetricCloud.QualityLevel          = (float)TEN::GetCurrentSkyQuality();

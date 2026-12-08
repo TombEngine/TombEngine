@@ -202,6 +202,73 @@ namespace TEN::Renderer::VolumetricCloud
 		return std::clamp(minDist, 0.0f, 1.0f);
 	}
 
+    // A bilinear cell never exceeds its four corner values. Keep the highest value at
+    // each offset from any cell that can exceed the Perlin split in the shader.
+    void CloudNoiseTextures::BuildWindwardBounds()
+    {
+        _maxWindwardNoise.fill(0);
+        int size = Noise3DResolution;
+        int split = (int)(COVERAGE_CLUSTER_SPLIT * 510.0f);
+        auto getPlaneSample = [&](int x, int z, int channel)
+        {
+            x = (x + size) % size;
+            z = (z + size) % size;
+            int first = ((z * size) * size + x) * 4 + channel;
+            int last = first + (size - 1) * size * 4;
+            return (unsigned short)(Noise3DData[first] + Noise3DData[last]);
+        };
+
+        for (int z = 0; z < size; z++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                auto highPerlin = std::max({ getPlaneSample(x, z, 0), getPlaneSample(x + 1, z, 0),
+                                             getPlaneSample(x, z + 1, 0), getPlaneSample(x + 1, z + 1, 0) });
+                if (highPerlin <= split)
+                    continue;
+
+                for (int dz = -WINDWARD_OFFSET_RADIUS; dz <= WINDWARD_OFFSET_RADIUS; dz++)
+                {
+                    for (int dx = -WINDWARD_OFFSET_RADIUS; dx <= WINDWARD_OFFSET_RADIUS; dx++)
+                    {
+                        int index = (dz + WINDWARD_OFFSET_RADIUS) * WINDWARD_OFFSET_COUNT + dx + WINDWARD_OFFSET_RADIUS;
+                        _maxWindwardNoise[index] = std::max(_maxWindwardNoise[index], getPlaneSample(x + dx, z + dz, 1));
+                    }
+                }
+            }
+        }
+    }
+
+    float CloudNoiseTextures::GetMaxWindwardNoise(float windX, float windZ) const
+    {
+        if (Noise3DResolution <= WINDWARD_OFFSET_RADIUS || !(std::abs(windX) <= 1.01f && std::abs(windZ) <= 1.01f))
+            return 1.0f;
+
+        // Shader offset: wind times 1.8 noise units, with the 0.18 coverage frequency.
+        // Include neighboring texels at the bounds to account for coordinate and filter precision.
+        float scale = 1.8f * 0.18f * (float)Noise3DResolution / (float)NOISE_TILE;
+        constexpr auto TEXEL_MARGIN = 0.25f;
+        int minX = (int)std::floor(windX * scale - TEXEL_MARGIN);
+        int maxX = (int)std::ceil(windX * scale + 1.0f + TEXEL_MARGIN);
+        int minZ = (int)std::floor(windZ * scale - TEXEL_MARGIN);
+        int maxZ = (int)std::ceil(windZ * scale + 1.0f + TEXEL_MARGIN);
+        if (minX < -WINDWARD_OFFSET_RADIUS || minZ < -WINDWARD_OFFSET_RADIUS ||
+            maxX > WINDWARD_OFFSET_RADIUS || maxZ > WINDWARD_OFFSET_RADIUS)
+            return 1.0f;
+
+        unsigned short maxNoise = 0;
+        for (int z = minZ; z <= maxZ; z++)
+        {
+            for (int x = minX; x <= maxX; x++)
+            {
+                int index = (z + WINDWARD_OFFSET_RADIUS) * WINDWARD_OFFSET_COUNT + x + WINDWARD_OFFSET_RADIUS;
+                maxNoise = std::max(maxNoise, _maxWindwardNoise[index]);
+            }
+        }
+
+        return std::min((float)maxNoise / 510.0f + 0.001f, 1.0f);
+    }
+
 	// ========================================================================
 	// Texture generation
 	// ========================================================================
@@ -245,6 +312,8 @@ namespace TEN::Renderer::VolumetricCloud
 			data3D[idx + 2] = (uint8_t)(std::clamp(curlX * 0.5f + 0.5f, 0.0f, 1.0f) * 255.0f + 0.5f);
 			data3D[idx + 3] = (uint8_t)(std::clamp(curlZ * 0.5f + 0.5f, 0.0f, 1.0f) * 255.0f + 0.5f);
 		}
+
+        BuildWindwardBounds();
 
 		// ----------------------------------------------------------------
 		// 2) Generate 2D Worley data (256^2, RG8).

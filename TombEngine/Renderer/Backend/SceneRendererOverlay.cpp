@@ -572,8 +572,50 @@ namespace TEN::Renderer::Backend
             UploadFrameStorage(_lightClusterBuffer, noData, (int)sizeof(unsigned int) * 2, BufferUsage::GraphicsStorageRead, "Frame.LightClusters");
     }
 
+    void SceneRenderer::DrawOverlayQuad(ICommandBuffer& commandBuffer, IRenderPass& renderPass, const OverlayDraw& draw,
+                                        const BufferBinding& vertices, IGraphicsPipeline*& lastPipeline)
+    {
+        auto* pipeline = draw.IsBar ? _overlayBarPipeline.get() : (draw.IsSharpened ? _rcasPipeline.get() : GetOverlayPipeline(draw.BlendMode));
+        if (pipeline != lastPipeline)
+        {
+            renderPass.BindPipeline(pipeline);
+            renderPass.BindVertexBuffers(0, &vertices, 1);
+            lastPipeline = pipeline;
+        }
+
+        if (draw.IsBar)
+            commandBuffer.PushUniforms(RHI::ShaderStage::Pixel, 0, &draw.Bar, sizeof(draw.Bar));
+        else if (draw.IsSharpened)
+            PushRcasUniforms(commandBuffer);
+
+        auto binding = TextureSamplerBinding{ draw.Texture, _linearClampSampler.get() };
+        renderPass.BindPixelSamplers(0, &binding, 1);
+        renderPass.Draw(draw.VertexCount, 1, draw.FirstVertex, 0);
+    }
+
+    // The scene and overlay data belong to this submitted frame, even when the game is recording the next scene.
+    void SceneRenderer::DrawIndependentOverlay(ICommandBuffer& commandBuffer, ITexture* target)
+    {
+        const auto& desc = _presentFrame.Scene->GetDesc();
+        auto uniforms = OverlayUniforms{ Vector2(1.0f / desc.Width, 1.0f / desc.Height) };
+        commandBuffer.PushUniforms(RHI::ShaderStage::Vertex, 0, &uniforms, sizeof(uniforms));
+
+        auto colorTarget = ColorTargetInfo{};
+        colorTarget.Texture = target;
+        colorTarget.Load = LoadOp::DontCare;
+        auto* renderPass = commandBuffer.BeginRenderPass(&colorTarget, 1, nullptr);
+        DrawSmaaBlend(commandBuffer, *renderPass, _presentFrame.Scene.get(), _presentFrame.Weights, _presentFrame.SmaaMode, true);
+
+        auto vertices = BufferBinding{ _presentFrame.Vertices.Buffer.get(), 0 };
+        IGraphicsPipeline* lastPipeline = nullptr;
+        for (auto draw = _presentFrame.Draws.begin() + 1; draw != _presentFrame.Draws.end(); ++draw)
+            DrawOverlayQuad(commandBuffer, *renderPass, *draw, vertices, lastPipeline);
+
+        commandBuffer.EndRenderPass();
+    }
+
     // Quad runs up to the next object range, in one pass; returns the index of the first draw not drawn.
-    int SceneRenderer::DrawOverlayQuads(ICommandBuffer& commandBuffer, int firstDraw, bool isFirstPass)
+    int SceneRenderer::DrawOverlayQuads(ICommandBuffer& commandBuffer, int firstDraw, bool isFirstPass, bool resolveSmaa)
     {
         // Object passes overwrite vertex slot 0.
         const auto& desc = _finalTarget->GetDesc();
@@ -582,39 +624,25 @@ namespace TEN::Renderer::Backend
 
         auto colorTarget = ColorTargetInfo{};
         colorTarget.Texture = _finalTarget.get();
-        colorTarget.Load = isFirstPass ? LoadOp::Clear : LoadOp::Load;
+        colorTarget.Load = resolveSmaa ? LoadOp::DontCare : (isFirstPass ? LoadOp::Clear : LoadOp::Load);
         colorTarget.ClearColor[3] = 1.0f;
 
         auto* renderPass = commandBuffer.BeginRenderPass(&colorTarget, 1, nullptr);
         auto vertexBinding = BufferBinding{ _overlayVertexBuffer.Buffer.get(), 0 };
 
-        const IGraphicsPipeline* lastPipeline = nullptr;
-        int drawIndex = firstDraw;
+        IGraphicsPipeline* lastPipeline = nullptr;
+        if (resolveSmaa)
+            DrawDeferredSmaa(commandBuffer, *renderPass);
+
+        int drawIndex = firstDraw + (resolveSmaa ? 1 : 0);
         for (; drawIndex < (int)_overlayDraws.size(); drawIndex++)
         {
             const auto& draw = _overlayDraws[drawIndex];
             if (draw.IsObjects)
                 break;
 
-            // Bars and the RCAS background have dedicated pipelines; everything else is picked by blend mode.
-            auto* pipeline = draw.IsBar ? _overlayBarPipeline.get() : (draw.IsSharpened ? _rcasPipeline.get() : GetOverlayPipeline(draw.BlendMode));
-            if (pipeline != lastPipeline)
-            {
-                renderPass->BindPipeline(pipeline);
-                renderPass->BindVertexBuffers(0, &vertexBinding, 1);
-                lastPipeline = pipeline;
-            }
-
-            if (draw.IsBar)
-                commandBuffer.PushUniforms(RHI::ShaderStage::Pixel, 0, &draw.Bar, sizeof(draw.Bar));
-            else if (draw.IsSharpened)
-                PushRcasUniforms(commandBuffer);
-
-            auto binding = TextureSamplerBinding{ draw.Texture, _linearClampSampler.get() };
-            renderPass->BindPixelSamplers(0, &binding, 1);
-
+            DrawOverlayQuad(commandBuffer, *renderPass, draw, vertexBinding, lastPipeline);
             CountDraw(DrawCategory::Overlay, draw.VertexCount / 3);
-            renderPass->Draw(draw.VertexCount, 1, draw.FirstVertex, 0);
         }
 
         commandBuffer.EndRenderPass();
@@ -713,6 +741,11 @@ namespace TEN::Renderer::Backend
     {
         commandBuffer.PushDebugGroup("Overlay");
 
+        // At full brightness the resolve itself can draw the scene background.
+        bool resolveSmaa = _deferredSmaaWeights != nullptr && _hasScene && ui.BackgroundFade == 1.0f;
+        if (_deferredSmaaWeights != nullptr && ui.BackgroundFade > 0.0f && !resolveSmaa)
+            ResolveDeferredSmaa(commandBuffer);
+
         int drawIndex = 0;
         bool isFirstPass = true;
         bool isFirstObjectPass = true;
@@ -727,7 +760,7 @@ namespace TEN::Renderer::Backend
             }
             else
             {
-                drawIndex = DrawOverlayQuads(commandBuffer, drawIndex, isFirstPass);
+                drawIndex = DrawOverlayQuads(commandBuffer, drawIndex, isFirstPass, resolveSmaa && isFirstPass);
             }
 
             isFirstPass = false;

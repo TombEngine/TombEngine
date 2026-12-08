@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <vector>
 
 namespace TEN::Renderer::VolumetricCloud
@@ -26,6 +27,18 @@ namespace TEN::Renderer::VolumetricCloud
 		int                        Worley2DResolution = 0;
 
 		// Called once from Renderer::InitializeVolumetricClouds().
-		void Initialize();
+        void Initialize();
+
+        static constexpr auto COVERAGE_CLUSTER_SPLIT = 0.94f;
+
+        // Upper bound on the windward value sample in cells with high Perlin coverage.
+        float GetMaxWindwardNoise(float windX, float windZ) const;
+
+    private:
+        static constexpr auto WINDWARD_OFFSET_RADIUS = 5;
+        static constexpr auto WINDWARD_OFFSET_COUNT = 2 * WINDWARD_OFFSET_RADIUS + 1;
+        std::array<unsigned short, WINDWARD_OFFSET_COUNT * WINDWARD_OFFSET_COUNT> _maxWindwardNoise = {};
+
+        void BuildWindwardBounds();
 	};
 }
