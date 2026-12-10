@@ -6,6 +6,37 @@ namespace TEN::Renderer::ConstantBuffers
 {
 	using namespace TEN::Math::Library;
 
+	// Values derived from the density parameters of one cloud preset, so the raymarch reads them from the
+	// uniform block instead of keeping them live across its loop. Must match AltoDensityTerms in HLSL.
+	struct alignas(16) CAltoDensityTerms
+	{
+		float BaseScale;
+		float FbmShapeScale;
+		float CurlAmplitude;
+		float IsSingleOctave;
+		//--
+		Vector4 OctaveAmplitudes;
+		//--
+		float OctaveAmplitude4;
+		float DensityShiftScale;
+		float SwellTerm;
+		float EvolutionStrength;
+		//--
+		float BottomDepthRange;
+		float BottomFadeRange;
+		float BottomFadeEnd;
+		float CovSoftLodScale;
+		//--
+		Vector2 BottomAdvection;
+		float CovSoftMinBase;
+		float CovSoftMinLod;
+		//--
+		float HorizonThinScale;
+		float ClusterScale;
+		float TermsPad0;
+		float TermsPad1;
+	};
+
 	// Volumetric cloud uniform block of one layer, filled by UpdateVolumetricCloudBuffer, copied into its
 	// Backend::CloudLayerDraw and pushed by the scene renderer as pixel uniforms of the cloud passes.
 	// Must match CBVolumetricCloud.hlsli layout exactly.
@@ -199,5 +230,38 @@ namespace TEN::Renderer::ConstantBuffers
 		// Clouds are at infinite distance so only camera rotation matters.
 		// Used to reproject history buffer UVs when the camera has rotated.
 		Matrix PrevViewProjection;
+		//--
+		// Rows 36-42 - Frame constants derived on the CPU, read by the raymarch instead of being recomputed per sample.
+		Vector3 AltoLitColor;
+		float   AltoDirectScale;
+		//--
+		float AltoAmbientTerm;
+		float AltoSilverScale;
+		float AltoForwardTerm;
+		float SubJitterScale;
+		//--
+		float LodNear;
+		float LodInvRange;
+		float AltoHorizonEdge;
+		float AltoInvActiveRange;
+		//--
+		Vector3 AltoAdvection;
+		float   TemporalStableAlphaLow;
+		//--
+		Vector3 AltoFbmAdvection;
+		float   TemporalStableAlphaHigh;
+		//--
+		Vector2 CurlLowOffset;
+		Vector2 CurlLowFlow;
+		//--
+		Vector2 CurlMidFlow;
+		Vector2 CurlHighFlow;
+		//--
+		// Rows 43-54 - Density terms of the layer preset and of the morph source preset.
+		CAltoDensityTerms AltoTerms;
+		CAltoDensityTerms MorphSrcTerms;
 	};
+
+	static_assert(sizeof(CAltoDensityTerms) == 96, "CAltoDensityTerms must match AltoDensityTerms in HLSL.");
+	static_assert(sizeof(CVolumetricCloudBuffer) == 576 + 112 + 192, "CVolumetricCloudBuffer must match CBVolumetricCloud.hlsli.");
 }

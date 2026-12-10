@@ -28,26 +28,41 @@ namespace TEN::Renderer::Backend
     bool SceneRenderer::CreateCloudResources()
     {
         _cloudVertexShader = LoadShader(*_device, _shaderDirectory, "VolumetricClouds", "VS");
-        _cloudRaymarchPixelShader = LoadShader(*_device, _shaderDirectory, "VolumetricClouds", "PS");
         _cloudCompositePixelShader = LoadShader(*_device, _shaderDirectory, "VolumetricClouds", "PSCloudComposite");
         _cloudOcclusionPixelShader = LoadShader(*_device, _shaderDirectory, "VolumetricClouds", "PSCloudOcclusion");
-        if (_cloudVertexShader == nullptr || _cloudRaymarchPixelShader == nullptr || _cloudCompositePixelShader == nullptr ||
-            _cloudOcclusionPixelShader == nullptr)
-        {
+        if (_cloudVertexShader == nullptr || _cloudCompositePixelShader == nullptr || _cloudOcclusionPixelShader == nullptr)
             return false;
-        }
 
         // Both passes are opaque fullscreen triangles: the composite shader blends with its copy of the scene.
         auto desc = GraphicsPipelineDesc{};
         desc.VertexShader = _cloudVertexShader.get();
-        desc.PixelShader = _cloudRaymarchPixelShader.get();
         desc.Rasterizer.Cull = RHI::CullMode::None;
         desc.DepthStencil.EnableDepthTest = false;
         desc.DepthStencil.EnableDepthWrite = false;
         desc.NumColorTargets = 1;
         desc.ColorTargets[0].Format = PixelFormat::RGBA16Float;
         desc.Name = "Clouds.Raymarch";
-        _cloudRaymarchPipeline = _device->CreateGraphicsPipeline(desc);
+
+        // Same order as the options of the raymarch TEN_SHADER line, which name the compiled variants.
+        constexpr const char* RAYMARCH_OPTION_NAMES[] = { "CLOUD_LOW_QUALITY", "CLOUD_NO_LIGHTNING", "CLOUD_NO_MORPH" };
+        for (int variant = 0; variant < CLOUD_RAYMARCH_VARIANT_COUNT; variant++)
+        {
+            auto name = std::string();
+            for (int option = 0; option < (int)std::size(RAYMARCH_OPTION_NAMES); option++)
+            {
+                if (variant & (1 << option))
+                    name += (name.empty() ? "" : ".") + std::string(RAYMARCH_OPTION_NAMES[option]);
+            }
+
+            _cloudRaymarchPixelShaders[variant] = LoadShader(*_device, _shaderDirectory, "VolumetricClouds", "PS", name);
+            if (_cloudRaymarchPixelShaders[variant] == nullptr)
+                return false;
+
+            desc.PixelShader = _cloudRaymarchPixelShaders[variant].get();
+            _cloudRaymarchPipelines[variant] = _device->CreateGraphicsPipeline(desc);
+            if (_cloudRaymarchPipelines[variant] == nullptr)
+                return false;
+        }
 
         desc.PixelShader = _cloudCompositePixelShader.get();
         desc.ColorTargets[0].Format = SCENE_COLOR_FORMAT;
@@ -77,8 +92,7 @@ namespace TEN::Renderer::Backend
         samplerDesc.Name = "LinearWrap";
         _linearWrapSampler = _device->CreateSampler(samplerDesc);
 
-        return (_cloudRaymarchPipeline != nullptr && _cloudCompositePipeline != nullptr && _cloudOcclusionPipeline != nullptr &&
-                _linearWrapSampler != nullptr);
+        return (_cloudCompositePipeline != nullptr && _cloudOcclusionPipeline != nullptr && _linearWrapSampler != nullptr);
     }
 
     // Square or cubic noise texture of the given size, uploaded from data.
@@ -299,6 +313,26 @@ namespace TEN::Renderer::Backend
         commandBuffer.PopDebugGroup();
     }
 
+    // Raymarch shader variant of a layer: features its uniforms switch off are compiled out, see VolumetricCloudsCore.hlsli.
+    static int GetCloudRaymarchVariant(const ConstantBuffers::CVolumetricCloudBuffer& uniforms)
+    {
+        constexpr auto VARIANT_LOW_QUALITY  = 1 << 0;
+        constexpr auto VARIANT_NO_LIGHTNING = 1 << 1;
+        constexpr auto VARIANT_NO_MORPH     = 1 << 2;
+
+        int variant = 0;
+        if (uniforms.QualityLevel < 0.5f)
+            variant |= VARIANT_LOW_QUALITY;
+
+        if (uniforms.LightningEnabled == 0)
+            variant |= VARIANT_NO_LIGHTNING;
+
+        if (uniforms.MorphActive <= 0.5f)
+            variant |= VARIANT_NO_MORPH;
+
+        return variant;
+    }
+
     // Pass 1: the current target becomes the history of the temporal reprojection, then the layer is raymarched.
     void SceneRenderer::RaymarchCloudLayer(ICommandBuffer& commandBuffer, const CloudLayerDraw& draw)
     {
@@ -313,7 +347,7 @@ namespace TEN::Renderer::Backend
         colorTarget.Load = LoadOp::Clear;
 
         auto* renderPass = commandBuffer.BeginRenderPass(&colorTarget, 1, nullptr);
-        renderPass->BindPipeline(_cloudRaymarchPipeline.get());
+        renderPass->BindPipeline(_cloudRaymarchPipelines[GetCloudRaymarchVariant(draw.Uniforms)].get());
 
         TextureSamplerBinding bindings[5] =
         {

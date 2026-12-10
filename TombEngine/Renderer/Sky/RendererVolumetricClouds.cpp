@@ -98,6 +98,104 @@ namespace TEN::Renderer
         return maxDensity + DENSITY_MARGIN < std::min(lowThreshold, highThreshold);
     }
 
+	// Derives the density terms of one cloud preset, following EvalAltoDensityCore, AltoBottomFade and FBMAlto5
+	// in VolumetricCloudsCore.hlsli. Needs AltoAdvection, AltoFbmScale, Absorption, CurlWarpStrength and
+	// FlowAccumOffset of the buffer.
+	static CAltoDensityTerms GetAltoDensityTerms(const CVolumetricCloudBuffer& cloud, float cloudSize, float fbmGain,
+	                                             float billowStrength, float bottomSoftness, float zenithBias, float evolutionSpeed)
+	{
+		auto terms = CAltoDensityTerms{};
+
+		terms.BaseScale = 0.001f * cloudSize;
+		terms.FbmShapeScale = terms.BaseScale * cloud.AltoFbmScale;
+		terms.CurlAmplitude = Lerp(0.85f, 0.40f, evolutionSpeed * 0.25f) * cloud.CurlWarpStrength;
+		terms.IsSingleOctave = (fbmGain == 0.0f && billowStrength >= 0.0f && billowStrength <= 1.0f) ? 1.0f : 0.0f;
+
+		// High gain damps only octaves 3 and 4, so the large cloud masses stay unchanged.
+		float fineGainFade = std::clamp((fbmGain - 0.38f) * 3.0f, 0.0f, 1.0f);
+		float amplitudes[5];
+		float amplitude = 0.5f;
+		for (int i = 0; i < 5; i++)
+		{
+			amplitudes[i] = amplitude;
+			amplitude *= fbmGain;
+		}
+
+		terms.OctaveAmplitudes = Vector4(amplitudes[0], amplitudes[1], amplitudes[2], amplitudes[3] * Lerp(1.0f, 0.60f, fineGainFade));
+		terms.OctaveAmplitude4 = amplitudes[4] * Lerp(1.0f, 0.25f, fineGainFade);
+
+		terms.DensityShiftScale = -zenithBias * 0.4f;
+		terms.SwellTerm = std::sin(cloud.FlowAccumOffset * 0.25f) * (0.08f * std::clamp(evolutionSpeed * 0.5f + 0.1f, 0.0f, 1.0f));
+		terms.EvolutionStrength = std::clamp(evolutionSpeed * 2.0f, 0.0f, 1.0f);
+
+		terms.BottomDepthRange = bottomSoftness * 0.35f;
+		terms.BottomFadeRange = 0.03f + (0.30f - 0.03f) * bottomSoftness;
+		terms.BottomFadeEnd = 0.05f + terms.BottomDepthRange + terms.BottomFadeRange;
+		if (terms.BaseScale != 0.0f)
+			terms.BottomAdvection = Vector2(cloud.AltoAdvection.x, cloud.AltoAdvection.z) / terms.BaseScale;
+
+		float absorptionEdgeFactor = Lerp(1.0f, 2.25f, (cloud.Absorption - 0.5f) * 0.25f);
+		float sizeFactor = std::clamp(cloudSize - 0.5f, 0.0f, 1.0f);
+		terms.CovSoftMinBase = (0.014f + std::clamp(evolutionSpeed * 0.20f, 0.0f, 1.0f) * 0.010f) * absorptionEdgeFactor;
+		terms.CovSoftMinLod = 0.012f * absorptionEdgeFactor;
+		terms.CovSoftLodScale = 1.5f * sizeFactor;
+		terms.HorizonThinScale = sizeFactor * 0.28f;
+		terms.ClusterScale = sizeFactor * 0.22f;
+		return terms;
+	}
+
+	// Derives the frame constants that RaymarchClouds and EvalAltoDensityCore would otherwise compute from other
+	// uniforms and keep live across the raymarch loop.
+	static void SetCloudDerivedTerms(CVolumetricCloudBuffer& cloud)
+	{
+		float sunFade = std::clamp(cloud.SunElevation * 6.0f + 0.5f, 0.0f, 1.0f);
+		sunFade *= sunFade;
+		float lightScale = std::max(sunFade, cloud.CloudMoonLightFactor) * cloud.CloudSunLightIntensity;
+		float twilightBoost = std::clamp(1.0f - std::abs(cloud.SunElevation) * 8.0f, 0.0f, 1.0f) * cloud.CloudTwilightAmbient;
+		float nightBase = Lerp(cloud.CloudNightAmbient, 0.0f, cloud.SunElevation * 4.0f);
+
+		cloud.AltoLitColor = Vector3::Lerp(cloud.LightColor, cloud.LightColor * Vector3(1.0f, 0.88f, 0.65f), cloud.CloudSunWarmthInfluence * sunFade);
+		cloud.AltoDirectScale = cloud.AltoCloudBrightness * lightScale;
+		cloud.AltoAmbientTerm = (twilightBoost + nightBase) * std::max(cloud.CloudAmbientIntensity, 0.001f);
+		cloud.AltoSilverScale = cloud.CloudSilverliningStrength * 0.25f * lightScale;
+		cloud.AltoForwardTerm = cloud.CloudForwardScatterStrength * 0.12f * lightScale;
+
+		float subJitterMin = Lerp(0.22f, 0.55f, (cloud.AltoThickness - 2600.0f) / 2200.0f);
+		float subFbmDamp = Lerp(0.28f, 0.04f, (cloud.AltoFbmGain - 0.30f) * 2.2f);
+		cloud.SubJitterScale = Lerp(subJitterMin, 0.7f, (cloud.AltoJitterAbsCap - 0.2f) * 2.5f) * subFbmDamp;
+
+		float lodNear = std::max(cloud.CloudBottomHeight, 1.0f);
+		float lodFar = std::max(cloud.CloudBottomHeight * 6.0f, lodNear + 1.0f);
+		float horizonEdge = std::clamp(cloud.HorizonFade * 0.10f + cloud.DistanceFade * 0.06f, 0.0f, 1.0f);
+		cloud.LodNear = lodNear;
+		cloud.LodInvRange = 1.0f / (lodFar - lodNear);
+		cloud.AltoHorizonEdge = horizonEdge;
+		cloud.AltoInvActiveRange = 1.0f / std::max(0.65f - horizonEdge, 0.05f);
+
+		// Evolution moves perpendicular to the wind, see EvalAltoDensityCore.
+		auto wind = cloud.WindDirection;
+		cloud.AltoAdvection = Vector3(wind.x * cloud.WindSpeed - wind.y * cloud.EvoAccumOffset, 0.0f,
+		                              wind.y * cloud.WindSpeed + wind.x * cloud.EvoAccumOffset);
+		cloud.AltoFbmAdvection = Vector3(wind.x * cloud.WindAccumOffsetScaled - wind.y * cloud.EvoAccumOffsetScaled, 0.0f,
+		                                 wind.y * cloud.WindAccumOffsetScaled + wind.x * cloud.EvoAccumOffsetScaled);
+
+		// A high blend factor means the history diverges from the frame, so fewer pixels count as stable.
+		float stableMargin = std::clamp((cloud.TemporalBlendFactor - 0.3f) / 0.5f, 0.0f, 1.0f);
+		cloud.TemporalStableAlphaLow = Lerp(cloud.TemporalAlphaLow, 0.0f, stableMargin);
+		cloud.TemporalStableAlphaHigh = Lerp(cloud.TemporalAlphaHigh, 1.0f, stableMargin);
+
+		float flowTime = cloud.FlowAccumOffset;
+		cloud.CurlLowOffset = Vector2(3.17f, 7.63f) + wind * (flowTime * 0.03f);
+		cloud.CurlLowFlow = Vector2(0.7f, 0.5f) * (flowTime * 0.35f);
+		cloud.CurlMidFlow = Vector2(0.9f, 0.6f) * (flowTime * 0.75f);
+		cloud.CurlHighFlow = Vector2(1.2f, 0.8f) * (flowTime * 1.80f);
+
+		cloud.AltoTerms = GetAltoDensityTerms(cloud, cloud.AltoCloudSize, cloud.AltoFbmGain, cloud.AltoBillowStrength,
+		                                      cloud.AltoBottomSoftness, cloud.AltoZenithBias, cloud.EvolutionSpeed);
+		cloud.MorphSrcTerms = GetAltoDensityTerms(cloud, cloud.MorphSrcCloudSize, cloud.MorphSrcFbmGain, cloud.MorphSrcBillowStr,
+		                                          cloud.MorphSrcBottomSoft, cloud.MorphSrcZenithBias, cloud.MorphSrcEvolutionSpd);
+	}
+
 	void Renderer::UpdateVolumetricCloudBuffer(const CloudRenderSettings& settings,
 	                                             const CloudRuntimeState& runtimeState,
 	                                             RenderView& view)
@@ -567,6 +665,8 @@ namespace TEN::Renderer
 				}
 			}
 		}
+
+		SetCloudDerivedTerms(_stVolumetricCloud);
 	}
 
 	// ========================================================================

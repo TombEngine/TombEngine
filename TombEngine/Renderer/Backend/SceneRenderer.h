@@ -915,11 +915,12 @@ namespace TEN::Renderer::Backend
 
         // Volumetric cloud layers replayed from the frontend draws.
         static constexpr auto CLOUD_LAYER_COUNT = 2;
+        static constexpr auto CLOUD_RAYMARCH_VARIANT_COUNT = 8;
 
         std::unique_ptr<RHI::IShader>           _cloudVertexShader                     = nullptr;
-        std::unique_ptr<RHI::IShader>           _cloudRaymarchPixelShader              = nullptr;
+        std::unique_ptr<RHI::IShader>           _cloudRaymarchPixelShaders[CLOUD_RAYMARCH_VARIANT_COUNT] = {};
         std::unique_ptr<RHI::IShader>           _cloudCompositePixelShader             = nullptr;
-        std::unique_ptr<RHI::IGraphicsPipeline> _cloudRaymarchPipeline                 = nullptr;
+        std::unique_ptr<RHI::IGraphicsPipeline> _cloudRaymarchPipelines[CLOUD_RAYMARCH_VARIANT_COUNT] = {};
         std::unique_ptr<RHI::IGraphicsPipeline> _cloudCompositePipeline                = nullptr;
         std::unique_ptr<RHI::IShader>           _cloudOcclusionPixelShader             = nullptr;
         std::unique_ptr<RHI::IGraphicsPipeline> _cloudOcclusionPipeline                = nullptr;

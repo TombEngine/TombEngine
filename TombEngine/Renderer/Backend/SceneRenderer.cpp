@@ -167,11 +167,15 @@ namespace TEN::Renderer::Backend
         _godRayVertexShader = nullptr;
         _godRayPixelShader = nullptr;
         _godRayCompositePixelShader = nullptr;
-        _cloudRaymarchPipeline = nullptr;
+        for (auto& pipeline : _cloudRaymarchPipelines)
+            pipeline = nullptr;
+
         _cloudCompositePipeline = nullptr;
         _cloudOcclusionPipeline = nullptr;
         _cloudVertexShader = nullptr;
-        _cloudRaymarchPixelShader = nullptr;
+        for (auto& shader : _cloudRaymarchPixelShaders)
+            shader = nullptr;
+
         _cloudCompositePixelShader = nullptr;
         _cloudOcclusionPixelShader = nullptr;
         _linearWrapSampler = nullptr;

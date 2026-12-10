@@ -1,5 +1,5 @@
 // TEN_SHADER: Vertex VS samplers=0 storage_textures=0 storage_buffers=0 uniform_buffers=0
-// TEN_SHADER: Pixel PS samplers=5 storage_textures=0 storage_buffers=0 uniform_buffers=4
+// TEN_SHADER: Pixel PS samplers=5 storage_textures=0 storage_buffers=0 uniform_buffers=4 options=CLOUD_LOW_QUALITY,CLOUD_NO_LIGHTNING,CLOUD_NO_MORPH
 // TEN_SHADER: Pixel PSCloudComposite samplers=2 storage_textures=0 storage_buffers=0 uniform_buffers=4
 // TEN_SHADER: Pixel PSCloudOcclusion samplers=5 storage_textures=0 storage_buffers=0 uniform_buffers=4
 

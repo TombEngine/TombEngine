@@ -7,6 +7,30 @@
 // PSCloudOcclusion estimates how much the sun is hidden. All positions are in world units, Y-down:
 // clouds above the camera have a lower Y.
 
+// Variants of the raymarch pixel shader, chosen by the scene renderer from the uniforms of the layer.
+// Code that a uniform switches off still costs registers across the raymarch loop on Vulkan and
+// D3D12, whose drivers do not specialize the shader on the uniform values as DX11 does, so features
+// that are off are compiled out: lightning (CLOUD_NO_LIGHTNING), the morph between two presets
+// (CLOUD_NO_MORPH) and the Low quality paths (CLOUD_LOW_QUALITY, QualityLevel 0). The other pixel
+// shaders are compiled without options and test the uniforms.
+#ifdef CLOUD_LOW_QUALITY
+    #define IS_LOW_QUALITY true
+#else
+    #define IS_LOW_QUALITY false
+#endif
+
+#ifdef CLOUD_NO_LIGHTNING
+    #define IS_LIGHTNING_ENABLED false
+#else
+    #define IS_LIGHTNING_ENABLED (LightningEnabled != 0)
+#endif
+
+#ifdef CLOUD_NO_MORPH
+    #define IS_MORPH_ACTIVE false
+#else
+    #define IS_MORPH_ACTIVE (MorphActive > 0.5f)
+#endif
+
 // ===========================================================================
 // Noise functions purely procedural, no texture lookups
 // ===========================================================================
@@ -268,13 +292,13 @@ float FBMLowFreq(float3 p, float lod)
 // small position changes cause rapid noise-value changes in fine octaves -
 // pushing thin cloud edges across the coverage threshold every few frames.
 // Coarse octaves are unaffected (they have large wavelengths that don't alias).
-float FBMAlto5(float3 p, float3 p_stable, float3 advect, float lacunarity, float gain, float billowBlend, float lod)
+// amplitudes and amplitude4 are the octave amplitudes from the CPU (AltoDensityTerms), with the fine octave damping.
+float FBMAlto5(float3 p, float3 p_stable, float3 advect, float lacunarity, float4 amplitudes, float amplitude4,
+               float billowBlend, float lod)
 {
     float v          = 0.0f;
-    float a          = 0.5f;
     float3 s         = p;
     float3 s_stable  = p_stable;
-    float fineGainFade = saturate((gain - 0.38f) * 3.0f);
 
     [unroll]
     for (int oct = 0; oct < 5; oct++)
@@ -290,12 +314,7 @@ float FBMAlto5(float3 p, float3 p_stable, float3 advect, float lacunarity, float
         else if (oct == 3) octWeight = max(saturate(1.0f - lod * 1.5f), 0.15f);
         else               octWeight = saturate(1.0f - lod * 2.0f);
 
-        // High FBM gain amplifies the finest Alto octaves into moving micro-detail.
-        // Dampen only octaves 3-4 so the large cloud masses remain unchanged.
-        if (oct == 3)
-            octWeight *= lerp(1.0f, 0.60f, fineGainFade);
-        else if (oct == 4)
-            octWeight *= lerp(1.0f, 0.25f, fineGainFade);
+        float a = (oct == 4) ? amplitude4 : amplitudes[min(oct, 3)];
 
         // Fine octaves (3-4) use the stable (pre-curl) position to avoid
         // flickering at thin cloud edges. Coarse octaves use the curl-deformed
@@ -318,7 +337,6 @@ float FBMAlto5(float3 p, float3 p_stable, float3 advect, float lacunarity, float
 
         s        *= lacunarity;
         s_stable *= lacunarity;
-        a        *= gain;
     }
     return v;
 }
@@ -331,10 +349,9 @@ float FBMAlto5(float3 p, float3 p_stable, float3 advect, float lacunarity, float
 //
 // Does NOT use the split curled/stable position all 3 octaves use the same
 // position since the fine-octave flickering fix is irrelevant for dissolving clouds.
-float FBMAlto3(float3 p, float3 advect, float lacunarity, float gain, float billowBlend, float lod)
+float FBMAlto3(float3 p, float3 advect, float lacunarity, float4 amplitudes, float billowBlend, float lod)
 {
     float v  = 0.0f;
-    float a  = 0.5f;
     float3 s = p;
 
     [unroll]
@@ -348,9 +365,8 @@ float FBMAlto3(float3 p, float3 advect, float lacunarity, float gain, float bill
         float valN = pN;
         float bilN = abs(pN * 2.0f - 1.0f);
 
-        v += a * octWeight * lerp(valN, bilN, billowBlend);
+        v += amplitudes[oct] * octWeight * lerp(valN, bilN, billowBlend);
         s *= lacunarity;
-        a *= gain;
     }
     return v;
 }
@@ -526,41 +542,35 @@ float DriftOutFactor(float2 skyPosXZ)
 // ===========================================================================
 
 // Density shaping parameters of one cloud preset. Mirrors the Alto* uniforms and the EvolutionSpeed, so
-// that two presets can be evaluated at once while morphing from one to the other.
+// that two presets can be evaluated at once while morphing from one to the other. Terms holds the values
+// the CPU derives from them (AltoTerms or MorphSrcTerms).
 struct AltoDensityParams
 {
-    float CloudSize;     // AltoCloudSize      - feature scale multiplier
     float CloudAmount;   // AltoCloudAmount    - coverage/fill control
     float BillowStr;     // AltoBillowStrength - billow vs smooth FBM
     float CovSoftWidth;  // AltoCovSoftWidth   - coverage soft-threshold width
     float FbmLac;        // AltoFbmLacunarity  - FBM frequency ratio
-    float FbmGain;       // AltoFbmGain        - FBM amplitude scaling
-    float FbmScale;      // AltoFbmScale       - FBM input pre-scale (2.032=reference)
     float BottomSoft;    // AltoBottomSoftness  - organic bottom shaping
     float ZenithBias;    // AltoZenithBias     - sky-height distribution bias
     float EvolutionSpd;  // EvolutionSpeed     - formation cycling rate
+    AltoDensityTerms Terms;
 };
 
 static const float ALTO_CROWN_END = 0.90f;
 
 // Evaluate the bottom fade before sampling FBM. The noise only matters where the fade can be below one.
-float AltoBottomFade(float3 skyPos, float3 advection, float baseScale, float softness, float height, float lod)
+float AltoBottomFade(float3 skyPos, AltoDensityParams ap, float height, float lod)
 {
-    if (softness <= 0.001f)
+    if (ap.BottomSoft <= 0.001f || height >= ap.Terms.BottomFadeEnd)
         return 1.0f;
 
-    float depthRange = softness * 0.35f;
-    float fadeRange = lerp(0.03f, 0.30f, softness);
-    if (height >= 0.05f + depthRange + fadeRange)
-        return 1.0f;
-
-    float2 pos = skyPos.xz + advection.xz / baseScale;
+    float2 pos = skyPos.xz + ap.Terms.BottomAdvection;
     float coarse = TexValueXZ(pos * 0.000045f);
     float detail = coarse;
     if (lod < 0.5f)
         detail = TexValueXZ(pos * 0.00012f);
-    float threshold = 0.05f + saturate(coarse * 0.65f + detail * 0.35f) * depthRange;
-    return smoothstep(threshold, threshold + fadeRange, height);
+    float threshold = 0.05f + saturate(coarse * 0.65f + detail * 0.35f) * ap.Terms.BottomDepthRange;
+    return smoothstep(threshold, threshold + ap.Terms.BottomFadeRange, height);
 }
 
 float GetAltoCoverageThreshold(float clusterNoise, float densityShift, AltoDensityParams ap)
@@ -573,19 +583,16 @@ float GetAltoCoverageThreshold(float clusterNoise, float densityShift, AltoDensi
 }
 
 // Bound the remaining coverage effects when only the first Perlin octave has nonzero weight.
-bool IsZeroGainSampleEmpty(float threshold, float distanceLod, float evolutionSpeed)
+bool IsZeroGainSampleEmpty(float threshold, float distanceLod, AltoDensityParams ap)
 {
     float maxDensity = 1.0f - 0.5f / (1.30f * (1.0f + lerp(0.15f, 0.0f, distanceLod)));
-    if (evolutionSpeed > 0.001f && distanceLod < 0.6f)
-    {
-        float swell = abs(sin(FlowAccumOffset * 0.25f)) * (0.08f * saturate(evolutionSpeed * 0.5f + 0.1f));
-        threshold = saturate(threshold - swell);
-    }
+    if (ap.EvolutionSpd > 0.001f && distanceLod < 0.6f)
+        threshold = saturate(threshold - abs(ap.Terms.SwellTerm));
 
     // When horizon thinning saturates, its cluster subtraction can reach 0.22 but cannot go below 0.78.
     threshold = min(threshold, 0.78f);
-    if (evolutionSpeed > 0.001f && distanceLod < 0.5f)
-        threshold *= 1.0f - 0.14f * saturate(evolutionSpeed * 2.0f);
+    if (ap.EvolutionSpd > 0.001f && distanceLod < 0.5f)
+        threshold *= 1.0f - 0.14f * ap.Terms.EvolutionStrength;
 
     return maxDensity + 0.001f < threshold;
 }
@@ -615,23 +622,19 @@ float EvalAltoDensityCore(float3 skyPos, float heightFrac, float skyH,
         return 0.0f;
 
     // --- Sky-height redistribution (bias-based) ---
-    float horizonEdge = saturate(HorizonFade * 0.10f + DistanceFade * 0.06f);
-    static const float zenithEdge = 0.65f;
-    float activeRange = max(zenithEdge - horizonEdge, 0.05f);
+    // The redistribution runs from AltoHorizonEdge to the zenith edge at 0.65.
     float biasFactor;
     {
-        float t = saturate((skyH - horizonEdge) / activeRange);
+        float t = saturate((skyH - AltoHorizonEdge) * AltoInvActiveRange);
         float s = t * t * (3.0f - 2.0f * t);
         biasFactor = s * 2.0f - 1.0f;
     }
 
-    float densityShift = -ap.ZenithBias * biasFactor * 0.4f;
-
-    float baseScale = 0.001f * ap.CloudSize;
+    float densityShift = ap.Terms.DensityShiftScale * biasFactor;
 
     // --- Global advection ---
-    float3 windOfs = float3(WindDirection.x, 0.0f, WindDirection.y) * WindSpeed;
-
+    // AltoAdvection is the wind offset plus the evolution offset described below.
+    //
     // --- Evolution-driven formation scrolling ---
     // EvoAccumOffset is pre-integrated in the renderer (like WindSpeed/WindAccumOffset),
     // so it never decreases even when EvolutionSpeed transitions to a lower value.
@@ -645,14 +648,11 @@ float EvalAltoDensityCore(float3 skyPos, float heightFrac, float skyH,
     // ("time-lapse"), and on the reverse transition it appears to drift
     // against the wind as the curl-warp untwists. With a perpendicular evoDir,
     // wind-direction speed stays = global WindSpeed regardless of EvSpd.
-    float3 evoDir = float3(-WindDirection.y, 0.0f, WindDirection.x);
-    float3 evoOfs = evoDir * EvoAccumOffset;
-
-    float bottomFade = AltoBottomFade(skyPos, windOfs + evoOfs, baseScale, ap.BottomSoft, heightFrac, distLOD);
+    float bottomFade = AltoBottomFade(skyPos, ap, heightFrac, distLOD);
     if (bottomFade <= 0.0f)
         return 0.0f;
 
-    float3 p = skyPos * baseScale + windOfs + evoOfs;
+    float3 p = skyPos * ap.Terms.BaseScale + AltoAdvection;
 
     // Save the pre-curl position. Curl deformation shifts p in world (scaled)
     // space, which gets amplified by lacunarity^3,4 for fine FBM octaves.
@@ -674,11 +674,9 @@ float EvalAltoDensityCore(float3 skyPos, float heightFrac, float skyH,
     // CloudTime*ap.EvolutionSpd*0.16 prevents the curl warp and windBias from
     // reversing when EvolutionSpeed transitions to a lower value (e.g. 1.013->0
     // on RainSnowOvercast->Altocumulus), which previously caused visible
-    // backwards cloud-feature drift.
-    float flowTime = FlowAccumOffset;
+    // backwards cloud-feature drift. The CPU derives the flow offsets of each band (CurlLowOffset and the
+    // Curl*Flow values, scaled here by the height flow) and the evolution-damped amplitude from it.
     float heightFlow = lerp(1.0f, 0.65f, saturate(heightFrac));
-    float2 windBias = WindDirection * flowTime * 0.03f;
-    float curlDamp = lerp(0.85f, 0.40f, saturate(ap.EvolutionSpd * 0.25f));
 
     // Curl warp: only executed when CurlWarpStrength > 0. At exactly 0.0 the entire
     // domain-warp is bypassed so clouds are shaped purely by FBM/Worley (no organic
@@ -689,12 +687,11 @@ float EvalAltoDensityCore(float3 skyPos, float heightFrac, float skyH,
     // ValueNoise3D calls per sample at medium-to-far range.
     if (CurlWarpStrength > 0.001f && distLOD < 0.45f)
     {
-        float curlAmp = curlDamp * CurlWarpStrength;
+        float curlAmp = ap.Terms.CurlAmplitude;
 
         // Low Frequency Band - always evaluated when curl is active.
         {
-            float tLow  = flowTime * 0.35f * heightFlow;
-            float2 pLow = p.xz * 0.41f + float2(3.17f + windBias.x + tLow * 0.7f, 7.63f + windBias.y + tLow * 0.5f);
+            float2 pLow = p.xz * 0.41f + CurlLowOffset + CurlLowFlow * heightFlow;
             float2 cLow = TexCurl2D(pLow);
             p.x += cLow.x * 0.11f * curlAmp;
             p.z += cLow.y * 0.11f * curlAmp;
@@ -703,8 +700,7 @@ float EvalAltoDensityCore(float3 skyPos, float heightFrac, float skyH,
         // Mid Frequency Band (skipped at far range).
         if (distLOD < 0.35f)
         {
-            float tMid  = flowTime * 0.75f * heightFlow;
-            float2 pMid = p.xz * 0.80f + float2(0.59f + tMid * 0.9f, 2.44f + tMid * 0.6f);
+            float2 pMid = p.xz * 0.80f + float2(0.59f, 2.44f) + CurlMidFlow * heightFlow;
             float2 cMid = TexCurl2D(pMid);
             p.x += cMid.x * 0.04f * curlAmp;
             p.z += cMid.y * 0.04f * curlAmp;
@@ -713,15 +709,14 @@ float EvalAltoDensityCore(float3 skyPos, float heightFrac, float skyH,
         // High Frequency Band (skipped at medium range).
         if (distLOD < 0.25f)
         {
-            float tHigh  = flowTime * 1.80f * heightFlow;
-            float2 pHigh = p.xz * 1.60f + float2(5.33f + tHigh * 1.2f, 1.88f + tHigh * 0.8f);
+            float2 pHigh = p.xz * 1.60f + float2(5.33f, 1.88f) + CurlHighFlow * heightFlow;
             float2 cHigh = TexCurl2D(pHigh);
             p.x += cHigh.x * 0.015f * curlAmp;
             p.z += cHigh.y * 0.015f * curlAmp;
         }
     }
 
-    bool canUseSingleOctave = ap.FbmGain == 0.0f && ap.BillowStr >= 0.0f && ap.BillowStr <= 1.0f;
+    bool canUseSingleOctave = ap.Terms.IsSingleOctave != 0.0f;
     float clusterNoise = 0.0f;
     float covThresh = 0.0f;
     [branch]
@@ -729,7 +724,7 @@ float EvalAltoDensityCore(float3 skyPos, float heightFrac, float skyH,
     {
         clusterNoise = TexPerlinXZ(p.xz * 0.18f);
         covThresh = GetAltoCoverageThreshold(clusterNoise, densityShift, ap);
-        if (IsZeroGainSampleEmpty(covThresh, distLOD, ap.EvolutionSpd))
+        if (IsZeroGainSampleEmpty(covThresh, distLOD, ap))
             return 0.0f;
     }
 
@@ -753,17 +748,15 @@ float EvalAltoDensityCore(float3 skyPos, float heightFrac, float skyH,
         // in FBM space, which on a 60s+ accumulator looks like the cloud field
         // sweeping fast through the noise during the transition.
         // Evo direction is perpendicular to wind so EvolutionSpeed transitions
-        // do not add to perceived wind-direction speed.
-        float3 windAdvect = float3(WindDirection.x, 0.0f, WindDirection.y) * WindAccumOffsetScaled;
-        float3 evoAdvect  = float3(-WindDirection.y, 0.0f, WindDirection.x) * EvoAccumOffsetScaled;
-        float3 p_advect   = windAdvect + evoAdvect;
+        // do not add to perceived wind-direction speed. AltoFbmAdvection holds both offsets.
+        float3 p_advect = AltoFbmAdvection;
 
         // p_shape rebuilt from skyPos + curl-only delta so wind+evo terms cancel
         // exactly regardless of FbmScale changes (instead of via p*FbmScale-p_advect
         // which leaves a (windOfs+evoOfs)*FbmScale residual whenever the new
         // FbmScale-scaled accumulator and the old (per-frame FbmScale*accum) diverge).
         float3 curlDelta = p - p_before_curl;
-        float3 p_shape   = (skyPos * baseScale + curlDelta) * ap.FbmScale;
+        float3 p_shape   = (skyPos * ap.Terms.BaseScale + curlDelta) * AltoFbmScale;
         if (canUseSingleOctave)
         {
             float noise = TexPerlin3D(p_shape + p_advect);
@@ -771,13 +764,13 @@ float EvalAltoDensityCore(float3 skyPos, float heightFrac, float skyH,
         }
         else if (distLOD < 0.4f)
         {
-            float3 p_shape_stable = skyPos * baseScale * ap.FbmScale;
-            dens = FBMAlto5(p_shape, p_shape_stable, p_advect, ap.FbmLac, ap.FbmGain,
-                            ap.BillowStr, distLOD);
+            float3 p_shape_stable = skyPos * ap.Terms.FbmShapeScale;
+            dens = FBMAlto5(p_shape, p_shape_stable, p_advect, ap.FbmLac, ap.Terms.OctaveAmplitudes,
+                            ap.Terms.OctaveAmplitude4, ap.BillowStr, distLOD);
         }
         else
         {
-            dens = FBMAlto3(p_shape, p_advect, ap.FbmLac, ap.FbmGain,
+            dens = FBMAlto3(p_shape, p_advect, ap.FbmLac, ap.Terms.OctaveAmplitudes,
                             ap.BillowStr, distLOD);
         }
     }
@@ -835,15 +828,10 @@ float EvalAltoDensityCore(float3 skyPos, float heightFrac, float skyH,
         // made the entire layer look smeared / underwater. Keep a smaller floor:
         // enough to avoid binary edges in half-res, but not so wide that the cloud
         // silhouette turns into a large blurry halo.
-        float absEdgeFactor = lerp(1.0f, 2.25f, saturate((Absorption - 0.5f) * 0.25f));
-        float covSoftMin = (0.014f
-                         + distLOD2 * 0.012f
-                         + saturate(ap.EvolutionSpd * 0.20f) * 0.010f) * absEdgeFactor;
+        // The CPU folds the absorption, evolution and cloud size factors into the AltoDensityTerms.
+        float covSoftMin = ap.Terms.CovSoftMinBase + distLOD2 * ap.Terms.CovSoftMinLod;
     float covSoft = max(ap.CovSoftWidth, covSoftMin) * clamp(exp2(evoBias * 0.5f), 0.3f, 3.0f);
-    {
-        float sizeFactor = saturate(ap.CloudSize - 0.5f);
-        covSoft *= lerp(1.0f, 2.5f, distLOD2 * sizeFactor);
-    }
+    covSoft *= 1.0f + distLOD2 * ap.Terms.CovSoftLodScale;
 
     // Evolution / pulsing - skip at far distance where the subtle threshold
     // oscillation is invisible (saves 1 ValueNoise3D).
@@ -855,21 +843,18 @@ float EvalAltoDensityCore(float3 skyPos, float heightFrac, float skyH,
         // causes the swell argument to decrease when EvolutionSpd lerps to a lower
         // value (CloudTime is large, so the product shrinks fast) - sin() then
         // oscillates backwards, visually pulling cloud coverage in reverse.
-        float swellWave   = sin(FlowAccumOffset * 0.25f);
-        float swellAmp    = 0.08f * saturate(ap.EvolutionSpd * 0.5f + 0.1f);
-        covThresh = saturate(covThresh - (spatialMask * swellWave) * swellAmp);
+        // SwellTerm is sin(FlowAccumOffset * 0.25) times the swell amplitude.
+        covThresh = saturate(covThresh - spatialMask * ap.Terms.SwellTerm);
     }
 
     // Distance-based horizon thinning + cluster grouping
     {
-        float sizeFactor = saturate((ap.CloudSize - 0.5f) / 1.0f);
-
-        float horizThin = distLOD * sizeFactor * 0.28f;
+        float horizThin = distLOD * ap.Terms.HorizonThinScale;
         covThresh = saturate(covThresh + horizThin);
 
         // Cluster grouping: skip at far distance where the tiny offset
         // (+/-0.05) is invisible - saves 1 ValueNoise3D.
-        float clusterAmt = distLOD * sizeFactor * 0.22f;
+        float clusterAmt = distLOD * ap.Terms.ClusterScale;
         if (clusterAmt > 0.001f && distLOD < 0.6f)
         {
             float cn = TexValueXZ(p.xz * 0.22f);
@@ -881,7 +866,7 @@ float EvalAltoDensityCore(float3 skyPos, float heightFrac, float skyH,
     // leading/trailing edge offsets are invisible (saves 2 ValueNoise3D).
     if (ap.EvolutionSpd > 0.001f && distLOD < 0.5f)
     {
-        float evoStr = saturate(ap.EvolutionSpd * 2.0f);
+        float evoStr = ap.Terms.EvolutionStrength;
 
         float3 windDir3 = float3(WindDirection.x, 0.0f, WindDirection.y);
         float  scaleG   = 0.18f;
@@ -916,159 +901,6 @@ float EvalAltoDensityCore(float3 skyPos, float heightFrac, float skyH,
 }
 
 // ===========================================================================
-// Lightweight Alto density for dissolving CloudMorph sources.
-//
-// During morph transitions the source preset is dissolving - its fine detail
-// is increasingly masked by the dissolve function and contributes nothing
-// visible. This simplified version cuts ~55% of per-sample noise cost:
-//   - Only Low curl band (skips Mid+High = saves 8 ValueNoise3D)
-//   - 3-octave FBM via FBMAlto3 (saves 2 PerlinNoise3D)
-//   - Single Worley cell only (skips worleyB = saves 9 distance calcs)
-//   - Skips evolution pulsing, wind-directional formation, cluster grouping
-//   - Skips bottom shaping detail noise (uses only coarse noise)
-//
-// The result is visually identical to the full path for clouds that are
-// 25%+ dissolved, and very close for the initial 0-25% dissolve ramp
-// (where srcLOD == distLOD and the LOD boost hasn't kicked in yet,
-// meaning the full version is also already degrading quality via LOD).
-// ===========================================================================
-
-float EvalAltoDensityCoreLite(float3 skyPos, float heightFrac, float skyH,
-                              float distLOD, float distLOD2, AltoDensityParams ap)
-{
-    // The bottom and crown envelopes are already zero at these heights.
-    if (heightFrac >= ALTO_CROWN_END || (heightFrac <= 0.05f && ap.BottomSoft > 0.001f))
-        return 0.0f;
-
-    // --- Cheap early-outs (same as full path) ---
-    if (AltoHorizonWidth > 0.001f && CloudIsBleedPass < 0.001f &&
-        skyH < (AltoHorizonWidth * 0.90f - 0.09f))
-        return 0.0f;
-
-    if (DriftOutProgress > 0.001f && DriftOutFactor(skyPos.xz) < 0.001f)
-        return 0.0f;
-
-    // --- Sky-height redistribution (identical to full path) ---
-    float horizonEdge = saturate(HorizonFade * 0.10f + DistanceFade * 0.06f);
-    static const float zenithEdge = 0.65f;
-    float activeRange = max(zenithEdge - horizonEdge, 0.05f);
-    float biasFactor;
-    {
-        float t = saturate((skyH - horizonEdge) / activeRange);
-        float s = t * t * (3.0f - 2.0f * t);
-        biasFactor = s * 2.0f - 1.0f;
-    }
-    float densityShift = -ap.ZenithBias * biasFactor * 0.4f;
-
-    float baseScale = 0.001f * ap.CloudSize;
-
-    // --- Global advection ---
-    float3 windOfs = float3(WindDirection.x, 0.0f, WindDirection.y) * WindSpeed;
-    // Evolution drift is perpendicular to wind so it does not add to perceived
-    // wind-direction speed during EvolutionSpeed transitions. See EvalAltoDensityCore.
-    float3 evoDir = float3(-WindDirection.y, 0.0f, WindDirection.x);
-    float3 evoOfs = evoDir * EvoAccumOffset;
-
-    float3 p = skyPos * baseScale + windOfs + evoOfs;
-
-    // Save pre-curl position so the FBM block can reconstruct curl-only delta
-    // (needed for the FbmScale-aware p_advect refactor; see EvalAltoDensityCore).
-    float3 p_before_curl = p;
-
-    // --- Curl noise: LOW BAND ONLY (skip Mid and High entirely) ---
-    // Saves 8 ValueNoise3D calls (4 per skipped band).
-    if (CurlWarpStrength > 0.001f)
-    {
-        float flowTime = FlowAccumOffset;  // Pre-integrated; see EvalAltoDensityCore comment.
-        float heightFlow = lerp(1.0f, 0.65f, saturate(heightFrac));
-        float2 windBias = WindDirection * flowTime * 0.03f;
-        float curlDamp = lerp(0.85f, 0.40f, saturate(ap.EvolutionSpd * 0.25f));
-        float curlAmp = curlDamp * CurlWarpStrength;
-
-        float tLow  = flowTime * 0.35f * heightFlow;
-        float2 pLow = p.xz * 0.41f + float2(3.17f + windBias.x + tLow * 0.7f, 7.63f + windBias.y + tLow * 0.5f);
-        float2 cLow = TexCurl2D(pLow);
-        p.x += cLow.x * 0.11f * curlAmp;
-        p.z += cLow.y * 0.11f * curlAmp;
-    }
-
-    // --- FBMAlto3 (3 octaves instead of 5) ---
-    float dens;
-    {
-        // Pre-integrated FbmScale-aware advection (see EvalAltoDensityCore for rationale).
-        float3 windAdvect = float3(WindDirection.x, 0.0f, WindDirection.y) * WindAccumOffsetScaled;
-        float3 evoAdvect  = float3(-WindDirection.y, 0.0f, WindDirection.x) * EvoAccumOffsetScaled;
-        float3 p_advect   = windAdvect + evoAdvect;
-
-        float3 curlDelta = p - p_before_curl;
-        float3 p_shape   = (skyPos * baseScale + curlDelta) * ap.FbmScale;
-        dens = FBMAlto3(p_shape, p_advect, ap.FbmLac, ap.FbmGain,
-                        ap.BillowStr, distLOD);
-    }
-
-    // --- Single Worley cell only (skip worleyB entirely) ---
-    {
-        float2 wPos  = float2(p.x, p.z) * 2.032f;
-        float worleyA = TexWorley2D(wPos * 0.40f);
-        float invWA  = 1.0f - saturate(worleyA * 1.3f);
-        dens = saturate(Remap(dens, -(invWA * 0.30f), 1.0f, 0.0f, 1.0f));
-    }
-
-    // --- Coverage threshold (simplified: no evolution, no wind-directional, no cluster grouping) ---
-    float clusterNoise = TexPerlinXZ(p.xz * 0.18f);
-
-    if (abs(ap.ZenithBias) > 0.001f)
-        densityShift += clusterNoise * abs(ap.ZenithBias) * 0.35f;
-
-    float effectiveAmount = saturate(ap.CloudAmount + densityShift);
-    float covThresh = saturate(1.0f - effectiveAmount);
-    {
-        float clusterStrength = covThresh * 0.30f;
-        covThresh = saturate(covThresh - clusterNoise * clusterStrength);
-    }
-
-    float evoBias = -ap.ZenithBias * biasFactor;
-    float absEdgeFactor = lerp(1.0f, 2.25f, saturate((Absorption - 0.5f) * 0.25f));
-    float covSoftMin = (0.014f
-                     + distLOD2 * 0.012f
-                     + saturate(ap.EvolutionSpd * 0.20f) * 0.010f) * absEdgeFactor;
-    float covSoft = max(ap.CovSoftWidth, covSoftMin) * clamp(exp2(evoBias * 0.5f), 0.3f, 3.0f);
-    {
-        float sizeFactor = saturate(ap.CloudSize - 0.5f);
-        covSoft *= lerp(1.0f, 2.5f, distLOD2 * sizeFactor);
-    }
-
-    // Skip evolution pulsing (dissolving clouds don't need formation cycling).
-    // Skip distance-based horizon thinning / cluster grouping (minor visual effect).
-    // Skip wind-directional formation / dissolution (minor visual effect).
-
-    dens *= smoothstep(covThresh, covThresh + covSoft, dens);
-    if (dens <= 0.0f)
-        return 0.0f;
-
-    // --- Bottom shaping (coarse only, skip detail noise) ---
-    if (ap.BottomSoft > 0.001f)
-    {
-        float3 basePos    = skyPos + (windOfs + evoOfs) / baseScale;
-        float3 coarsePos  = basePos * 0.000045f;
-        float coarseNoise = TexValueXZ(coarsePos.xz);
-
-        float depthBase  = 0.05f;
-        float depthRange = ap.BottomSoft * 0.35f;
-        float threshold  = depthBase + coarseNoise * depthRange;
-
-        float fadeRange  = lerp(0.03f, 0.30f, ap.BottomSoft);
-        float bottomFade = smoothstep(threshold, threshold + fadeRange, heightFrac);
-        dens *= bottomFade;
-    }
-
-    // Crown fade
-    dens *= 1.0f - smoothstep(0.58f, ALTO_CROWN_END, heightFrac);
-
-    return dens;
-}
-
-// ===========================================================================
 // Cloud density sampling
 // ===========================================================================
 
@@ -1092,10 +924,9 @@ float CloudDensityAtWorldPos(float3 worldPos, float heightFrac, bool useDetail, 
     // lodNear lowered from 1.5 to 1.0 so distance softening kicks in earlier:
     //   At 20 deg elevation distLOD = 0.35 (was 0.28), so medium-distance clouds
     //   already receive meaningful detail reduction and edge softening.
+    // LodNear and LodInvRange come from max(CloudBottomHeight, 1) and max(CloudBottomHeight * 6, LodNear + 1).
     float horizDist = length(skyPos.xz);
-    float lodNear   = max(CloudBottomHeight * 1.0f, 1.0f);
-    float lodFar	= max(CloudBottomHeight * 6.0f, lodNear + 1.0f);
-    float distLOD   = saturate((horizDist - lodNear) / (lodFar - lodNear));
+    float distLOD   = saturate((horizDist - LodNear) * LodInvRange);
 
     // Squared distance factor: gentle at medium range, strong at far range.
     // Used by edge-width, minVisible, and coverage softening below.
@@ -1110,39 +941,36 @@ float CloudDensityAtWorldPos(float3 worldPos, float heightFrac, bool useDetail, 
     {
         // --- Fill target (main) params from current CB ---
         AltoDensityParams mainParams;
-        mainParams.CloudSize    = AltoCloudSize;
         mainParams.CloudAmount  = AltoCloudAmount;
         mainParams.BillowStr    = AltoBillowStrength;
         mainParams.CovSoftWidth = AltoCovSoftWidth;
         mainParams.FbmLac       = AltoFbmLacunarity;
-        mainParams.FbmGain      = AltoFbmGain;
-        mainParams.FbmScale     = AltoFbmScale;
         mainParams.BottomSoft   = AltoBottomSoftness;
         mainParams.ZenithBias   = AltoZenithBias;
         mainParams.EvolutionSpd = EvolutionSpeed;
+        mainParams.Terms        = AltoTerms;
 
         float dens = EvalAltoDensityCore(skyPos, heightFrac, skyH, distLOD, distLOD2, mainParams);
 
         // --- CloudMorph dual-density path ---
-        if (MorphActive > 0.5f)
+        if (IS_MORPH_ACTIVE)
         {
             float tgtDens = dens;
 
             // Evaluate source preset density at the same sky position.
+            // The source uses the same AltoFbmScale, there is no morph source slot for it.
             AltoDensityParams srcParams;
-            srcParams.CloudSize    = MorphSrcCloudSize;
             srcParams.CloudAmount  = MorphSrcCloudAmount;
             srcParams.BillowStr    = MorphSrcBillowStr;
             srcParams.CovSoftWidth = MorphSrcCovSoftWidth;
             srcParams.FbmLac       = MorphSrcFbmLac;
-            srcParams.FbmGain      = MorphSrcFbmGain;
-            srcParams.FbmScale     = AltoFbmScale;  // no morph-src slot; use same scale for both
             srcParams.BottomSoft   = MorphSrcBottomSoft;
             srcParams.ZenithBias   = MorphSrcZenithBias;
             srcParams.EvolutionSpd = MorphSrcEvolutionSpd;
+            srcParams.Terms        = MorphSrcTerms;
 
             // Source density uses the same full EvalAltoDensityCore as the
-            // pre-transition frame. EvalAltoDensityCoreLite produces a different
+            // pre-transition frame. A lighter evaluation produces a different
             // cloud shape (different curl deformation, fewer FBM octaves) which
             // causes a visible jump whenever the switch would occur - regardless
             // of threshold. Organic morph requires identical evaluation throughout.
@@ -1500,7 +1328,7 @@ float4 RaymarchClouds(float3 rayOrigin, float3 rayDir, float2 screenPos)
     // 32-128 effective steps for thin layers such as CirrocumulusFew (thickness ~1164).
     // Cap to 4x PrimaryStepCount: overhead view exactly matches minStepsF (1164/32 = 36.4 units/step)
     // which is the anti-banding threshold; angled views are still capped from 64+ to 32 steps.
-    if (QualityLevel < 0.5f)
+    if (IS_LOW_QUALITY)
         effectiveSteps = min(effectiveSteps, PrimaryStepCount * 4);
     // Low-absorption boost: when absorption is very small, each sample carries
     // little extinction and stochastic sampling noise is more visible.
@@ -1509,7 +1337,7 @@ float4 RaymarchClouds(float3 rayOrigin, float3 rayDir, float2 screenPos)
     // negates the Low step-count budget for low-absorption presets such as
     // CirrocumulusFew/Lots, which is the dominant cost on entry-level GPUs.
     float lowAbsStepBoost = lerp(2.0f, 1.0f, saturate((effAbsorption - 0.2f) * 2.5f));
-    if (QualityLevel < 0.5f)
+    if (IS_LOW_QUALITY)
         lowAbsStepBoost = 1.0f;
     effectiveSteps		= clamp((int)ceil((float)effectiveSteps * lowAbsStepBoost), 1, stepCap);
 
@@ -1522,14 +1350,13 @@ float4 RaymarchClouds(float3 rayOrigin, float3 rayDir, float2 screenPos)
     // is acceptable because morphs are short-lived transition events.
     // (Reduction kept only at very high step counts where the gain is negligible
     //  and the visual cost is invisible.)
-    if (MorphActive > 0.5f && PrimaryStepCount >= 24)
+    if (IS_MORPH_ACTIVE && PrimaryStepCount >= 24)
     {
         int morphSteps = max((int)((float)effectiveSteps * 0.85f), PrimaryStepCount);
         effectiveSteps = min(effectiveSteps, morphSteps);
     }
 
     float stepSize	   = maxDist / (float)effectiveSteps;
-    float thickBandGuard = saturate((effThickness - 2600.0f) / 2200.0f);
 
     // Phase function for light scattering.
     float cosTheta = dot(rayDir, normalize(CloudLightDirection));
@@ -1586,9 +1413,7 @@ float4 RaymarchClouds(float3 rayOrigin, float3 rayDir, float2 screenPos)
     // detail, so aggressive stochastic offsets read as glitter/noise instead of
     // useful anti-banding.
     float horizDistEntry = length(entrySkyXZ);
-    float lodNearJ = max(CloudBottomHeight * 1.0f, 1.0f);
-    float lodFarJ  = max(CloudBottomHeight * 6.0f, lodNearJ + 1.0f);
-    float jitterDistLOD = saturate((horizDistEntry - lodNearJ) / (lodFarJ - lodNearJ));
+    float jitterDistLOD = saturate((horizDistEntry - LodNear) * LodInvRange);
     float jitterDistDamp = lerp(1.0f, 0.22f, jitterDistLOD * jitterDistLOD);
     // At high AltoFbmGain the silhouette already contains plenty of internal
     // variation. Additional stochastic start jitter mostly reads as shimmer,
@@ -1604,7 +1429,7 @@ float4 RaymarchClouds(float3 rayOrigin, float3 rayDir, float2 screenPos)
     // shimmer. Override with a screen-space hash that is constant per render-target
     // pixel regardless of camera movement or cloud motion: breaks march-plane banding
     // without temporal flickering.
-    if (QualityLevel < 0.5f && TemporalEnabled == 0)
+    if (IS_LOW_QUALITY && TemporalEnabled == 0)
     {
         float2 hpS = frac(screenPos * float2(0.1031f, 0.1030f));
         hpS += dot(hpS, hpS.yx + 33.33f);
@@ -1618,7 +1443,7 @@ float4 RaymarchClouds(float3 rayOrigin, float3 rayDir, float2 screenPos)
     // stable per cloud-space position, so reprojected history (same cloud region =
     // same hash) is always consistent with fresh pixels - no checkerboard flicker.
     // EvoAccumOffset drift provides a slow natural temporal variation over many frames.
-    if (QualityLevel < 0.5f && TemporalEnabled > 0)
+    if (IS_LOW_QUALITY && TemporalEnabled > 0)
     {
         float2 hpT = frac(jitterCloudPos * float2(443.897f, 441.423f));
         hpT += dot(hpT, hpT.yx + 19.19f);
@@ -1633,6 +1458,22 @@ float4 RaymarchClouds(float3 rayOrigin, float3 rayDir, float2 screenPos)
     hp2 += dot(hp2, hp2.yx + 27.17f);
     float rawJitter2 = frac(hp2.x * hp2.y);
 
+    // Per-step golden-ratio sub-jitter: offsets each sample within its
+    // step interval so the march planes are not perfectly periodic.
+    // rawJitter2 provides per-pixel phase; step * 0.618 (golden ratio) gives
+    // maximally equidistant offsets across all steps, guaranteeing that
+    // adjacent steps never accidentally re-align into coherent horizontal slabs.
+    // SubJitterScale (CPU) holds the amplitude from the slab thickness and from
+    // AltoJitterAbsCap, a virtual absorption decoupled from AltoAbsorption so the
+    // user can suppress shimmer without softening the cloud density/shading.
+    // The start-jitter is enough to break up march planes. The additional
+    // per-step sub-jitter is what tends to read as glitter/noisy crawling
+    // on Alto silhouettes, especially when FBM gain is high or the cloud is
+    // far away, so SubJitterScale also keeps only a small fraction of it at
+    // high gain and the distance damping below reduces it further.
+    float subDistDamp   = lerp(1.0f, 0.18f, jitterDistLOD * jitterDistLOD);
+    float subJitterStep = SubJitterScale * jitterScale * subDistDamp * stepSize;
+
     // Accumulation.
     float  transmittance = 1.0f;
     float3 scatteredLight = float3(0.0f, 0.0f, 0.0f);
@@ -1644,30 +1485,7 @@ float4 RaymarchClouds(float3 rayOrigin, float3 rayDir, float2 screenPos)
         if (transmittance < 0.01f)
             break; // Early out   cloud is opaque.
 
-        // Per-step golden-ratio sub-jitter: offsets each sample within its
-        // step interval so the march planes are not perfectly periodic.
-        // rawJitter2 provides per-pixel phase; step * 0.618 (golden ratio) gives
-        // maximally equidistant offsets across all steps, guaranteeing that
-        // adjacent steps never accidentally re-align into coherent horizontal slabs.
-        // Amplitude +/-0.35 * stepSize keeps samples within each step's sub-domain.
-        float subJitterMin = lerp(0.22f, 0.55f, thickBandGuard);
-        // Use AltoJitterAbsCap directly as a virtual absorption for jitter amplitude
-        // - completely decoupled from actual AltoAbsorption so the user can suppress
-        // shimmer without softening the cloud density/shading.
-        float jitterAbs    = AltoJitterAbsCap;
-        float subJitterAmp = lerp(subJitterMin, 0.7f, saturate((jitterAbs - 0.2f) * 2.5f))
-                           * jitterScale;
-
-        // The start-jitter is enough to break up march planes. The additional
-        // per-step sub-jitter is what tends to read as glitter/noisy crawling
-        // on Alto silhouettes, especially when FBM gain is high or the cloud is
-        // far away. Keep only a small fraction of it in those cases.
-        {
-            float subFbmDamp  = lerp(0.28f, 0.04f, saturate((AltoFbmGain - 0.30f) * 2.2f));
-            float subDistDamp = lerp(1.0f, 0.18f, jitterDistLOD * jitterDistLOD);
-            subJitterAmp *= subFbmDamp * subDistDamp;
-        }
-        float subOff	 = (frac(rawJitter2 + (float)step * 0.61803398875f) - 0.5f) * stepSize * subJitterAmp;
+        float subOff	 = (frac(rawJitter2 + (float)step * 0.61803398875f) - 0.5f) * subJitterStep;
         float3 samplePos = rayOrigin + rayDir * (t + subOff);
         float  heightFrac = HeightFraction(samplePos.y,
                             rayOrigin.y - CloudBottomHeight, effThickness);
@@ -1752,25 +1570,19 @@ float4 RaymarchClouds(float3 rayOrigin, float3 rayDir, float2 screenPos)
                     float  heightIllum = lerp(0.72f, 1.0f, heightSoft);
                     heightIllum = lerp(heightIllum, 1.0f, thinEdge * 0.35f);
 
-                    // Sun-elevation modulation for Altocumulus:
-                    float altoSunFade = saturate(CloudSunElevation * 6.0f + 0.5f);
-                    altoSunFade = altoSunFade * altoSunFade;
-                    // Moonlight: restore direct/silver/forward at night (light dir/color
-                    // already blended to moon on CPU). Keep sunFade for warmth tint only.
-                    float altoLightFade = max(altoSunFade, CloudMoonLightFactor);
-                    float altoTwilightBoost = saturate(1.0f - abs(CloudSunElevation) * 8.0f) * CloudTwilightAmbient;
-                    float altoNightBase = lerp(CloudNightAmbient, 0.0f, saturate(CloudSunElevation * 4.0f));
-                    float altoDirectFactor = AltoCloudBrightness * heightIllum * altoLightFade * CloudSunLightIntensity;
-                    float altoAmbientFactor = (altoTwilightBoost + altoNightBase) * max(CloudAmbientIntensity, 0.001f);
+                    // The CPU derives the sun-elevation modulation (SetCloudDerivedTerms): the
+                    // light fade restores direct/silver/forward under moonlight (light dir/color
+                    // already blended to moon on CPU), the ambient term holds the twilight and
+                    // night ambient, and AltoLitColor the golden sun warmth tint at low sun
+                    // angles, active during day only.
+                    float altoDirectFactor = AltoDirectScale * heightIllum;
+                    float altoAmbientFactor = AltoAmbientTerm;
 
                     // Silverlining: top-edge brightening toward the light source.
-                    float altoSilver  = CloudSilverliningStrength * 0.25f * heightSoft * altoLightFade * CloudSunLightIntensity;
+                    float altoSilver  = AltoSilverScale * heightSoft;
                     // Forward scatter: broad light-aligned hazy glow boost.
-                    float altoForward = CloudForwardScatterStrength * 0.12f * altoLightFade * CloudSunLightIntensity;
-                    // Sun warmth: tint cloud illumination toward golden tone at low sun angles.
-                    // Only active during day (altoSunFade), not during moonlight.
-                    float3 altoWarmTint = float3(1.0f, 0.88f, 0.65f);
-                    float3 altoLitColor = lerp(CloudLightColor, CloudLightColor * altoWarmTint, CloudSunWarmthInfluence * altoSunFade);
+                    float altoForward = AltoForwardTerm;
+                    float3 altoLitColor = AltoLitColor;
 
                     sampleLight = altoLitColor * cloudColor
                         * (altoDirectFactor + altoAmbientFactor + altoSilver + altoForward);
@@ -1825,7 +1637,7 @@ float4 RaymarchClouds(float3 rayOrigin, float3 rayDir, float2 screenPos)
                     // Each flash/bolt is spread across a sky-scale horizontal extent derived from
                     // CloudBottomHeight (how far away the cloud layer is horizontally).
                     // Coverage biasing suppresses lightning in clear-sky regions.
-                    if (LightningEnabled != 0)
+                    if (IS_LIGHTNING_ENABLED)
                     {
                         float3 lightningContrib = float3(0.0f, 0.0f, 0.0f);
 
@@ -2086,7 +1898,7 @@ float4 PS(VSOutput input) : SV_TARGET
 
                 // Lightning override: during an active flash or bolt, disable the
                 // checkerboard skip to prevent a 1x1 dither pattern on lightning.
-                if (skip && LightningEnabled != 0)
+                if (skip && IS_LIGHTNING_ENABLED)
                 {
                     float flashCycleCheck = floor(CloudTime * LightningInternalSpeed);
                     float flashRandCheck  = frac(sin(flashCycleCheck * 127.1f + 311.7f) * 43758.5453f);
@@ -2119,7 +1931,7 @@ float4 PS(VSOutput input) : SV_TARGET
                     // With PrimaryStepCount=4, fresh-raymarched edge pixels flicker;
                     // returning history halves the per-pixel update rate and suppresses
                     // coarse-step noise without additional GPU cost.
-                    if (QualityLevel < 0.5f)
+                    if (IS_LOW_QUALITY)
                         return reprojectedHistory;
 
                     // When TemporalBlendFactor is high (fast-moving clouds or low FPS),
@@ -2127,12 +1939,10 @@ float4 PS(VSOutput input) : SV_TARGET
                     // zone toward {0,1} so fewer pixels take the skip - this prevents
                     // the checkerboard dither pattern visible at higher render resolutions
                     // (e.g. High at 0.5x scale) when adjacent frame-N and frame-(N-1)
-                    // cloud-core pixels differ noticeably.
-                    float stableMargin = saturate((TemporalBlendFactor - 0.3f) / 0.5f);
-                    float adjAlphaLow  = lerp(TemporalAlphaLow,  0.0f, stableMargin);
-                    float adjAlphaHigh = lerp(TemporalAlphaHigh, 1.0f, stableMargin);
-                    bool stable = (reprojectedHistory.a <= adjAlphaLow ||
-                                   reprojectedHistory.a >= adjAlphaHigh);
+                    // cloud-core pixels differ noticeably. The CPU shrinks the bands into
+                    // TemporalStableAlphaLow and TemporalStableAlphaHigh.
+                    bool stable = (reprojectedHistory.a <= TemporalStableAlphaLow ||
+                                   reprojectedHistory.a >= TemporalStableAlphaHigh);
                     if (stable)
                         return reprojectedHistory;
                 }
@@ -2169,7 +1979,7 @@ float4 PS(VSOutput input) : SV_TARGET
     // caused bright knots at every segment junction.
     //
     // Hash quality: cycleN = frac(flashCycle * f) * 360 keeps sin() arguments in [0,~600].
-    if (LightningEnabled != 0)
+    if (IS_LIGHTNING_ENABLED)
     {
         float flashCycle = floor(CloudTime * LightningInternalSpeed);
         float flashFrac  = frac(CloudTime * LightningInternalSpeed);

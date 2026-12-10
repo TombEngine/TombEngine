@@ -1,6 +1,37 @@
 // CBVolumetricCloud.hlsli - Uniform block of the volumetric clouds, declared by the including shader through TEN_VOLUMETRIC_CLOUD_UNIFORMS
 // (pixel uniform slot 2). Must match CVolumetricCloudBuffer in C++ exactly.
 
+// Values derived on the CPU from the density parameters of one cloud preset (CAltoDensityTerms in C++), so the
+// raymarch reads them from the uniform block instead of keeping them live across its loop.
+struct AltoDensityTerms
+{
+    float  BaseScale;          // 0.001 * cloud size.
+    float  FbmShapeScale;      // BaseScale * AltoFbmScale.
+    float  CurlAmplitude;      // Evolution-damped curl warp amplitude.
+    float  IsSingleOctave;     // 1 when only the first FBM octave has weight.
+    //--
+    float4 OctaveAmplitudes;   // Amplitudes of FBM octaves 0-3, including the fine octave damping.
+    //--
+    float  OctaveAmplitude4;   // Amplitude of FBM octave 4.
+    float  DensityShiftScale;  // -0.4 * zenith bias.
+    float  SwellTerm;          // Coverage swell wave times its amplitude.
+    float  EvolutionStrength;  // Strength of the wind-directional formation.
+    //--
+    float  BottomDepthRange;   // Height range of the bottom noise threshold.
+    float  BottomFadeRange;    // Width of the bottom fade.
+    float  BottomFadeEnd;      // Height above which the bottom fade is one.
+    float  CovSoftLodScale;    // Distance widening of the coverage soft threshold.
+    //--
+    float2 BottomAdvection;    // Advection of the bottom noise in sky space.
+    float  CovSoftMinBase;     // Minimum coverage soft threshold width.
+    float  CovSoftMinLod;      // Distance growth of the minimum soft threshold width.
+    //--
+    float  HorizonThinScale;   // Distance coverage thinning.
+    float  ClusterScale;       // Distance cluster grouping amount.
+    float  TermsPad0;
+    float  TermsPad1;
+};
+
 // Parameters of one cloud layer, filled per layer and frame by RendererVolumetricClouds.cpp. Heights are
 // world units (Y-down, relative to the camera, see CloudBottomHeight). Only the Altocumulus path is
 // shaded by VolumetricCloudsCore.hlsli: Row 1, AmbientContrib, ShapeScale, EarthRadius, PlanetCenterY
@@ -202,4 +233,34 @@ TEN_VOLUMETRIC_CLOUD_UNIFORMS
     // Clouds are at infinite distance so only camera rotation matters.
     // Used to reproject history buffer UVs when the camera has rotated.
     float4x4 PrevViewProjection;
+    //--
+    // Rows 36-42 - Frame constants derived on the CPU, read by the raymarch instead of being recomputed per sample.
+    float3 AltoLitColor;          // Light color with the sun warmth tint.
+    float  AltoDirectScale;       // Direct light factor, multiplied by the height illumination.
+    //--
+    float  AltoAmbientTerm;       // Twilight and night ambient factor.
+    float  AltoSilverScale;       // Silverlining factor, multiplied by the soft height.
+    float  AltoForwardTerm;       // Forward scattering factor.
+    float  SubJitterScale;        // Per-step sub-jitter amplitude before the distance damping.
+    //--
+    float  LodNear;               // Horizontal distance where the distance LOD starts.
+    float  LodInvRange;           // Inverse of the distance LOD range.
+    float  AltoHorizonEdge;       // Sky height where the zenith bias redistribution starts.
+    float  AltoInvActiveRange;    // Inverse of the zenith bias redistribution range.
+    //--
+    float3 AltoAdvection;         // Wind and evolution offset of the shape position.
+    float  TemporalStableAlphaLow;   // TemporalAlphaLow shrunk toward 0 by the temporal blend factor.
+    //--
+    float3 AltoFbmAdvection;      // Wind and evolution offset in FBM space.
+    float  TemporalStableAlphaHigh;  // TemporalAlphaHigh shrunk toward 1 by the temporal blend factor.
+    //--
+    float2 CurlLowOffset;         // Offset of the low curl band.
+    float2 CurlLowFlow;           // Flow offset of the low curl band, multiplied by the height flow.
+    //--
+    float2 CurlMidFlow;           // Flow offset of the mid curl band, multiplied by the height flow.
+    float2 CurlHighFlow;          // Flow offset of the high curl band, multiplied by the height flow.
+    //--
+    // Rows 43-54 - Density terms of the layer preset and of the morph source preset.
+    AltoDensityTerms AltoTerms;
+    AltoDensityTerms MorphSrcTerms;
 };
