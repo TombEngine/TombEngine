@@ -13,7 +13,7 @@ namespace TEN::Animation
 		Deactivate,
 		SoundEffect,
 		FlipEffect,
-		DisableInterpolation,
+		DisableInterpolation
 	};
 
 	// TODO: Not needed. SoundCondition enum class exists.
