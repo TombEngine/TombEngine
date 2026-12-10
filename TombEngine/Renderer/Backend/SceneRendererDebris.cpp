@@ -55,10 +55,10 @@ namespace TEN::Renderer::Backend
 
         for (const auto* fragment : fragments)
         {
+            // Fragment transforms are interpolated here, as debris is simulated at the game tick rate.
             // Like the frontend, debris is lit by the room ambient only.
             const auto& room = (*_levelGeometry.Rooms)[fragment->roomNumber];
             auto world = Matrix::Lerp(fragment->PrevTransform, fragment->Transform, interpolationFactor);
-            // Fragment transforms are interpolated here, as debris is simulated at the game tick rate.
             unsigned int instance = (unsigned int)AddInstance(world, fragment->color, room.AmbientLight, fragment->lightMode, 0, 0, 0, SKINNING_NONE);
 
             // The instance index is repeated per vertex in a second vertex stream, as the draws are not instanced.

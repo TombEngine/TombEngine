@@ -8,8 +8,8 @@
 #include "Renderer/Backend/SceneRenderer.h"
 
 #include "Renderer/Backend/GpuTypes.h"
-#include "Renderer/Scene/RenderView.h"
 #include "Renderer/RHI/ShaderLibrary.h"
+#include "Renderer/Scene/RenderView.h"
 #include "Renderer/Structures/RendererBucket.h"
 #include "Renderer/Structures/RendererRoom.h"
 
@@ -121,8 +121,6 @@ namespace TEN::Renderer::Backend
     // Distortion surfaces and sprites accumulate their payload in the half resolution distortion target.
     void SceneRenderer::RenderDistortion(ICommandBuffer& commandBuffer)
     {
-        const auto& view = *_frameView;
-
         auto colorTarget = ColorTargetInfo{};
         colorTarget.Texture = _distortionTarget.get();
 
@@ -161,7 +159,8 @@ namespace TEN::Renderer::Backend
         uniforms.ToneMapper = (unsigned int)_toneMapping.Operator;
         uniforms.Exposure = _toneMapping.Exposure;
 
-        // Flares are projected here to normalized device coordinates (w is the clip space divisor); the frontend collection already dropped those behind the camera.
+        // Flares are projected here to normalized device coordinates; the frontend collection already dropped those
+        // behind the camera.
         for (int i = 0; i < environment.LensFlareCount; i++)
         {
             auto clipPosition = Vector4::Transform(Vector4(environment.LensFlarePositions[i].x, environment.LensFlarePositions[i].y, environment.LensFlarePositions[i].z, 1.0f), _viewProjection);
@@ -172,12 +171,14 @@ namespace TEN::Renderer::Backend
             uniforms.LensFlareColors[uniforms.LensFlareCount] = Vector4(environment.LensFlareColors[i].x, environment.LensFlareColors[i].y, environment.LensFlareColors[i].z, 0.0f);
             uniforms.LensFlareCount++;
         }
+
         // With antialiasing the compose result goes to an intermediate source and the AA pass writes outputTarget;
         // the final destination is the upscale source when the FSR 1 pass follows, otherwise the frame target.
         bool isAntialiased = (environment.AntialiasingMode != 0);
         auto* outputTarget = _isUpscaleActive ? _upscaleSource.get() : _colorTarget.get();
 
-        bool deferSmaa = !_isUpscaleActive;
+        // SMAA blending is deferred to the overlay pass unless the upscale pass needs its result first.
+        bool isSmaaDeferred = !_isUpscaleActive;
         bool useSimplePostProcess = _simplePostProcessPipeline != nullptr && !uniforms.IsDistortionActive &&
                                     !uniforms.IsGlowActive && !uniforms.IsDofActive && uniforms.LensFlareCount == 0;
         auto format = outputTarget->GetDesc().Format;
@@ -186,8 +187,9 @@ namespace TEN::Renderer::Backend
                               uniforms.Tint == Vector3(0.5f, 0.5f, 0.5f) && uniforms.Gamma == 1.0f &&
                               uniforms.ColorScheme == 0 && uniforms.ScreenFade == 1.0f && uniforms.CinematicBarsHeight == 0.0f;
 
-        // A neutral compose preserves RGB in linear UNORM8. The deferred SMAA resolve sets the output alpha.
-        if (deferSmaa && environment.AntialiasingMode > 1 && useSimplePostProcess && isLinearUnorm && isNeutralColor &&
+        // A neutral compose into linear UNORM8 would not change RGB, so it is skipped and SMAA reads the scene target
+        // directly. The deferred SMAA resolve sets the output alpha.
+        if (isSmaaDeferred && environment.AntialiasingMode > 1 && useSimplePostProcess && isLinearUnorm && isNeutralColor &&
             _smaaPresets[(environment.AntialiasingMode == 2) ? 0 : 1].OpaqueBlendPipeline != nullptr)
         {
             RenderAntialiasing(commandBuffer, environment.AntialiasingMode, _sceneTarget.get(), outputTarget, true, true);
@@ -220,6 +222,6 @@ namespace TEN::Renderer::Backend
         commandBuffer.EndRenderPass();
 
         if (isAntialiased)
-            RenderAntialiasing(commandBuffer, environment.AntialiasingMode, _antialiasingSource.get(), outputTarget, deferSmaa);
+            RenderAntialiasing(commandBuffer, environment.AntialiasingMode, _antialiasingSource.get(), outputTarget, isSmaaDeferred);
     }
 }

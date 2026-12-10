@@ -2,8 +2,6 @@
 
 #include <algorithm>
 #include <chrono>
-#include <execution>
-#include <filesystem>
 
 #include "Game/Animation/Animation.h"
 #include "Game/camera.h"
@@ -11,30 +9,30 @@
 #include "Game/control/volume.h"
 #include "Game/effects/DisplaySprite.h"
 #include "Game/effects/hair.h"
+#include "Game/effects/ParticleGroup.h"
 #include "Game/effects/tomb4fx.h"
 #include "Game/effects/ViewEffects.h"
 #include "Game/effects/weather.h"
-#include "Game/effects/ParticleGroup.h"
 #include "Game/Gui.h"
 #include "Game/Hud/Hud.h"
 #include "Game/items.h"
 #include "Game/Lara/lara.h"
 #include "Game/savegame.h"
 #include "Game/Setup.h"
+#include "Game/Sky/SkyCloudDebug.h"
+#include "Game/Sky/SkyCloudSystem.h"
 #include "Game/Sky/SkySettings.h"
 #include "Objects/Generic/Object/rope.h"
 #include "Objects/TR3/Entity/FishSwarm.h"
-#include "Objects/TR4/Entity/tr4_beetle_swarm.h"
 #include "Objects/TR4/Entity/Locust.h"
+#include "Objects/TR4/Entity/tr4_beetle_swarm.h"
 #include "Objects/TR5/Emitter/tr5_bats_emitter.h"
 #include "Objects/TR5/Emitter/tr5_rats_emitter.h"
-#include "Renderer/UI/ImGuiIntegration.h"
 #include "Renderer/Backend/SceneRenderer.h"
-#include "Game/Sky/SkyCloudDebug.h"
-#include "Renderer/Scene/RenderView.h"
 #include "Renderer/Renderer.h"
+#include "Renderer/Scene/RenderView.h"
 #include "Renderer/Structures/RendererSortableObject.h"
-#include "Game/Sky/SkyCloudSystem.h"
+#include "Renderer/UI/ImGuiIntegration.h"
 #include "Scripting/Internal/TEN/Flow/Level/FlowLevel.h"
 #include "Specific/clock.h"
 #include "Specific/configuration.h"
@@ -52,8 +50,6 @@ using namespace TEN::Entities::Generic;
 using namespace TEN::Renderer::Structures;
 using namespace TEN::Sky;
 
-extern GUNSHELL_STRUCT Gunshells[MAX_GUNSHELL];
-
 // Frame flow of the frontend: PrepareScene, RenderScene (collection, sprites, sky effects, sorted faces, HUD),
 // SubmitFrame (fills Backend::FrameEnvironment and calls the scene renderer) and PresentFrame (2D layer composition).
 // Also holds sorted face collection of rooms, items, statics and swarms, debug primitives, dynamic lights and
@@ -69,8 +65,7 @@ namespace TEN::Renderer
 		nearestSpheres.clear();
 		nearestSpheres.reserve(g_Configuration.ShadowBlobsMax);
 
-		// Collect player spheres (hips, torso and feet) and one ground-level sphere per other shadow-casting item.
-		// Collect player spheres.
+		// Player spheres (hips, torso and feet) and one ground-level sphere per other shadow-casting item.
 		static const std::array<LARA_MESHES, 4> sphereMeshes = { LM_HIPS, LM_TORSO, LM_LFOOT, LM_RFOOT };
 		static const std::array<float, 4> sphereScaleFactors = { 6.0f, 3.2f, 2.8f, 2.8f };
 
@@ -80,28 +75,26 @@ namespace TEN::Renderer
 			{
 				auto& nativeItem = g_Level.Items[i->ItemNumber];
 
-				// Skip everything that isn't alive or a vehicle.
 				if (Objects[nativeItem.ObjectNumber].shadowType == ShadowMode::None)
 					continue;
 
-				// Note: the inner loop index below shadows the item reference 'i' of the outer loop.
 				if (nativeItem.IsLara())
 				{
-					for (auto i = 0; i < sphereMeshes.size(); i++)
+					for (int j = 0; j < sphereMeshes.size(); j++)
 					{
-						if (!nativeItem.MeshBits.Test(sphereMeshes[i]))
+						if (!nativeItem.MeshBits.Test(sphereMeshes[j]))
 							continue;
 
-						auto& mesh = g_Level.Meshes[nativeItem.Model.MeshIndex[sphereMeshes[i]]];
+						auto& mesh = g_Level.Meshes[nativeItem.Model.MeshIndex[sphereMeshes[j]]];
 
 						// Push foot spheres a little lower.
 						auto offset = Vector3i(mesh.sphere.Center.x, mesh.sphere.Center.y, mesh.sphere.Center.z);
-						if (sphereMeshes[i] == LM_LFOOT || sphereMeshes[i] == LM_RFOOT)
+						if (sphereMeshes[j] == LM_LFOOT || sphereMeshes[j] == LM_RFOOT)
 							offset.y += 8;
 
 						auto& newSphere = nearestSpheres.emplace_back();
-						newSphere.Center = GetJointPosition(LaraItem, sphereMeshes[i], offset).ToVector3();
-						newSphere.Radius = mesh.sphere.Radius * sphereScaleFactors[i];
+						newSphere.Center = GetJointPosition(LaraItem, sphereMeshes[j], offset).ToVector3();
+						newSphere.Radius = mesh.sphere.Radius * sphereScaleFactors[j];
 					}
 				}
 				else
@@ -140,6 +133,7 @@ namespace TEN::Renderer
 				continue;
 
 			auto translationMatrix = Matrix::CreateTranslation(rope.position.ToVector3());
+
 			// Joint points are interpolated between the previous and current game tick.
 			auto absolutePoints = std::array<Vector3, 24>{};
 
@@ -163,7 +157,7 @@ namespace TEN::Renderer
 			{
 				const auto& pos0 = absolutePoints[i];
 				const auto& pos1 = absolutePoints[i + 1];
-				auto pos = (pos0 + pos1) / 2;
+				auto pos = (pos0 + pos1) / 2.0f;
 
 				auto dir = pos1 - pos0;
 				dir.Normalize();
@@ -189,7 +183,8 @@ namespace TEN::Renderer
 
 			if (rat->On)
 			{
-				// Each rat picks its animation mesh from the global counter, offset by its index to desynchronize them.\n// Unlike the other swarms, the rat transform is used as is, without interpolation.
+				// Each rat picks its animation mesh from the global counter, offset by its index to desynchronize them.
+				// Unlike the other swarms, the rat transform is used as is, without interpolation.
 				int index = (GlobalCounter + i) % Objects[ID_RATS_EMITTER].nmeshes;
 				auto* mesh = GetMesh(Objects[ID_RATS_EMITTER].meshIndex + index);
 
@@ -379,9 +374,6 @@ namespace TEN::Renderer
 		if (!Objects[ID_LOCUSTS].loaded)
 			return;
 
-		auto* obj = &Objects[ID_LOCUSTS];
-		auto& moveableObj = *_moveableObjects[ID_LOCUSTS];
-
 		for (const auto& locust : TEN::Entities::TR4::Locusts)
 		{
 			if (!locust.On)
@@ -409,9 +401,9 @@ namespace TEN::Renderer
 		}
 	}
 
-	// Debug primitives: lines and triangles are queued only in debug mode for the current debug page, and passed to the
-	// scene renderer with the frame environment. Shapes are built from lines or triangles.
-	// All debug additions below share one filter: they are dropped while locked or outside debug mode, and are shown\n// only on their own debug page (RendererDebugPage::None shows on every page).
+	// Debug primitives: lines and triangles passed to the scene renderer with the frame environment; shapes are built
+	// from them. All debug additions share one filter: they are dropped while locked or outside debug mode, and are shown
+	// only on their own debug page (RendererDebugPage::None shows on every page).
 	void Renderer::AddDebugLine(const Vector3& origin, const Vector3& target, const Color& color, RendererDebugPage page)
 	{
 		if (_isLocked)
@@ -474,91 +466,32 @@ namespace TEN::Renderer
 		if (!DebugMode || (GetDebugPage() != page && page != RendererDebugPage::None))
 			return;
 
-		// Construct box.
+		// Corner index pairs of the box edges and corner index triples of the two triangles of each face.
+		constexpr int EDGE_CORNERS[BOX_EDGE_COUNT][2] =
+		{
+			{ 0, 1 }, { 1, 2 }, { 2, 3 }, { 3, 0 },
+			{ 4, 5 }, { 5, 6 }, { 6, 7 }, { 7, 4 },
+			{ 0, 4 }, { 1, 5 }, { 2, 6 }, { 3, 7 }
+		};
+		constexpr int FACE_TRIANGLE_CORNERS[BOX_FACE_COUNT * 2][3] =
+		{
+			{ 0, 1, 2 }, { 0, 2, 3 },
+			{ 4, 5, 6 }, { 4, 6, 7 },
+			{ 0, 1, 4 }, { 1, 4, 5 },
+			{ 1, 2, 5 }, { 2, 5, 6 },
+			{ 2, 3, 6 }, { 3, 6, 7 },
+			{ 0, 3, 4 }, { 3, 4, 7 }
+		};
+
 		if (isWireframe)
 		{
-			for (int i = 0; i < BOX_EDGE_COUNT; i++)
-			{
-				switch (i)
-				{
-				case 0:
-					AddDebugLine(corners[0], corners[1], color, page);
-					break;
-				case 1:
-					AddDebugLine(corners[1], corners[2], color, page);
-					break;
-				case 2:
-					AddDebugLine(corners[2], corners[3], color, page);
-					break;
-				case 3:
-					AddDebugLine(corners[3], corners[0], color, page);
-					break;
-
-				case 4:
-					AddDebugLine(corners[4], corners[5], color, page);
-					break;
-				case 5:
-					AddDebugLine(corners[5], corners[6], color, page);
-					break;
-				case 6:
-					AddDebugLine(corners[6], corners[7], color, page);
-					break;
-				case 7:
-					AddDebugLine(corners[7], corners[4], color, page);
-					break;
-
-				case 8:
-					AddDebugLine(corners[0], corners[4], color, page);
-					break;
-				case 9:
-					AddDebugLine(corners[1], corners[5], color, page);
-					break;
-				case 10:
-					AddDebugLine(corners[2], corners[6], color, page);
-					break;
-				case 11:
-					AddDebugLine(corners[3], corners[7], color, page);
-					break;
-				}
-			}
+			for (const auto& edge : EDGE_CORNERS)
+				AddDebugLine(corners[edge[0]], corners[edge[1]], color, page);
 		}
 		else
 		{
-			for (int i = 0; i < BOX_FACE_COUNT; i++)
-			{
-				switch (i)
-				{
-				case 0:
-					AddDebugTriangle(corners[0], corners[1], corners[2], color, page);
-					AddDebugTriangle(corners[0], corners[2], corners[3], color, page);
-					break;
-
-				case 1:
-					AddDebugTriangle(corners[4], corners[5], corners[6], color, page);
-					AddDebugTriangle(corners[4], corners[6], corners[7], color, page);
-					break;
-
-				case 2:
-					AddDebugTriangle(corners[0], corners[1], corners[4], color, page);
-					AddDebugTriangle(corners[1], corners[4], corners[5], color, page);
-					break;
-
-				case 3:
-					AddDebugTriangle(corners[1], corners[2], corners[5], color, page);
-					AddDebugTriangle(corners[2], corners[5], corners[6], color, page);
-					break;
-
-				case 4:
-					AddDebugTriangle(corners[2], corners[3], corners[6], color, page);
-					AddDebugTriangle(corners[3], corners[6], corners[7], color, page);
-					break;
-
-				case 5:
-					AddDebugTriangle(corners[0], corners[3], corners[4], color, page);
-					AddDebugTriangle(corners[3], corners[4], corners[7], color, page);
-					break;
-				}
-			}
+			for (const auto& triangle : FACE_TRIANGLE_CORNERS)
+				AddDebugTriangle(corners[triangle[0]], corners[triangle[1]], corners[triangle[2]], color, page);
 		}
 	}
 
@@ -570,7 +503,7 @@ namespace TEN::Renderer
 		if (!DebugMode || (GetDebugPage() != page && page != RendererDebugPage::None))
 			return;
 
-		auto box = BoundingBox((max + min) / 2, (max - min) / 2);
+		auto box = BoundingBox((max + min) / 2.0f, (max - min) / 2.0f);
 		AddDebugBox(box, color, page, isWireframe);
 	}
 
@@ -745,8 +678,8 @@ namespace TEN::Renderer
 					auto vertices = std::array<Vector3, AXIS_COUNT>
 					{
 						center + Vector3(sin(angle) * abs(x), z, cos(angle) * abs(x)),
-							center + Vector3(cos(angle) * abs(x), sin(angle) * abs(x), z),
-							center + Vector3(z, sin(angle) * abs(x), cos(angle) * abs(x))
+						center + Vector3(cos(angle) * abs(x), sin(angle) * abs(x), z),
+						center + Vector3(z, sin(angle) * abs(x), cos(angle) * abs(x))
 					};
 
 					if (j > 0)
@@ -814,10 +747,10 @@ namespace TEN::Renderer
 		if (_isLocked || g_GameFlow->LastFreezeMode == FreezeMode::Full)
 			return;
 
-		RendererLight dynamicLight = {};
+		auto dynamicLight = RendererLight{};
 
 		dynamicLight.Color = Vector3(color.x, color.y, color.z);
-		if (falloff < 8)
+		if (falloff < 8.0f)
 			dynamicLight.Color *= (falloff / 8.0f);
 
 		// Calculate outer cone angle (degrees) based on radius at the cone's end distance.
@@ -902,13 +835,9 @@ namespace TEN::Renderer
 	void Renderer::PrepareDynamicLight(RendererLight& light)
 	{
 		// A non-zero hash identifies the same light across frames, which lets its movement be interpolated.
-		// If hash is provided, search for same light in previous buffer.
 		if (light.Hash != 0)
 		{
-			// Determine previous buffer index.
 			const auto& prevList = _dynamicLights[1 - _dynamicLightList];
-
-			// Find light in previous buffer with same hash.
 			auto it = std::find_if(
 				prevList.begin(), prevList.end(),
 				[&light](const auto& prevLight)
@@ -918,17 +847,15 @@ namespace TEN::Renderer
 
 			if (it != prevList.end())
 			{
-				// If matching light is found, copy it.
 				const auto& prevLight = *it;
 				light.PrevPosition = prevLight.Position;
 				light.PrevDirection = prevLight.Direction;
 			}
 		}
 
-		// Queue dynamic light.
 		_dynamicLights[_dynamicLightList].push_back(light);
 
-		// Check if light is spawned in mirrored room and create reflection.
+		// Reflect lights spawned in a mirrored room.
 		for (const auto& mirror : g_Level.Mirrors)
 		{
 			if (!mirror.ReflectLights)
@@ -971,11 +898,9 @@ namespace TEN::Renderer
 		constexpr auto BLINK_VALUE_MIN = 0.1f;
 		constexpr auto BLINK_TIME_STEP = 0.2f;
 
-		// Calculate blink increment based on sine wave.
 		float blink = ((sin(_blinkTime) + BLINK_VALUE_MAX) * 0.5f) + BLINK_VALUE_MIN;
 		_blinkColorValue = Vector4(blink, blink, blink, 1.0f);
 
-		// Update blink time.
 		_blinkTime += BLINK_TIME_STEP;
 		if (_blinkTime > PI_MUL_2)
 			_blinkTime -= PI_MUL_2;
@@ -1277,8 +1202,8 @@ namespace TEN::Renderer
 
 	void Renderer::CollectSortedMoveableFaces(RendererItem* item, RenderView& view)
 	{
-		ItemInfo* nativeItem = &g_Level.Items[item->ItemNumber];
-		RendererObject& moveableObj = *_moveableObjects[item->ObjectID];
+		auto* nativeItem = &g_Level.Items[item->ItemNumber];
+		auto& moveableObj = *_moveableObjects[item->ObjectID];
 
 		auto skinMode = GetSkinningMode(moveableObj, item->SkinIndex);
 
@@ -1343,8 +1268,7 @@ namespace TEN::Renderer
 	{
 		for (int i = (int)view.RoomsToDraw.size() - 1; i >= 0; i--)
 		{
-			int index = i;
-			RendererRoom* room = view.RoomsToDraw[index];
+			auto* room = view.RoomsToDraw[i];
 
 			for (int j = 0; j < room->Buckets.size(); j++)
 			{
@@ -1385,8 +1309,8 @@ namespace TEN::Renderer
 		sprite.Sprite = &_sprites[Objects[ID_DEFAULT_SPRITES].meshIndex + SPR_LENS_FLARE_3];
 		sprite.Type = SpriteType::Billboard;
 		sprite.pos = renderView.Camera.WorldPosition + star.Direction * BLOCK(1);
-		sprite.Rotation = 0;
-		sprite.Scale = 1;
+		sprite.Rotation = 0.0f;
+		sprite.Scale = 1.0f;
 		sprite.Width = STAR_SIZE * star.Scale;
 		sprite.Height = STAR_SIZE * star.Scale;
 
@@ -1397,7 +1321,7 @@ namespace TEN::Renderer
 		{
 			float upY = -star.Direction.y;
 			float layerH = std::max(TEN::Sky::GetUnderwaterSkySettings().LayerHeight, 0.05f);
-			float soft   = std::max(TEN::Sky::GetUnderwaterSkySettings().HorizonSoftness, 0.005f);
+			float soft = std::max(TEN::Sky::GetUnderwaterSkySettings().HorizonSoftness, 0.005f);
 			float t = std::clamp((upY - (layerH - soft)) / (2.0f * soft), 0.0f, 1.0f);
 			float aboveFactor = t * t * (3.0f - 2.0f * t);
 			underwaterStarMask = Lerp(1.0f, aboveFactor * 0.3f, _stAtmosphericSky.UnderwaterSkyVisibility);
@@ -1414,10 +1338,10 @@ namespace TEN::Renderer
 		sprite.Sprite = &_sprites[Objects[ID_DEFAULT_SPRITES].meshIndex + SPR_LENS_FLARE_3];
 		sprite.Type = SpriteType::CustomBillboard;
 		sprite.pos = renderView.Camera.WorldPosition + Vector3::Lerp(meteor.PrevPosition, meteor.Position, g_FrameClock.GetInterpolationFactor());
-		sprite.Rotation = 0;
-		sprite.Scale = 1;
-		sprite.Width = 2;
-		sprite.Height = 192;
+		sprite.Rotation = 0.0f;
+		sprite.Scale = 1.0f;
+		sprite.Width = 2.0f;
+		sprite.Height = 192.0f;
 		sprite.ConstrainAxis = meteor.Direction;
 		sprite.color = Vector4(meteor.Color.x, meteor.Color.y, meteor.Color.z, Lerp(meteor.PrevFade, meteor.Fade, g_FrameClock.GetInterpolationFactor()) * alphaScale);
 		sprite.c1 = sprite.c2 = sprite.c3 = sprite.c4 = sprite.color;
@@ -1629,5 +1553,4 @@ namespace TEN::Renderer
 
 		_gameCamera.Camera = RenderViewCamera(projection);
 	}
-
 }

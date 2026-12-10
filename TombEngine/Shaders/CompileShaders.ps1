@@ -1,4 +1,4 @@
-# Compiles the RHI shaders offline into DXBC (FXC, for DX11), SPIR-V (DXC, for SDL GPU on Vulkan), DXIL (DXC, for SDL GPU
+# Compiles the RHI shaders offline into DXBC (FXC, for Direct3D 11), SPIR-V (DXC, for SDL GPU on Vulkan), DXIL (DXC, for SDL GPU
 # on Direct3D 12), GLSL (SPIRV-Cross from the SPIR-V, for OpenGL) and MSL (SPIRV-Cross, for SDL GPU on Metal).
 # Runs with Windows PowerShell and with PowerShell 7 on Linux and macOS, where only SPIR-V, GLSL and MSL are produced.
 # Each .hlsl declares its entry points and resource counts in header lines:
@@ -9,7 +9,7 @@
 # Options add a variant for every combination of them, compiled with each DEFINE=1 and named with the chosen
 # DEFINEs joined by dots in the declared order, such as <Name>.<Entry>.<DEFINE1>.<DEFINE3>.
 # hlsl=YEAR sets the HLSL language version of DXC, for sources written for an older version.
-# DXBC needs FXC from the Windows SDK; without it only SPIR-V is produced and the DirectX 11 backend is unavailable.
+# DXBC needs FXC from the Windows SDK; without it only SPIR-V is produced and the Direct3D 11 backend is unavailable.
 # SPIR-V needs DXC from the Vulkan SDK (VULKAN_SDK) or the PATH and is required: Vulkan is the default backend, so the
 # build stops without it.
 # DXIL needs the DXC of the Windows SDK, which signs the code with the dxil.dll next to it; without it Direct3D 12 is unavailable.
@@ -271,7 +271,7 @@ if (-not $dxc)
 
 if (-not $fxc)
 {
-    Write-Warning "fxc not found: DXBC shaders are not compiled, the DirectX 11 backend will be unavailable."
+    Write-Warning "fxc not found: DXBC shaders are not compiled, the Direct3D 11 backend will be unavailable."
 }
 
 Write-Host "Using $dxc"

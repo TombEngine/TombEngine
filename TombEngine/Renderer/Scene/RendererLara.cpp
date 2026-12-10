@@ -2,16 +2,16 @@
 #include "Renderer/Renderer.h"
 
 #include "Game/Animation/Animation.h"
+#include "Game/camera.h"
+#include "Game/collision/sphere.h"
+#include "Game/control/control.h"
 #include "Game/effects/hair.h"
 #include "Game/items.h"
 #include "Game/Lara/lara.h"
 #include "Game/Lara/lara_fire.h"
 #include "Game/Lara/lara_tests.h"
-#include "Game/control/control.h"
-#include "Game/spotcam.h"
-#include "Game/camera.h"
-#include "Game/collision/sphere.h"
 #include "Game/Setup.h"
+#include "Game/spotcam.h"
 #include "Math/Math.h"
 #include "Scripting/Include/Flow/ScriptInterfaceFlowHandler.h"
 #include "Scripting/Include/ScriptInterfaceLevel.h"
@@ -22,8 +22,6 @@ using namespace TEN::Animation;
 using namespace TEN::Effects::Hair;
 using namespace TEN::Math;
 using namespace TEN::Renderer;
-
-extern ScriptInterfaceFlowHandler *g_GameFlow;
 
 // Player rendering: collection of the sorted faces of the player, skin joints, holsters and hair.
 
@@ -46,8 +44,6 @@ void Renderer::CollectSortedPlayerFaces(RenderView& view)
 	auto& laraObj = *_moveableObjects[ID_LARA];
 	auto skinMode = GetSkinningMode(laraObj, item->SkinIndex);
 
-	RendererRoom* room = &_rooms[LaraItem->RoomNumber];
-
 	if (skinMode == SkinningMode::Full)
 		CollectSortedMeshFaces(item, GetMesh(item->SkinIndex), RendererObjectType::Moveable, 0, true, view);
 
@@ -63,16 +59,17 @@ void Renderer::CollectSortedPlayerFaces(RenderView& view)
 	}
 
 	if (skinMode == SkinningMode::Classic)
-		CollectSortedPlayerJointFaces(item, room, view);
+		CollectSortedPlayerJointFaces(item, view);
 
-	CollectSortedPlayerHolsterFaces(item, room, view);
-	CollectSortedPlayerHairFaces(item, room, view);
+	CollectSortedPlayerHolsterFaces(item, view);
+	CollectSortedPlayerHairFaces(item, view);
 }
 
 // Updates the interpolated segment transforms of each hair unit and collects its sorted faces.
-void Renderer::CollectSortedPlayerHairFaces(RendererItem* itemToDraw, RendererRoom* room, RenderView& view)
+void Renderer::CollectSortedPlayerHairFaces(RendererItem* itemToDraw, RenderView& view)
 {
 	bool forceValue = g_GameFlow->CurrentFreezeMode == FreezeMode::Player;
+	float interpFactor = g_FrameClock.GetInterpolationFactor(forceValue);
 
 	for (int i = 0; i < HairEffect.Units.size(); i++)
 	{
@@ -99,11 +96,9 @@ void Renderer::CollectSortedPlayerHairFaces(RendererItem* itemToDraw, RendererRo
 			if ((segment.Position - segment.PrevPosition).Length() > CLICK(2))
 				segment.StoreInterpolationData();
 
-			auto worldMatrix = 
-				Matrix::CreateFromQuaternion(
-					Quaternion::Lerp(segment.PrevOrientation, segment.Orientation, g_FrameClock.GetInterpolationFactor(forceValue))) *
-				Matrix::CreateTranslation(
-					Vector3::Lerp(segment.PrevPosition, segment.Position, g_FrameClock.GetInterpolationFactor(forceValue)));
+			auto worldMatrix =
+				Matrix::CreateFromQuaternion(Quaternion::Lerp(segment.PrevOrientation, segment.Orientation, interpFactor)) *
+				Matrix::CreateTranslation(Vector3::Lerp(segment.PrevPosition, segment.Position, interpFactor));
 
 			if (flipped)
 				worldMatrix = Matrix::CreateRotationY(PI) * worldMatrix;
@@ -127,45 +122,38 @@ void Renderer::CollectSortedPlayerHairFaces(RendererItem* itemToDraw, RendererRo
 }
 
 // Classic skinning only: the joint meshes (index 1 and up) fill the seams between the segment meshes of the player.
-void Renderer::CollectSortedPlayerJointFaces(RendererItem* itemToDraw, RendererRoom* room, RenderView& view)
+void Renderer::CollectSortedPlayerJointFaces(RendererItem* itemToDraw, RenderView& view)
 {
 	if (!_moveableObjects[Lara.Skin.SkinJoints].has_value())
 		return;
 
-	RendererObject& laraSkinJoints = *_moveableObjects[Lara.Skin.SkinJoints];
-
+	auto& laraSkinJoints = *_moveableObjects[Lara.Skin.SkinJoints];
 	for (int k = 1; k < laraSkinJoints.ObjectMeshes.size(); k++)
-	{
-		RendererMesh* mesh = laraSkinJoints.ObjectMeshes[k];
-		CollectSortedMeshFaces(itemToDraw, mesh, RendererObjectType::Moveable, k, false, view);
-	}
+		CollectSortedMeshFaces(itemToDraw, laraSkinJoints.ObjectMeshes[k], RendererObjectType::Moveable, k, false, view);
 }
 
 // Holster meshes are taken from the holster objects at the thigh and torso bones.
-void Renderer::CollectSortedPlayerHolsterFaces(RendererItem* itemToDraw, RendererRoom* room, RenderView& view)
+void Renderer::CollectSortedPlayerHolsterFaces(RendererItem* itemToDraw, RenderView& view)
 {
-	auto leftHolsterID  = Lara.Control.Weapon.HolsterInfo.LeftHolster;
+	auto leftHolsterID = Lara.Control.Weapon.HolsterInfo.LeftHolster;
 	auto rightHolsterID = Lara.Control.Weapon.HolsterInfo.RightHolster;
-	auto backHolsterID  = Lara.Control.Weapon.HolsterInfo.BackHolster;
+	auto backHolsterID = Lara.Control.Weapon.HolsterInfo.BackHolster;
 
 	if (_moveableObjects[(int)leftHolsterID])
 	{
-		RendererObject& holsterSkin = *_moveableObjects[(int)leftHolsterID];
-		RendererMesh* mesh = holsterSkin.ObjectMeshes[LM_LTHIGH];
-		CollectSortedMeshFaces(itemToDraw, mesh, RendererObjectType::Moveable, LM_LTHIGH, false, view);
+		auto& holsterSkin = *_moveableObjects[(int)leftHolsterID];
+		CollectSortedMeshFaces(itemToDraw, holsterSkin.ObjectMeshes[LM_LTHIGH], RendererObjectType::Moveable, LM_LTHIGH, false, view);
 	}
 
 	if (_moveableObjects[(int)rightHolsterID])
 	{
-		RendererObject& holsterSkin = *_moveableObjects[(int)rightHolsterID];
-		RendererMesh* mesh = holsterSkin.ObjectMeshes[LM_RTHIGH];
-		CollectSortedMeshFaces(itemToDraw, mesh, RendererObjectType::Moveable, LM_RTHIGH, false, view);
+		auto& holsterSkin = *_moveableObjects[(int)rightHolsterID];
+		CollectSortedMeshFaces(itemToDraw, holsterSkin.ObjectMeshes[LM_RTHIGH], RendererObjectType::Moveable, LM_RTHIGH, false, view);
 	}
 
 	if (backHolsterID != HolsterSlot::Empty && _moveableObjects[(int)backHolsterID])
 	{
-		RendererObject& holsterSkin = *_moveableObjects[(int)backHolsterID];
-		RendererMesh* mesh = holsterSkin.ObjectMeshes[LM_TORSO];
-		CollectSortedMeshFaces(itemToDraw, mesh, RendererObjectType::Moveable, LM_TORSO, false, view);
+		auto& holsterSkin = *_moveableObjects[(int)backHolsterID];
+		CollectSortedMeshFaces(itemToDraw, holsterSkin.ObjectMeshes[LM_TORSO], RendererObjectType::Moveable, LM_TORSO, false, view);
 	}
 }

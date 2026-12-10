@@ -1,26 +1,24 @@
-// RendererVolumetricClouds.cpp - Volumetric cloud CPU preparation.
+// Volumetric cloud CPU preparation:
+//   - Initialization: generation of the tileable cloud noise data.
+//   - Per frame: fills the uniform block (CVolumetricCloudBuffer) of a layer from its settings and runtime state,
+//     including the temporal reprojection parameters and the frame constants the raymarch would otherwise derive.
+//   - Thunder scheduling for the lightning bolts of the cloud shader.
 //
-// This file implements the frontend side of the volumetric cloud system:
-//   - Initialization: generation of the tileable cloud noise data
-//   - Per-frame update: fill the cloud uniform block (CVolumetricCloudBuffer) of a layer
-//     from its settings and runtime state, including temporal reprojection parameters
-//   - Lightning thunder scheduling matching the bolts of the cloud shader
-//
-// Called from PrepareCloudLayer() in RendererSkyEffects.cpp; the uniforms are copied
-// into the Backend::CloudLayerDraw records replayed by the scene renderer.
+// Called from PrepareCloudLayer() in RendererSkyEffects.cpp; the uniforms are copied into the
+// Backend::CloudLayerDraw records replayed by the scene renderer.
 
 #include "framework.h"
 #include "Game/Sky/SkySettings.h"
 #include "Renderer/Renderer.h"
 
-#include "Game/control/control.h"
 #include "Game/camera.h"
+#include "Game/control/control.h"
 #include "Renderer/Backend/SceneRenderer.h"
-#include "Renderer/Sky/VolumetricCloud.h"
-#include "Renderer/Sky/CloudNoiseTexture.h"
 #include "Renderer/ConstantBuffers/VolumetricCloudBuffer.h"
+#include "Renderer/Sky/CloudNoiseTexture.h"
 #include "Renderer/Sky/MoonSettings.h"
 #include "Renderer/Sky/SkyQuality.h"
+#include "Renderer/Sky/VolumetricCloud.h"
 #include "Scripting/Include/Flow/ScriptInterfaceFlowHandler.h"
 #include "Scripting/Include/ScriptInterfaceLevel.h"
 #include "Scripting/Internal/TEN/Flow/Level/FlowLevel.h"
@@ -34,13 +32,11 @@ using namespace TEN::Renderer::ConstantBuffers;
 
 namespace TEN::Renderer
 {
-	// ========================================================================
-	// Initialization
-	// ========================================================================
+	// GetLensFlarePitch/Yaw return TEN short angles (65536 = 360 degrees).
+	constexpr auto SHORT_TO_RAD = PI_MUL_2 / 65536.0f;
 
 	void Renderer::InitializeVolumetricClouds()
 	{
-		// Generate tileable 3D/2D noise textures for the cloud shader.
 		_cloudNoiseTextures.Initialize();
 
 		// The GPU textures are created now, before any level fills the video memory.
@@ -48,61 +44,62 @@ namespace TEN::Renderer
 			_cloudNoiseTextures.Worley2DData.data(), _cloudNoiseTextures.Worley2DResolution });
 	}
 
-	// ========================================================================
-	// Per-frame uniform block update
-	// ========================================================================
+	// Proves that EvalAltoDensityCore returns zero for every sample of a low gain layer, by bounding its maximum
+	// density against its minimum coverage threshold. The shader then skips the raymarch entirely.
+	static bool HasNoCloudDensity(const CVolumetricCloudBuffer& cloud, const CloudNoiseTextures& noise)
+	{
+		constexpr auto DENSITY_MARGIN = 0.001f;
 
-    // Bounds the density evaluated by EvalAltoDensityCore, for every sample of a low-gain layer.
-    static bool HasNoCloudDensity(const CVolumetricCloudBuffer& cloud, const CloudNoiseTextures& noise)
-    {
-        float gain = cloud.AltoFbmGain;
-        if (cloud.MorphActive > 0.5f || !(gain >= 0.0f && gain <= 0.1f) ||
-            !(cloud.AltoBillowStrength >= 0.0f && cloud.AltoBillowStrength <= 1.0f))
-            return false;
+		// The negated range tests also reject NaN.
+		float gain = cloud.AltoFbmGain;
+		if (cloud.MorphActive > 0.5f || !(gain >= 0.0f && gain <= 0.1f) ||
+			!(cloud.AltoBillowStrength >= 0.0f && cloud.AltoBillowStrength <= 1.0f))
+		{
+			return false;
+		}
 
-        // Five octaves in [0, 1], followed by the two maximum Worley remaps.
-        float maxFbm = 0.5f * (1.0f + gain * (1.0f + gain * (1.0f + gain * (1.0f + gain))));
-        float maxDensity = 1.0f - (1.0f - maxFbm) / (1.30f * 1.15f);
+		// Five octaves in [0, 1], followed by the two maximum Worley remaps.
+		float maxFbm = 0.5f * (1.0f + gain * (1.0f + gain * (1.0f + gain * (1.0f + gain))));
+		float maxDensity = 1.0f - (1.0f - maxFbm) / (1.30f * 1.15f);
 
-        // Zenith bias can add at most 0.75 of its magnitude to coverage.
-        float uncovered = 1.0f - std::clamp(cloud.AltoCloudAmount + 0.75f * std::abs(cloud.AltoZenithBias), 0.0f, 1.0f);
-        float maxSwell = 0.0f;
-        float formationStrength = 0.0f;
-        if (cloud.EvolutionSpeed > 0.001f)
-        {
-            maxSwell = std::abs(std::sin(cloud.FlowAccumOffset * 0.25f)) *
-                       (0.08f * std::clamp(cloud.EvolutionSpeed * 0.5f + 0.1f, 0.0f, 1.0f));
-            formationStrength = 0.28f * std::clamp(cloud.EvolutionSpeed * 2.0f, 0.0f, 1.0f);
-        }
+		// Zenith bias can add at most 0.75 of its magnitude to coverage.
+		float uncovered = 1.0f - std::clamp(cloud.AltoCloudAmount + 0.75f * std::abs(cloud.AltoZenithBias), 0.0f, 1.0f);
+		float maxSwell = 0.0f;
+		float formationStrength = 0.0f;
+		if (cloud.EvolutionSpeed > 0.001f)
+		{
+			maxSwell = std::abs(std::sin(cloud.FlowAccumOffset * 0.25f)) *
+					   (0.08f * std::clamp(cloud.EvolutionSpeed * 0.5f + 0.1f, 0.0f, 1.0f));
+			formationStrength = 0.28f * std::clamp(cloud.EvolutionSpeed * 2.0f, 0.0f, 1.0f);
+		}
 
-        constexpr auto DENSITY_MARGIN = 0.001f;
-        float minClustered = std::max(0.70f * uncovered - maxSwell, 0.0f);
-        float minThreshold = minClustered * (1.0f - 0.5f * formationStrength);
-        if (maxDensity + DENSITY_MARGIN < minThreshold)
-            return true;
+		float minClustered = std::max(0.70f * uncovered - maxSwell, 0.0f);
+		float minThreshold = minClustered * (1.0f - 0.5f * formationStrength);
+		if (maxDensity + DENSITY_MARGIN < minThreshold)
+			return true;
 
-        // Formation samples only the near half of the distance LOD. At large noise coordinates
-        // float rounding can exceed the texel margin used by the windward texture bound.
-        float maxHorizontalDistance = std::max(6.0f * cloud.CloudBottomHeight, 2.0f);
-        float maxNoisePosition = maxHorizontalDistance * (0.001f * std::abs(cloud.AltoCloudSize)) +
-                                 1.01f * (std::abs(cloud.WindSpeed) + std::abs(cloud.EvoAccumOffset)) +
-                                 std::abs(cloud.CurlWarpStrength);
-        if (formationStrength == 0.0f || !(maxNoisePosition <= 4096.0f))
-            return false;
+		// Formation samples only the near half of the distance LOD. At large noise coordinates
+		// float rounding can exceed the texel margin used by the windward texture bound.
+		float maxHorizontalDistance = std::max(6.0f * cloud.CloudBottomHeight, 2.0f);
+		float maxNoisePosition = maxHorizontalDistance * (0.001f * std::abs(cloud.AltoCloudSize)) +
+								 1.01f * (std::abs(cloud.WindSpeed) + std::abs(cloud.EvoAccumOffset)) +
+								 std::abs(cloud.CurlWarpStrength);
+		if (formationStrength == 0.0f || !(maxNoisePosition <= 4096.0f))
+			return false;
 
-        float maxWindward = noise.GetMaxWindwardNoise(cloud.WindDirection.x, cloud.WindDirection.y);
-        float lowPerlin = CloudNoiseTextures::COVERAGE_CLUSTER_SPLIT + 0.001f;
-        float lowThreshold = std::max((1.0f - 0.30f * lowPerlin) * uncovered - maxSwell, 0.0f) *
-                             (1.0f - 0.5f * formationStrength);
-        float highThreshold = minClustered * (1.0f - std::max(maxWindward - 0.5f, 0.0f) * formationStrength);
-        return maxDensity + DENSITY_MARGIN < std::min(lowThreshold, highThreshold);
-    }
+		float maxWindward = noise.GetMaxWindwardNoise(cloud.WindDirection.x, cloud.WindDirection.y);
+		float lowPerlin = CloudNoiseTextures::COVERAGE_CLUSTER_SPLIT + 0.001f;
+		float lowThreshold = std::max((1.0f - 0.30f * lowPerlin) * uncovered - maxSwell, 0.0f) *
+							 (1.0f - 0.5f * formationStrength);
+		float highThreshold = minClustered * (1.0f - std::max(maxWindward - 0.5f, 0.0f) * formationStrength);
+		return (maxDensity + DENSITY_MARGIN < std::min(lowThreshold, highThreshold));
+	}
 
 	// Derives the density terms of one cloud preset, following EvalAltoDensityCore, AltoBottomFade and FBMAlto5
 	// in VolumetricCloudsCore.hlsli. Needs AltoAdvection, AltoFbmScale, Absorption, CurlWarpStrength and
 	// FlowAccumOffset of the buffer.
 	static CAltoDensityTerms GetAltoDensityTerms(const CVolumetricCloudBuffer& cloud, float cloudSize, float fbmGain,
-	                                             float billowStrength, float bottomSoftness, float zenithBias, float evolutionSpeed)
+												 float billowStrength, float bottomSoftness, float zenithBias, float evolutionSpeed)
 	{
 		auto terms = CAltoDensityTerms{};
 
@@ -175,9 +172,9 @@ namespace TEN::Renderer
 		// Evolution moves perpendicular to the wind, see EvalAltoDensityCore.
 		auto wind = cloud.WindDirection;
 		cloud.AltoAdvection = Vector3(wind.x * cloud.WindSpeed - wind.y * cloud.EvoAccumOffset, 0.0f,
-		                              wind.y * cloud.WindSpeed + wind.x * cloud.EvoAccumOffset);
+									  wind.y * cloud.WindSpeed + wind.x * cloud.EvoAccumOffset);
 		cloud.AltoFbmAdvection = Vector3(wind.x * cloud.WindAccumOffsetScaled - wind.y * cloud.EvoAccumOffsetScaled, 0.0f,
-		                                 wind.y * cloud.WindAccumOffsetScaled + wind.x * cloud.EvoAccumOffsetScaled);
+										 wind.y * cloud.WindAccumOffsetScaled + wind.x * cloud.EvoAccumOffsetScaled);
 
 		// A high blend factor means the history diverges from the frame, so fewer pixels count as stable.
 		float stableMargin = std::clamp((cloud.TemporalBlendFactor - 0.3f) / 0.5f, 0.0f, 1.0f);
@@ -191,500 +188,350 @@ namespace TEN::Renderer
 		cloud.CurlHighFlow = Vector2(1.2f, 0.8f) * (flowTime * 1.80f);
 
 		cloud.AltoTerms = GetAltoDensityTerms(cloud, cloud.AltoCloudSize, cloud.AltoFbmGain, cloud.AltoBillowStrength,
-		                                      cloud.AltoBottomSoftness, cloud.AltoZenithBias, cloud.EvolutionSpeed);
+											  cloud.AltoBottomSoftness, cloud.AltoZenithBias, cloud.EvolutionSpeed);
 		cloud.MorphSrcTerms = GetAltoDensityTerms(cloud, cloud.MorphSrcCloudSize, cloud.MorphSrcFbmGain, cloud.MorphSrcBillowStr,
-		                                          cloud.MorphSrcBottomSoft, cloud.MorphSrcZenithBias, cloud.MorphSrcEvolutionSpd);
+												  cloud.MorphSrcBottomSoft, cloud.MorphSrcZenithBias, cloud.MorphSrcEvolutionSpd);
 	}
 
-	void Renderer::UpdateVolumetricCloudBuffer(const CloudRenderSettings& settings,
-	                                             const CloudRuntimeState& runtimeState,
-	                                             RenderView& view)
+	// Sets the cloud light source: the lens flare sun, tinted like the sky dome, blended toward the moon at night.
+	// The moon factor restores the direct, silver lining and forward scatter terms that the shader's sun fade
+	// removes at night.
+	static void SetCloudLightSource(CVolumetricCloudBuffer& cloud, const CloudRenderSettings& settings, const AtmosphericSkySettings& atmo)
 	{
-		// Use runtimeState.ActiveQuality (not _cloudState) so each layer's own quality
-		// settings are applied - fixes CloudB always reading CloudA's quality which
-		// caused TemporalEnabled/FrameIndex to always use CloudA's FrameCounter (= 0).
-		const auto& q = runtimeState.ActiveQuality;
+		auto* level = g_GameFlow->GetLevel(CurrentLevel);
 
-		_stVolumetricCloud.CloudBottomHeight = settings.CloudBottomHeight;
-		_stVolumetricCloud.CloudTopHeight    = settings.CloudBottomHeight + settings.CloudThickness;
-		_stVolumetricCloud.CloudThickness    = settings.CloudThickness;
-		_stVolumetricCloud.Coverage          = settings.Coverage;
+		auto sunLightDir = Vector3(0.3f, 0.85f, 0.2f);
+		auto sunLightColor = Vector3(1.0f, 0.95f, 0.85f);
+		float sunElevation = 1.0f;
 
-		_stVolumetricCloud.CloudDensity  = 0.0f;  // No-op for AltocumulusMid.
-		_stVolumetricCloud.ShapeScale    = 0.0f;
-		_stVolumetricCloud.DetailScale   = 0.0f;
-		_stVolumetricCloud.DetailStrength = 0.0f;
-
-		_stVolumetricCloud.WeatherScale      = 0.00002f; // Default; used for lightning coverage suppression.
-		_stVolumetricCloud.Absorption        = settings.Absorption;
-		_stVolumetricCloud.AmbientContrib    = settings.AmbientContrib;
-		_stVolumetricCloud.SilverliningStr   = settings.SilverliningStr;
-
-		_stVolumetricCloud.PhaseForward      = settings.PhaseForward;
-		_stVolumetricCloud.PhaseBackward     = settings.PhaseBackward;
-		// WindSpeed uniform carries the pre-integrated wind offset (not speed).
-		// This avoids the backwards-motion artifact: when WindSpeed transitions to a
-		// lower value, CloudTime*WindSpeed_new < CloudTime*WindSpeed_old causing
-		// clouds to jump backwards. With accumulation the offset only grows or slows.
-		_stVolumetricCloud.WindSpeed         = runtimeState.FreezeWind ? 0.0f : runtimeState.WindAccumOffset;
-		_stVolumetricCloud.EvolutionSpeed    = runtimeState.FreezeEvolution ? 0.0f : settings.EvolutionSpeed;
-
-		_stVolumetricCloud.WindDirection     = settings.WindDirection;
-		_stVolumetricCloud.Time              = runtimeState.AccumulatedTime;
-		_stVolumetricCloud.JitterStrength    = settings.JitterStrength;
-
-		// Light direction: prefer existing lens flare direction, fallback to settings.
-		auto* levelPtr = g_GameFlow->GetLevel(CurrentLevel);
-		Vector3 sunLightDir(0.3f, 0.85f, 0.2f);
-		Vector3 sunLightColor(1.0f, 0.95f, 0.85f);
-		float   sunElevLens = 1.0f;
-
-		if (levelPtr->GetLensFlareEnabled())
+		if (level->GetLensFlareEnabled())
 		{
-			// GetLensFlarePitch/Yaw return TEN short angles (65536 = 360 degrees).
-			constexpr float SHORT_TO_RAD = (PI_MUL_2 / 65536.0f);
-			float pitch = (float)levelPtr->GetLensFlarePitch() * SHORT_TO_RAD;
-			float yaw   = (float)levelPtr->GetLensFlareYaw()   * SHORT_TO_RAD;
+			float pitch = (float)level->GetLensFlarePitch() * SHORT_TO_RAD;
+			float yaw = (float)level->GetLensFlareYaw() * SHORT_TO_RAD;
+			sunLightDir = GetSkyDirection(pitch, yaw);
+			sunElevation = std::sin(pitch);
 
-			// Negate Y so the direction points toward the sun in TEN's Y-down world
-			// (positive pitch = sun above horizon = negative Y = up).
-			sunLightDir = Vector3(
-				std::cos(pitch) * std::sin(yaw),
-				-std::sin(pitch),
-				std::cos(pitch) * std::cos(yaw));
-			sunLightDir.Normalize();
-
-			auto flareColor = levelPtr->GetLensFlareEvaluatedColor();
-			sunLightColor = Vector3(
-				flareColor.x,
-				flareColor.y,
-				flareColor.z);
-
-			// Apply atmospheric sky gradient so cloud light matches the sky dome.
-			const auto& atmo = TEN::Sky::GetAtmosphericSkySettings();
-			sunElevLens = std::sin(pitch);
-			float sunInfl = std::max(0.0f, 1.0f - sunElevLens * atmo.SunElevationRampSpeed);
-			float blend   = sunInfl * atmo.SunWarmInfluence;
-			sunLightColor.x = 1.0f + (sunLightColor.x - 1.0f) * blend;
-			sunLightColor.y = 1.0f + (sunLightColor.y - 1.0f) * blend;
-			sunLightColor.z = 1.0f + (sunLightColor.z - 1.0f) * blend;
+			auto flareColor = level->GetLensFlareEvaluatedColor();
+			sunLightColor = GetWarmSunColor(Vector3(flareColor.x, flareColor.y, flareColor.z), sunElevation, atmo);
 		}
 		else if (settings.LightDirection.LengthSquared() > 0.001f)
 		{
 			sunLightDir = settings.LightDirection;
 			sunLightDir.Normalize();
-			sunLightColor = Vector3(1.0f, 0.95f, 0.85f);
 		}
 		else
 		{
 			sunLightDir.Normalize();
 		}
 
-		// --- Moon/night cloud lighting blend ---
-		// At nighttime, blend the cloud light source from sun to moon.
-		float dayNightBlend = TEN::Sky::ComputeDayNightBlend(sunElevLens);
+		cloud.SunElevation = sunElevation;
+		cloud.LightDirection = sunLightDir;
+		cloud.LightColor = sunLightColor;
+		cloud.CloudMoonLightFactor = 0.0f;
+
+		float dayNightBlend = TEN::Sky::ComputeDayNightBlend(sunElevation);
 		const auto& moon = TEN::Sky::GetMoonSettings();
+		if (!(moon.Enabled && dayNightBlend > 0.01f))
+			return;
 
-		if (moon.Enabled && dayNightBlend > 0.01f)
+		auto moonLightDir = Moon::GetMoonDirection(moon);
+		float phaseBrightness = Moon::GetMoonPhaseBrightness(TEN::Sky::ComputeMoonPhase(sunLightDir, moonLightDir));
+		auto moonLightColor = Vector3(
+			moon.BaseColorR * moon.CloudLightIntensity * phaseBrightness,
+			moon.BaseColorG * moon.CloudLightIntensity * phaseBrightness,
+			moon.BaseColorB * moon.CloudLightIntensity * phaseBrightness);
+
+		cloud.LightDirection = Vector3::Lerp(sunLightDir, moonLightDir, dayNightBlend);
+		cloud.LightDirection.Normalize();
+		cloud.LightColor = Vector3::Lerp(sunLightColor, moonLightColor, dayNightBlend);
+		cloud.CloudMoonLightFactor = dayNightBlend * phaseBrightness;
+	}
+
+	// Four stop sunset gradient: yellow, orange, red, magenta, for colorT from 0 (early sunset) to 1 (after sunset).
+	static Vector3 GetSunsetGradientColor(float colorT)
+	{
+		auto yellow = Vector3(1.0f, 0.85f, 0.35f);
+		auto orange = Vector3(1.0f, 0.55f, 0.15f);
+		auto red = Vector3(1.0f, 0.25f, 0.10f);
+		auto magenta = Vector3(0.90f, 0.25f, 0.45f);
+
+		if (colorT < 0.333f)
+			return Vector3::Lerp(yellow, orange, colorT / 0.333f);
+
+		if (colorT < 0.666f)
+			return Vector3::Lerp(orange, red, (colorT - 0.333f) / 0.333f);
+
+		return Vector3::Lerp(red, magenta, (colorT - 0.666f) / 0.334f);
+	}
+
+	// Warm underside lighting around sunset, by sun elevation (sin of the pitch):
+	//   0.15 to 0.05: early sunset, yellow and amber fade in.
+	//   0.05 to -0.02: deep sunset, orange and red at peak intensity.
+	//   -0.02 to -0.10: after sunset, red and magenta fading out.
+	//   Below -0.10: night, no underside lighting.
+	static void SetSunsetUndersideTerms(CVolumetricCloudBuffer& cloud, float sunElevation, const AtmosphericSkySettings& atmo)
+	{
+		// Bell shaped activation envelope, smoothstepped.
+		float onset = std::clamp((0.15f - sunElevation) * 8.0f, 0.0f, 1.0f);
+		float fadeOut = std::clamp((sunElevation + 0.10f) * 10.0f, 0.0f, 1.0f);
+		float activation = onset * fadeOut;
+		activation = activation * activation * (3.0f - 2.0f * activation);
+
+		if (atmo.HasSunsetUndersideColor)
 		{
-			// Build moon direction from pitch/yaw.
-			float moonPitchRad = moon.Pitch * (PI / 180.0f);
-			float moonYawRad   = moon.Yaw   * (PI / 180.0f);
-			Vector3 moonLightDir(
-				std::cos(moonPitchRad) * std::sin(moonYawRad),
-				-std::sin(moonPitchRad),
-				std::cos(moonPitchRad) * std::cos(moonYawRad));
-			moonLightDir.Normalize();
-
-			// Moon phase brightness (same computation as in RendererAtmosphericSky.cpp).
-			float moonPhase = TEN::Sky::ComputeMoonPhase(sunLightDir, moonLightDir);
-			float phaseBrightness = moonPhase * moonPhase * (3.0f - 2.0f * moonPhase);
-
-			// Moonlight color: cool bluish-white, dimmed by phase.
-			Vector3 moonLightColor(
-				moon.BaseColorR * moon.CloudLightIntensity * phaseBrightness,
-				moon.BaseColorG * moon.CloudLightIntensity * phaseBrightness,
-				moon.BaseColorB * moon.CloudLightIntensity * phaseBrightness);
-
-			// Blend direction and color from sun to moon based on day/night factor.
-			_stVolumetricCloud.LightDirection = Vector3::Lerp(sunLightDir, moonLightDir, dayNightBlend);
-			_stVolumetricCloud.LightDirection.Normalize();
-			_stVolumetricCloud.LightColor = Vector3::Lerp(sunLightColor, moonLightColor, dayNightBlend);
+			cloud.SunsetUndersideColor = Vector3(atmo.SunsetUndersideColorR, atmo.SunsetUndersideColorG, atmo.SunsetUndersideColorB);
 		}
 		else
 		{
-			// Day or moon disabled: use sun lighting.
-			_stVolumetricCloud.LightDirection = sunLightDir;
-			_stVolumetricCloud.LightColor     = sunLightColor;
+			float colorT = std::clamp((0.10f - sunElevation) * 6.0f, 0.0f, 1.0f);
+			cloud.SunsetUndersideColor = GetSunsetGradientColor(colorT);
 		}
 
-		_stVolumetricCloud.PrimaryStepCount   = q.PrimaryStepCount;
-		_stVolumetricCloud.ShadowStepCount    = q.ShadowStepCount;
-		_stVolumetricCloud.DetailNoiseEnabled  = q.DetailNoiseEnabled ? 1 : 0;
-		_stVolumetricCloud.DebugView          = (int)runtimeState.DebugView;
-
-		float scale = q.RenderResolutionScale;
-		auto screenRes = GetScreenResolution();
-		float w = (float)std::max(1, (int)(screenRes.x * scale));
-		float h = (float)std::max(1, (int)(screenRes.y * scale));
-		_stVolumetricCloud.CloudRenderSize    = Vector2(w, h);
-		_stVolumetricCloud.InvCloudRenderSize = Vector2(1.0f / w, 1.0f / h);
-
-		// TemporalEnabled encoding:
-		//   0 = temporal off (always raymarch every pixel)
-		//   1 = temporal on, warmup active (copy prev-frame history but no skip yet)
-		//   2 = temporal on, warmup done (checkerboard skip active)
-		// Use runtimeState (not _cloudState) so each layer tracks its own frame counter.
-		// Previously hardcoded to _cloudState caused CloudB to always read FrameCounter=0
-		// (CloudA inactive) -> TemporalEnabled stuck at 1 (WARMUP) every frame -> Prio 4 dead.
-		_stVolumetricCloud.TemporalEnabled = q.TemporalReprojection
-		                                   ? (runtimeState.FrameCounter > 1 ? 2 : 1)
-		                                   : 0;
-		_stVolumetricCloud.FrameIndex      = (float)(runtimeState.FrameCounter % 256);
-
-		// Earth radius for spherical shell curvature.
-		// Using a moderate value that gives visible curvature at cloud altitudes.
-		_stVolumetricCloud.EarthRadius   = 600000.0f;
-		_stVolumetricCloud.PlanetCenterY = -(600000.0f);
-
-		// Fading parameters.
-		_stVolumetricCloud.HorizonFade   = settings.HorizonFade;
-		_stVolumetricCloud.DistanceFade  = settings.DistanceFade;
-		_stVolumetricCloud.CloudType     = settings.CloudType;
-		// Normal composite pass: full opacity.
-		// BleedPassStrength is 0 for normal draws; PrepareCloudBleed sets it to the bleed strength.
-		_stVolumetricCloud.CloudCompositeScale = 1.0f;
-		_stVolumetricCloud.CloudIsBleedPass    = settings.BleedPassStrength;
-
-		_stVolumetricCloud.AltoBillowStrength = settings.AltoBillowStrength;
-		_stVolumetricCloud.AltoCovSoftWidth   = settings.AltoCovSoftWidth;
-		_stVolumetricCloud.AltoAbsorption     = settings.AltoAbsorption;
-		_stVolumetricCloud.AltoCloudSize      = settings.AltoCloudSize;
-
-		_stVolumetricCloud.AltoCloudAmount    = settings.AltoCloudAmount;
-		_stVolumetricCloud.AltoCloudBrightness = settings.AltoCloudBrightness;
-		_stVolumetricCloud.AltoFbmLacunarity  = settings.AltoFbmLacunarity;
-		_stVolumetricCloud.AltoFbmGain        = settings.AltoFbmGain;
-
-		_stVolumetricCloud.AltoCloudColor     = Vector3(settings.AltoCloudColorR,
-		                                                settings.AltoCloudColorG,
-		                                                settings.AltoCloudColorB);
-		_stVolumetricCloud.AltoThickness      = settings.AltoThickness;
-		_stVolumetricCloud.AltoCloudColorDark = Vector3(settings.AltoCloudColorDarkR,
-		                                                settings.AltoCloudColorDarkG,
-		                                                settings.AltoCloudColorDarkB);
-		_stVolumetricCloud.AltoBottomSoftness = settings.AltoBottomSoftness;
-
-		// AltocumulusMid sky-height redistribution parameters
-		_stVolumetricCloud.AltoZenithBias        = settings.AltoZenithBias;
-		_stVolumetricCloud.AltoHorizonWidth      = settings.AltoHorizonWidth;
-		_stVolumetricCloud.AltoBleedDepth        = settings.AltoBleedDepth;
-		_stVolumetricCloud.DissolvePhase          = settings.DissolvePhase;
-		_stVolumetricCloud.AltoHeightBlendPower  = settings.AltoHeightBlendPower;
-
-		// Sun elevation for cloud day/night lighting.
-		// Compute from lens flare pitch (same source as LightDirection).
-		float cloudSunElev = 1.0f; // Default: high sun.
-		if (levelPtr->GetLensFlareEnabled())
-		{
-			constexpr float SHORT_TO_RAD = (PI_MUL_2 / 65536.0f);
-			float pitch = (float)levelPtr->GetLensFlarePitch() * SHORT_TO_RAD;
-			cloudSunElev = std::sin(pitch);
-		}
-		_stVolumetricCloud.SunElevation        = cloudSunElev;
-		_stVolumetricCloud.CloudNightAmbient   = TEN::Sky::GetAtmosphericSkySettings().CloudNightAmbient;
-		_stVolumetricCloud.CloudTwilightAmbient = TEN::Sky::GetAtmosphericSkySettings().CloudTwilightAmbient;
-
-		// Lightning parameters
-		_stVolumetricCloud.LightningEnabled       = settings.LightningEnabled;
-		_stVolumetricCloud.LightningStrikeFreq    = settings.LightningStrikeFreq;
-		_stVolumetricCloud.LightningInternalFreq  = settings.LightningInternalFreq;
-		_stVolumetricCloud.LightningSpeed         = settings.LightningSpeed;
-		_stVolumetricCloud.LightningInternalSpeed = settings.LightningInternalSpeed;
-		_stVolumetricCloud.LightningGlowIntensity = settings.LightningGlowIntensity;
-		_stVolumetricCloud.LightningFlashIntensity = settings.LightningFlashIntensity;
-		_stVolumetricCloud.LightningBoltColor     = Vector3(settings.LightningBoltColorR,
-		                                                    settings.LightningBoltColorG,
-		                                                    settings.LightningBoltColorB);
-		_stVolumetricCloud.LightningAmbientContrib        = settings.LightningAmbientContrib;
-		_stVolumetricCloud.LightningBoltLengthScale    = settings.LightningBoltLengthScale;
-		_stVolumetricCloud.LightningBoltThicknessScale = settings.LightningBoltThicknessScale;
-
-		// Atmospheric sun-lighting multipliers (from AtmosphericSkySettings).
-		_stVolumetricCloud.CloudSunLightIntensity      = TEN::Sky::GetAtmosphericSkySettings().CloudSunLightIntensity;
-		_stVolumetricCloud.CloudAmbientIntensity       = TEN::Sky::GetAtmosphericSkySettings().CloudAmbientIntensity;
-		_stVolumetricCloud.CloudSilverliningStrength   = TEN::Sky::GetAtmosphericSkySettings().CloudSilverliningStrength;
-		_stVolumetricCloud.CloudForwardScatterStrength = TEN::Sky::GetAtmosphericSkySettings().CloudForwardScatterStrength;
-		_stVolumetricCloud.CloudLightAbsorption        = TEN::Sky::GetAtmosphericSkySettings().CloudLightAbsorption;
-		_stVolumetricCloud.CloudSunWarmthInfluence     = TEN::Sky::GetAtmosphericSkySettings().CloudSunWarmthInfluence;
-		// CloudIsBleedPass is set above from BleedPassStrength.
-		_stVolumetricCloud.DriftOutProgress             = settings.DriftOutProgress;
-
-		// Compositor hybrid-blend thresholds (global, adjustable via debug slider).
-		_stVolumetricCloud.BlendThresholdHigh      = settings.BlendThresholdHigh;
-		_stVolumetricCloud.BlendThresholdHighWidth = settings.BlendThresholdHighWidth;
-		_stVolumetricCloud.BlendThresholdLow       = settings.BlendThresholdLow;
-
-		// Moonlight direct illumination factor for the cloud shader.
-		// At night the CPU blends LightDirection/LightColor from sun->moon,
-		// but the shader's sunFade kills direct lighting. This factor tells
-		// the shader how much direct/silver/forward-scatter to restore.
-		{
-			float moonFactor = 0.0f;
-			if (moon.Enabled && dayNightBlend > 0.01f)
-			{
-				float moonPitchRad = moon.Pitch * (PI / 180.0f);
-				float moonYawRad   = moon.Yaw   * (PI / 180.0f);
-				Vector3 moonLightDir(
-					std::cos(moonPitchRad) * std::sin(moonYawRad),
-					-std::sin(moonPitchRad),
-					std::cos(moonPitchRad) * std::cos(moonYawRad));
-				moonLightDir.Normalize();
-				float moonPhase       = TEN::Sky::ComputeMoonPhase(sunLightDir, moonLightDir);
-				float phaseBrightness = moonPhase * moonPhase * (3.0f - 2.0f * moonPhase);
-				moonFactor = dayNightBlend * phaseBrightness;
-			}
-			_stVolumetricCloud.CloudMoonLightFactor = moonFactor;
-		}
-
-		// ---- Sunset underside cloud lighting ----
-		// Compute sunset color gradient and activation intensity based on sun elevation.
-		// The effect activates when the sun is low (near horizon or slightly below).
-		//
-		// Elevation zones (cloudSunElev = sin(pitch)):
-		//   0.15 .. 0.05  : early sunset - yellow/amber tones fade in
-		//   0.05 .. -0.02 : deep sunset  - orange/red peak intensity
-		//  -0.02 .. -0.10 : post-sunset  - red/magenta, fading out
-		//  below  -0.10   : night - no sunset underside
-		{
-			const auto& atmo = TEN::Sky::GetAtmosphericSkySettings();
-			float sunE = cloudSunElev;
-
-			// Activation envelope: bell-shaped curve centered around sunE ~ 0.0.
-			// Ramps up from 0.15, peaks at ~0.0, fades out below -0.10.
-			float sunsetOnset   = std::clamp((0.15f - sunE) * 8.0f,  0.0f, 1.0f);  // 0 at sunE=0.15, 1 at sunE~0.03
-			float sunsetFadeOut = std::clamp((sunE + 0.10f) * 10.0f, 0.0f, 1.0f);  // 1 at sunE>0, 0 at sunE=-0.10
-			float sunsetActivation = sunsetOnset * sunsetFadeOut;
-			// Smoothstep the activation for a gentle transition.
-			sunsetActivation = sunsetActivation * sunsetActivation * (3.0f - 2.0f * sunsetActivation);
-
-			// Color gradient based on sun elevation:
-			// Map elevation to a 0->1 parameter where 0 = early sunset (warm yellow)
-			// and 1 = deep/post-sunset (magenta/pink).
-			float colorT = std::clamp((0.10f - sunE) * 6.0f, 0.0f, 1.0f); // 0 at sunE=0.10, 1 at sunE~-0.07
-
-			// Four-stop color gradient: yellow -> orange -> red -> magenta
-			Vector3 cYellow (1.0f,  0.85f, 0.35f);
-			Vector3 cOrange (1.0f,  0.55f, 0.15f);
-			Vector3 cRed    (1.0f,  0.25f, 0.10f);
-			Vector3 cMagenta(0.90f, 0.25f, 0.45f);
-
-			Vector3 sunsetColor;
-			if (atmo.HasSunsetUndersideColor)
-			{
-				// Static color override from Lua (level.dynamicSky.Clouds.sunsetUndersideColor).
-				sunsetColor = Vector3(atmo.SunsetUndersideColorR, atmo.SunsetUndersideColorG, atmo.SunsetUndersideColorB);
-			}
-			else if (colorT < 0.333f)
-			{
-				float s = colorT / 0.333f;
-				sunsetColor = Vector3::Lerp(cYellow, cOrange, s);
-			}
-			else if (colorT < 0.666f)
-			{
-				float s = (colorT - 0.333f) / 0.333f;
-				sunsetColor = Vector3::Lerp(cOrange, cRed, s);
-			}
-			else
-			{
-				float s = (colorT - 0.666f) / 0.334f;
-				sunsetColor = Vector3::Lerp(cRed, cMagenta, s);
-			}
-
-			_stVolumetricCloud.SunsetUndersideColor     = sunsetColor;
-			_stVolumetricCloud.SunsetUndersideIntensity  = sunsetActivation * atmo.SunsetUndersideIntensity;
-			_stVolumetricCloud.SunsetUndersideSpread     = atmo.SunsetUndersideSpread;
-			_stVolumetricCloud.SunsetUndersideHeightFade = atmo.SunsetUndersideHeightFade;
-			_stVolumetricCloud.SunsetPad0 = 0.0f;
-			_stVolumetricCloud.FormationPhase = settings.FormationPhase;
-		}
-
-		// CloudMorph dual-density source params.
-		_stVolumetricCloud.MorphSrcCloudSize    = settings.MorphSrcCloudSize;
-		_stVolumetricCloud.MorphSrcCloudAmount  = settings.MorphSrcCloudAmount;
-		_stVolumetricCloud.MorphSrcBillowStr    = settings.MorphSrcBillowStr;
-		_stVolumetricCloud.MorphSrcCovSoftWidth = settings.MorphSrcCovSoftWidth;
-		_stVolumetricCloud.MorphSrcFbmLac       = settings.MorphSrcFbmLac;
-		_stVolumetricCloud.MorphSrcFbmGain      = settings.MorphSrcFbmGain;
-		_stVolumetricCloud.MorphSrcBottomSoft   = settings.MorphSrcBottomSoft;
-		_stVolumetricCloud.MorphSrcZenithBias   = settings.MorphSrcZenithBias;
-		_stVolumetricCloud.MorphSrcEvolutionSpd = settings.MorphSrcEvolutionSpd;
-		_stVolumetricCloud.MorphSrcHorizonWidth = settings.MorphSrcHorizonWidth;
-		_stVolumetricCloud.MorphActive          = settings.MorphActive;
-		_stVolumetricCloud.AltoFbmScale         = settings.AltoFbmScale;
-		// On Low quality (DetailNoiseEnabled=false) curl warp is suppressed: it costs
-		// 1-3 extra texture fetches per march step and is not worth it at Low fidelity.
-		_stVolumetricCloud.CurlWarpStrength     = q.DetailNoiseEnabled ? settings.CurlWarpStrength : 0.0f;
-		_stVolumetricCloud.EvoAccumOffset        = runtimeState.EvoAccumOffset;
-		_stVolumetricCloud.FlowAccumOffset       = runtimeState.FlowAccumOffset;
-        _stVolumetricCloud.IsDensityEmpty = HasNoCloudDensity(_stVolumetricCloud, _cloudNoiseTextures);
-		_stVolumetricCloud.WindAccumOffsetScaled = runtimeState.FreezeWind      ? 0.0f : runtimeState.WindAccumOffsetScaled;
-		_stVolumetricCloud.EvoAccumOffsetScaled  = runtimeState.FreezeEvolution ? 0.0f : runtimeState.EvoAccumOffsetScaled;
-		_stVolumetricCloud.QualityLevel          = (float)TEN::GetCurrentSkyQuality();
-		_stVolumetricCloud._PadRow31_1           = 0.0f;
-		_stVolumetricCloud.UpsampleSpatialSigma2 = settings.UpsampleSpatialSigma2;
-		// Quality-dependent widening of the temporal stability bands.
-		// Edge pixels with alpha in [Low, High] bypass checkerboard reuse and do
-		// a fresh raymarch every frame.  At Low/Medium the per-step count is small,
-		// so cloud-space jitter and per-frame Evo/Flow advection produce visible
-		// alpha variance at thin cloud borders.  Widening the bands pushes more
-		// borderline pixels into the reuse path; motion still refreshes them
-		// because windEvoBoost ramps the EMA blend factor automatically.
-		// NOTE: more-specific (smaller step-count) checks must come first.
-		float alphaBandShrink = 0.0f;
-		if (q.PrimaryStepCount <= 8)
-			alphaBandShrink = 0.25f; // Low (<=8 steps): 0.05/0.95 -> 0.30/0.70; wider bands suppress coarse-step edge flicker
-		else if (q.PrimaryStepCount <= 16)
-			alphaBandShrink = 0.10f; // Medium (<=16 steps): 0.05/0.95 -> 0.15/0.85
-		_stVolumetricCloud.TemporalAlphaLow      = settings.TemporalAlphaLow + alphaBandShrink;
-		_stVolumetricCloud.TemporalAlphaHigh     = settings.TemporalAlphaHigh - alphaBandShrink;
-		_stVolumetricCloud.AltoJitterAbsCap      = settings.AltoJitterAbsCap;
-
-		// Previous frame's ViewProjection for temporal reprojection.
-		// Clouds are at infinite distance so only camera rotation matters;
-		// the translation component is negligible at sky-dome scale (1e6 units).
-		_stVolumetricCloud.PrevViewProjection = runtimeState.PrevViewProjection;
-
-		// Compute per-frame cloud-noise displacement to drive the EMA blend factor
-		// and the hard temporal-disable guard.
-		// noiseDisplace approximates how far cloud UVs have shifted this frame.
-		{
-			float deltaWind     = runtimeState.WindAccumOffset - runtimeState.PrevWindAccumOffset;
-			float deltaEvo      = runtimeState.EvoAccumOffset  - runtimeState.PrevEvoAccumOffset;
-			// CloudMorph progression also evolves the on-screen result every frame.
-			// Treating it as motion (analogous to wind) lets the EMA TRACK the morph
-			// progression instead of averaging successive morph stages together
-			// (which would smear the cross-fade into blur - the "newly-revealed
-			// pixels look sharper than the rest" artifact during morphs).
-			float deltaDissolve  = settings.DissolvePhase  - runtimeState.PrevDissolvePhase;
-			float deltaFormation = settings.FormationPhase - runtimeState.PrevFormationPhase;
-			float morphDisplace  = (settings.MorphActive > 0.5f)
-			                     ? (std::abs(deltaDissolve) + std::abs(deltaFormation)) * 1.0f
-			                     : 0.0f;
-			float noiseDisplace = std::abs(deltaWind) * 2.032f
-			                    + std::abs(deltaEvo)  * 2.032f
-			                    + morphDisplace;
-
-			// Camera rotation:
-			// The shader reprojects temporal history through PrevViewProjection so it
-			// correctly handles any camera rotation without stale-UV artifacts.  We
-			// therefore do NOT hard-disable temporal on camera rotation.
-			//
-			// We do raise TemporalBlendFactor slightly so that newly-exposed sky regions
-			// (frustum edges that were off-screen last frame, where hasValidHistory=false)
-			// refresh a bit faster.  However, the boost is capped well below 1.0:
-			// reaching 1.0 would produce raw unaccumulated raymarcher output which has a
-			// bimodal alpha distribution (pixels either fully hit a cloud or fully miss it).
-			// For semi-transparent presets like Cirrustratus, that bimodal output looks
-			// dense/opaque - the opposite of the intended transparent veil.  The temporal
-			// EMA is what creates the smooth veil by averaging stochastic samples over time.
-			//
-			// Keep the cap small: PrevViewProjection already corrects existing pixels,
-			// so the boost only needs to handle the thin frustum-edge band of newly
-			// visible pixels. A larger cap would re-introduce flicker on edge pixels
-			// (alpha in [Low, High]) that bypass checkerboard reuse and re-evaluate
-			// fresh every frame during rotation.
-			//
-			// camMotion = 1 - dot(prevFwd, currFwd):
-			//   ~0.000610 = 2 deg/frame (120 deg/sec at 60 fps)
-			float camDot    = runtimeState.PrevCameraForward.Dot(view.Camera.WorldDirection);
-			camDot          = std::max(-1.0f, std::min(1.0f, camDot));
-			float camMotion = 1.0f - camDot;
-
-			constexpr float kCamRampEnd  = 0.000610f; // 1 - cos(2 deg)
-			// Max blend factor allowed from camera rotation alone.
-			// Lowered from 0.65 to 0.25 - reprojection handles the bulk of rotation;
-			// only the small frustum-edge band needs faster refresh.
-			constexpr float kCamBlendMax = 0.25f;
-
-			// Dynamic EMA blend factor: ramp from the quality-preset base (strong smoothing
-			// for static clouds) toward 1.0 as wind/evolution advects cloud content.
-			// Camera rotation contributes a smaller, capped boost so temporal history is
-			// never fully discarded just because the camera moved.
-			const float kBaseBlend = q.TemporalBaseBlend;
-			const float kRampEnd   = 0.05f;
-			float windEvoBoost = (1.0f - kBaseBlend) * (noiseDisplace / kRampEnd);
-			float camBoost     = (kCamBlendMax - kBaseBlend) * std::min(1.0f, camMotion / kCamRampEnd);
-
-			// Note on CloudMorph: morphDisplace above feeds into noiseDisplace,
-			// which drives windEvoBoost. This makes the EMA blend factor ramp up
-			// during morph so accumulation tracks the morph progression - without
-			// it, the EMA would average together multiple morph stages and the
-			// result would visibly blur (sharp edges only at frustum-edge regions
-			// freshly revealed by camera rotation, then smoothed back into blur).
-
-			float blend = kBaseBlend + std::max(windEvoBoost, camBoost);
-
-			// Low quality: cap blend factor to preserve temporal accumulation depth.
-			// Without this, windEvoBoost drives blend to 1.0, stableMargin hits 1.0,
-			// the unstable zone expands to [0,1], and the EMA stops smoothing edge pixels.
-			if (q.PrimaryStepCount <= 8)
-				blend = std::min(blend, 0.15f);
-
-			_stVolumetricCloud.TemporalBlendFactor = q.TemporalReprojection
-				? std::min(1.0f, blend)
-				: 1.0f;
-
-			// Hard guard: disable temporal only when wind/evolution has displaced cloud
-			// noise-space UVs so far that the reprojected history no longer matches.
-			// Camera rotation is intentionally excluded here - PrevViewProjection handles it.
-			// Low quality (PrimaryStepCount<=8): skip guard; coarse-step noise requires temporal
-			// accumulation, and the blend-factor cap above prevents ghosting from stale history.
-			if (noiseDisplace > 0.10f && q.PrimaryStepCount > 8)
-				_stVolumetricCloud.TemporalEnabled = 0;
-		}
-
-		// Project the global lens flare's world position to screen UV so PSCloudOcclusion
-		// can sample the cloud render target around the sun's actual screen position.
-		_stVolumetricCloud.SunScreenUV = Vector2(-1.0f, -1.0f); // default: no sun / off-screen
-		if (!view.LensFlaresToDraw.empty() && view.LensFlaresToDraw[0].IsGlobal)
-		{
-			const auto& sunPos = view.LensFlaresToDraw[0].Position;
-			auto clip = Vector4::Transform(
-				Vector4(sunPos.x, sunPos.y, sunPos.z, 1.0f),
-				view.Camera.ViewProjection);
-			if (clip.w > 0.001f)
-			{
-				float ndcX = clip.x / clip.w;
-				float ndcY = clip.y / clip.w;
-				if (ndcX > -1.0f && ndcX < 1.0f && ndcY > -1.0f && ndcY < 1.0f)
-				{
-					_stVolumetricCloud.SunScreenUV = Vector2(
-						ndcX *  0.5f + 0.5f,   // U: 0 = left,  1 = right
-						ndcY * -0.5f + 0.5f);  // V: 0 = top,   1 = bottom (DX convention)
-				}
-			}
-		}
-
-		SetCloudDerivedTerms(_stVolumetricCloud);
+		cloud.SunsetUndersideIntensity = activation * atmo.SunsetUndersideIntensity;
+		cloud.SunsetUndersideSpread = atmo.SunsetUndersideSpread;
+		cloud.SunsetUndersideHeightFade = atmo.SunsetUndersideHeightFade;
 	}
 
-	// ========================================================================
-	// Lightning thunder
-	// ========================================================================
+	// Sets the EMA blend factor of the temporal accumulation from the noise motion of the frame. Wind, evolution and
+	// morph progress move the cloud content, so the blend factor rises with them and very fast motion disables the
+	// history. Camera rotation is reprojected through PrevViewProjection and only gets a small capped boost for the
+	// newly exposed frustum edges: a full refresh would show the bimodal raw raymarch output, which makes
+	// semi-transparent veils look opaque.
+	static void SetTemporalBlendTerms(CVolumetricCloudBuffer& cloud, const CloudRenderSettings& settings,
+									  const CloudRuntimeState& runtimeState, const CloudQualityParams& quality, const RenderView& view)
+	{
+		constexpr auto CAMERA_RAMP_END = 0.000610f; // 1 - cos(2 degrees): 2 degrees per frame reaches the cap.
+		constexpr auto CAMERA_BLEND_MAX = 0.25f;
+		constexpr auto NOISE_RAMP_END = 0.05f;
 
-	// Reproduces the HLSL hash: frac(sin(x) * 43758.5453).
+		float deltaWind = runtimeState.WindAccumOffset - runtimeState.PrevWindAccumOffset;
+		float deltaEvo = runtimeState.EvoAccumOffset - runtimeState.PrevEvoAccumOffset;
+		float deltaDissolve = settings.DissolvePhase - runtimeState.PrevDissolvePhase;
+		float deltaFormation = settings.FormationPhase - runtimeState.PrevFormationPhase;
+		float morphDisplace = (settings.MorphActive > 0.5f) ? (std::abs(deltaDissolve) + std::abs(deltaFormation)) : 0.0f;
+		float noiseDisplace = std::abs(deltaWind) * 2.032f + std::abs(deltaEvo) * 2.032f + morphDisplace;
+
+		float camDot = runtimeState.PrevCameraForward.Dot(view.Camera.WorldDirection);
+		camDot = std::max(-1.0f, std::min(1.0f, camDot));
+		float camMotion = 1.0f - camDot;
+
+		float baseBlend = quality.TemporalBaseBlend;
+		float noiseBoost = (1.0f - baseBlend) * (noiseDisplace / NOISE_RAMP_END);
+		float cameraBoost = (CAMERA_BLEND_MAX - baseBlend) * std::min(1.0f, camMotion / CAMERA_RAMP_END);
+		float blend = baseBlend + std::max(noiseBoost, cameraBoost);
+
+		// Low quality keeps its accumulation depth: an uncapped blend would make every pixel unstable and stop the
+		// smoothing of the coarse steps. For the same reason it keeps the history under fast motion.
+		bool isLowQuality = quality.PrimaryStepCount <= 8;
+		if (isLowQuality)
+			blend = std::min(blend, 0.15f);
+
+		cloud.TemporalBlendFactor = quality.TemporalReprojection ? std::min(1.0f, blend) : 1.0f;
+
+		if (noiseDisplace > 0.10f && !isLowQuality)
+			cloud.TemporalEnabled = 0;
+	}
+
+	// Projects the global lens flare to screen UV, so PSCloudOcclusion samples the cloud target around the sun.
+	// (-1, -1) means no sun or off screen.
+	static Vector2 GetSunScreenUV(const RenderView& view)
+	{
+		if (view.LensFlaresToDraw.empty() || !view.LensFlaresToDraw[0].IsGlobal)
+			return Vector2(-1.0f, -1.0f);
+
+		const auto& sunPos = view.LensFlaresToDraw[0].Position;
+		auto clip = Vector4::Transform(Vector4(sunPos.x, sunPos.y, sunPos.z, 1.0f), view.Camera.ViewProjection);
+		if (clip.w <= 0.001f)
+			return Vector2(-1.0f, -1.0f);
+
+		float ndcX = clip.x / clip.w;
+		float ndcY = clip.y / clip.w;
+		if (!(ndcX > -1.0f && ndcX < 1.0f && ndcY > -1.0f && ndcY < 1.0f))
+			return Vector2(-1.0f, -1.0f);
+
+		// V grows downward.
+		return Vector2(ndcX * 0.5f + 0.5f, ndcY * -0.5f + 0.5f);
+	}
+
+	void Renderer::UpdateVolumetricCloudBuffer(const CloudRenderSettings& settings, const CloudRuntimeState& runtimeState, RenderView& view)
+	{
+		// Large enough to curve the cloud shell visibly at cloud altitudes.
+		constexpr auto EARTH_RADIUS = 600000.0f;
+
+		// Each layer uses its own quality and frame counter.
+		const auto& quality = runtimeState.ActiveQuality;
+		const auto& atmo = TEN::Sky::GetAtmosphericSkySettings();
+		auto& cloud = _stVolumetricCloud;
+
+		cloud.CloudBottomHeight = settings.CloudBottomHeight;
+		cloud.CloudTopHeight = settings.CloudBottomHeight + settings.CloudThickness;
+		cloud.CloudThickness = settings.CloudThickness;
+		cloud.Coverage = settings.Coverage;
+
+		// Generic cloud type terms, unused by AltocumulusMid.
+		cloud.CloudDensity = 0.0f;
+		cloud.ShapeScale = 0.0f;
+		cloud.DetailScale = 0.0f;
+		cloud.DetailStrength = 0.0f;
+
+		cloud.WeatherScale = 0.00002f;
+		cloud.Absorption = settings.Absorption;
+		cloud.AmbientContrib = settings.AmbientContrib;
+		cloud.SilverliningStr = settings.SilverliningStr;
+
+		cloud.PhaseForward = settings.PhaseForward;
+		cloud.PhaseBackward = settings.PhaseBackward;
+
+		// The wind uniform carries the integrated wind offset rather than the speed, so a speed change never moves
+		// the clouds backwards.
+		cloud.WindSpeed = runtimeState.WindAccumOffset;
+		cloud.EvolutionSpeed = settings.EvolutionSpeed;
+
+		cloud.WindDirection = settings.WindDirection;
+		cloud.Time = runtimeState.AccumulatedTime;
+		cloud.JitterStrength = settings.JitterStrength;
+
+		SetCloudLightSource(cloud, settings, atmo);
+
+		cloud.PrimaryStepCount = quality.PrimaryStepCount;
+		cloud.ShadowStepCount = quality.ShadowStepCount;
+		cloud.DetailNoiseEnabled = quality.DetailNoiseEnabled ? 1 : 0;
+		cloud.DebugView = (int)runtimeState.DebugView;
+
+		float scale = quality.RenderResolutionScale;
+		auto screenRes = GetScreenResolution();
+		float width = (float)std::max(1, (int)(screenRes.x * scale));
+		float height = (float)std::max(1, (int)(screenRes.y * scale));
+		cloud.CloudRenderSize = Vector2(width, height);
+		cloud.InvCloudRenderSize = Vector2(1.0f / width, 1.0f / height);
+
+		// 0 = off (raymarch every pixel), 1 = warmup (history copied, no checkerboard skip yet), 2 = checkerboard.
+		cloud.TemporalEnabled = quality.TemporalReprojection ? (runtimeState.FrameCounter > 1 ? 2 : 1) : 0;
+		cloud.FrameIndex = (float)(runtimeState.FrameCounter % 256);
+
+		cloud.EarthRadius = EARTH_RADIUS;
+		cloud.PlanetCenterY = -EARTH_RADIUS;
+
+		cloud.HorizonFade = settings.HorizonFade;
+		cloud.DistanceFade = settings.DistanceFade;
+		cloud.CloudType = settings.CloudType;
+		cloud.CloudCompositeScale = 1.0f;
+		cloud.CloudIsBleedPass = settings.BleedPassStrength;
+
+		cloud.AltoBillowStrength = settings.AltoBillowStrength;
+		cloud.AltoCovSoftWidth = settings.AltoCovSoftWidth;
+		cloud.AltoAbsorption = settings.AltoAbsorption;
+		cloud.AltoCloudSize = settings.AltoCloudSize;
+
+		cloud.AltoCloudAmount = settings.AltoCloudAmount;
+		cloud.AltoCloudBrightness = settings.AltoCloudBrightness;
+		cloud.AltoFbmLacunarity = settings.AltoFbmLacunarity;
+		cloud.AltoFbmGain = settings.AltoFbmGain;
+
+		cloud.AltoCloudColor = Vector3(settings.AltoCloudColorR, settings.AltoCloudColorG, settings.AltoCloudColorB);
+		cloud.AltoThickness = settings.AltoThickness;
+		cloud.AltoCloudColorDark = Vector3(settings.AltoCloudColorDarkR, settings.AltoCloudColorDarkG, settings.AltoCloudColorDarkB);
+		cloud.AltoBottomSoftness = settings.AltoBottomSoftness;
+
+		cloud.AltoZenithBias = settings.AltoZenithBias;
+		cloud.AltoHorizonWidth = settings.AltoHorizonWidth;
+		cloud.AltoBleedDepth = settings.AltoBleedDepth;
+		cloud.DissolvePhase = settings.DissolvePhase;
+		cloud.AltoHeightBlendPower = settings.AltoHeightBlendPower;
+
+		cloud.CloudNightAmbient = atmo.CloudNightAmbient;
+		cloud.CloudTwilightAmbient = atmo.CloudTwilightAmbient;
+
+		cloud.LightningEnabled = settings.LightningEnabled;
+		cloud.LightningStrikeFreq = settings.LightningStrikeFreq;
+		cloud.LightningInternalFreq = settings.LightningInternalFreq;
+		cloud.LightningSpeed = settings.LightningSpeed;
+		cloud.LightningInternalSpeed = settings.LightningInternalSpeed;
+		cloud.LightningGlowIntensity = settings.LightningGlowIntensity;
+		cloud.LightningFlashIntensity = settings.LightningFlashIntensity;
+		cloud.LightningBoltColor = Vector3(settings.LightningBoltColorR, settings.LightningBoltColorG, settings.LightningBoltColorB);
+		cloud.LightningAmbientContrib = settings.LightningAmbientContrib;
+		cloud.LightningBoltLengthScale = settings.LightningBoltLengthScale;
+		cloud.LightningBoltThicknessScale = settings.LightningBoltThicknessScale;
+
+		cloud.CloudSunLightIntensity = atmo.CloudSunLightIntensity;
+		cloud.CloudAmbientIntensity = atmo.CloudAmbientIntensity;
+		cloud.CloudSilverliningStrength = atmo.CloudSilverliningStrength;
+		cloud.CloudForwardScatterStrength = atmo.CloudForwardScatterStrength;
+		cloud.CloudLightAbsorption = atmo.CloudLightAbsorption;
+		cloud.CloudSunWarmthInfluence = atmo.CloudSunWarmthInfluence;
+		cloud.DriftOutProgress = settings.DriftOutProgress;
+
+		cloud.BlendThresholdHigh = settings.BlendThresholdHigh;
+		cloud.BlendThresholdHighWidth = settings.BlendThresholdHighWidth;
+		cloud.BlendThresholdLow = settings.BlendThresholdLow;
+
+		SetSunsetUndersideTerms(cloud, cloud.SunElevation, atmo);
+		cloud.SunsetPad0 = 0.0f;
+		cloud.FormationPhase = settings.FormationPhase;
+
+		cloud.MorphSrcCloudSize = settings.MorphSrcCloudSize;
+		cloud.MorphSrcCloudAmount = settings.MorphSrcCloudAmount;
+		cloud.MorphSrcBillowStr = settings.MorphSrcBillowStr;
+		cloud.MorphSrcCovSoftWidth = settings.MorphSrcCovSoftWidth;
+		cloud.MorphSrcFbmLac = settings.MorphSrcFbmLac;
+		cloud.MorphSrcFbmGain = settings.MorphSrcFbmGain;
+		cloud.MorphSrcBottomSoft = settings.MorphSrcBottomSoft;
+		cloud.MorphSrcZenithBias = settings.MorphSrcZenithBias;
+		cloud.MorphSrcEvolutionSpd = settings.MorphSrcEvolutionSpd;
+		cloud.MorphSrcHorizonWidth = settings.MorphSrcHorizonWidth;
+		cloud.MorphActive = settings.MorphActive;
+		cloud.AltoFbmScale = settings.AltoFbmScale;
+
+		// Curl warp costs extra texture fetches per step and is not worth it without detail noise (Low quality).
+		cloud.CurlWarpStrength = quality.DetailNoiseEnabled ? settings.CurlWarpStrength : 0.0f;
+		cloud.EvoAccumOffset = runtimeState.EvoAccumOffset;
+		cloud.FlowAccumOffset = runtimeState.FlowAccumOffset;
+
+		// Reads the density, wind and evolution fields set above.
+		cloud.IsDensityEmpty = HasNoCloudDensity(cloud, _cloudNoiseTextures);
+
+		cloud.WindAccumOffsetScaled = runtimeState.WindAccumOffsetScaled;
+		cloud.EvoAccumOffsetScaled = runtimeState.EvoAccumOffsetScaled;
+		cloud.QualityLevel = (float)TEN::GetCurrentSkyQuality();
+		cloud._PadRow31_1 = 0.0f;
+		cloud.UpsampleSpatialSigma2 = settings.UpsampleSpatialSigma2;
+
+		// Pixels with alpha inside the temporal band are raymarched every frame instead of reusing the checkerboard
+		// history. Few steps make thin borders flicker there, so lower qualities narrow the band.
+		float alphaBandShrink = 0.0f;
+		if (quality.PrimaryStepCount <= 8)
+		{
+			alphaBandShrink = 0.25f;
+		}
+		else if (quality.PrimaryStepCount <= 16)
+		{
+			alphaBandShrink = 0.10f;
+		}
+
+		cloud.TemporalAlphaLow = settings.TemporalAlphaLow + alphaBandShrink;
+		cloud.TemporalAlphaHigh = settings.TemporalAlphaHigh - alphaBandShrink;
+		cloud.AltoJitterAbsCap = settings.AltoJitterAbsCap;
+
+		cloud.PrevViewProjection = runtimeState.PrevViewProjection;
+		SetTemporalBlendTerms(cloud, settings, runtimeState, quality, view);
+
+		cloud.SunScreenUV = GetSunScreenUV(view);
+
+		SetCloudDerivedTerms(cloud);
+	}
+
+	// Reproduces the HLSL hash frac(sin(x) * 43758.5453).
 	static float LightningHash(float x)
 	{
-		float v = std::sin(x) * 43758.5453f;
-		return v - std::floor(v);
+		float value = std::sin(x) * 43758.5453f;
+		return (value - std::floor(value));
 	}
 
-	// Checks if a bolt fires for the current flash cycle and, if so, schedules a
-	// thunder sound delayed by the estimated horizontal distance to the strike.
+	// When the shader fires a bolt in a new flash cycle, schedules a thunder sound delayed by the horizontal distance
+	// to the strike. The hashes and conditions must stay identical to the shader.
 	void Renderer::UpdateLightningThunder(const CloudRenderSettings& settings, CloudRuntimeState& state, float dt)
 	{
-		// Tick down any pending thunder sound.
 		if (state.LightningThunderCountdown >= 0.0f)
 		{
 			state.LightningThunderCountdown -= dt;
@@ -697,7 +544,7 @@ namespace TEN::Renderer
 
 		float flashCycle = std::floor(state.AccumulatedTime * settings.LightningInternalSpeed);
 
-		// Initialize on first run to avoid spurious thunder on game start.
+		// The first cycle only initializes, to avoid a spurious thunder on level start.
 		if (state.LightningPrevFlashCycle < 0.0f)
 		{
 			state.LightningPrevFlashCycle = flashCycle;
@@ -709,7 +556,6 @@ namespace TEN::Renderer
 
 		state.LightningPrevFlashCycle = flashCycle;
 
-		// Check if this cycle fires a visible bolt (identical conditions to the shader).
 		float flashRand = LightningHash(flashCycle * 127.1f + 311.7f);
 		if (flashRand >= settings.LightningInternalFreq)
 			return;
@@ -718,17 +564,16 @@ namespace TEN::Renderer
 		if (boltGateRand >= settings.LightningStrikeFreq)
 			return;
 
-		// Compute bolt sky-space XZ position (camera-relative, identical to shader).
+		// Camera relative bolt position in the sky.
 		float altoExtentXZ = std::max(settings.CloudBottomHeight * 0.8f, 25000.0f);
 		float boltSkyX = (LightningHash(flashCycle * 73.1f + 1.3f) - 0.5f) * altoExtentXZ;
 		float boltSkyZ = (LightningHash(flashCycle * 53.3f + 3.7f) - 0.5f) * altoExtentXZ;
 
-		float boltDist     = std::sqrt(boltSkyX * boltSkyX + boltSkyZ * boltSkyZ);
-		float maxDist      = altoExtentXZ * 0.5f * 1.41421356f;
+		float boltDist = std::sqrt(boltSkyX * boltSkyX + boltSkyZ * boltSkyZ);
+		float maxDist = altoExtentXZ * 0.5f * 1.41421356f;
 		float boltDistNorm = std::min(boltDist / std::max(maxDist, 1.0f), 1.0f);
 
-		// Schedule thunder: 1 second for a nearby strike, up to 8 seconds for a distant one.
-		// Only one thunder event is pending at a time; further bolts are silently skipped.
+		// 1 second for a nearby strike, up to 8 for a distant one. Only one thunder is pending at a time.
 		if (state.LightningThunderCountdown < 0.0f)
 			state.LightningThunderCountdown = 1.0f + boltDistNorm * 7.0f;
 	}

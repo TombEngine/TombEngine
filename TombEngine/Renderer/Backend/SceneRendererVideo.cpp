@@ -15,8 +15,8 @@ using namespace TEN::Renderer::Structures;
 
 namespace TEN::Renderer::Backend
 {
-    // Video sets show the whole video frame on their faces through normalized UVs.
-    // Each video set gets a single frame set with those UVs, used while a background video plays.
+    // Each video set gets a single frame with normalized UVs, so its faces show the whole video frame while a
+    // background video plays.
     void SceneRenderer::AddVideoSets(const LevelGeometry& geometry, std::vector<GpuAnimatedFrame>& frames, std::vector<GpuAnimatedSet>& sets)
     {
         _videoSets.clear();

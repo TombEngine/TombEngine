@@ -16,8 +16,10 @@ namespace TEN::Renderer::Backend
     // Byte alignment of the object vertex region, which is bound at an offset of the level vertex buffer.
     constexpr auto GEOMETRY_REGION_ALIGNMENT = 256;
 
-    // Atlas coordinates lie in the unit square; values outside it are clamped and counted.
-    // Quantizes to unorm16 over the unit square.
+    // Vertex effects move room vertices up to this distance, so room bucket bounds are grown by it for culling.
+    constexpr auto VERTEX_EFFECT_MARGIN = 128.0f;
+
+    // Quantizes an atlas coordinate to unorm16 over the unit square; values outside it are clamped and counted.
     static unsigned short PackUV(float value, int& clampCount)
     {
         if (value < 0.0f || value > 1.0f)
@@ -63,15 +65,15 @@ namespace TEN::Renderer::Backend
         return packed;
     }
 
-    template <typename TVertex>
     // Raw byte copy: GpuRoomVertex and GpuObjectVertex are plain structs whose size is checked in GpuTypes.h.
+    template <typename TVertex>
     static void AppendVertexBytes(std::vector<unsigned char>& data, const std::vector<TVertex>& vertices)
     {
         const auto* bytes = (const unsigned char*)vertices.data();
         data.insert(data.end(), bytes, bytes + (vertices.size() * sizeof(TVertex)));
     }
 
-        // Records where a mesh source lives in the level buffers. The index list is kept by pointer and read again by
+    // Records where a mesh source lives in the level buffers. The index list is kept by pointer and read again by
     // CreateLevelGeometry, so the caller must keep it alive until then.
     void SceneRenderer::SetGeometrySection(MeshSource source, int regionOffset, int baseVertex, int vertexCount, const std::vector<int>& indices)
     {
@@ -99,7 +101,7 @@ namespace TEN::Renderer::Backend
         AppendVertexBytes(data, roomVertices);
         SetGeometrySection(MeshSource::Rooms, 0, 0, (int)roomVertices.size(), *geometry.RoomIndices);
 
-                // The object region starts on an aligned byte offset; BaseVertex is passed to DrawIndexed as the vertex offset.
+        // The object region starts on an aligned byte offset; BaseVertex is passed to DrawIndexed as the vertex offset.
         // Statics and moveables share the object region; moveable indices are relative to the first moveable vertex.
         int objectRegionOffset = ((int)data.size() + GEOMETRY_REGION_ALIGNMENT - 1) & ~(GEOMETRY_REGION_ALIGNMENT - 1);
         data.resize(objectRegionOffset);
@@ -137,9 +139,9 @@ namespace TEN::Renderer::Backend
         return true;
     }
 
-    // Called when the frontend rewrites the moveable vertices of player skin joints and hair.
-    // Only an in-place rewrite is supported: a different vertex count than the loaded level is ignored. The frame mutex
-    // keeps the upload from overlapping the recording of a scene frame.
+    // Called when the frontend rewrites the moveable vertices of player skin joints and hair. Only an in-place rewrite
+    // is supported: a different vertex count than the loaded level is ignored. The frame mutex keeps the upload from
+    // overlapping the recording of a scene frame.
     void SceneRenderer::UpdateMoveableVertices(const std::vector<Vertex>& vertices)
     {
         if (_device == nullptr || _geometry.Vertices == nullptr)
@@ -166,12 +168,10 @@ namespace TEN::Renderer::Backend
         renderPass.BindIndexBuffer(BufferBinding{ _geometry.Indices.get(), 0 }, IndexSize::Bits32);
     }
 
-    // Room buckets outside the view are skipped. Vertex effects move room vertices up to 128 units, hence the margin.
-    // Conservative test: the bucket box is only grown, never shrunk, so no visible geometry is culled.
+    // Room buckets outside the view are skipped. Conservative test: the bucket box is only grown by the vertex effect
+    // margin, never shrunk, so no visible geometry is culled.
     bool SceneRenderer::IsRoomBucketVisible(const RendererBucket& bucket) const
     {
-        constexpr auto VERTEX_EFFECT_MARGIN = 128.0f;
-
         auto margin = Vector3(VERTEX_EFFECT_MARGIN);
         return _frustum.AABBInFrustum(bucket.BoundsMin - margin, bucket.BoundsMax + margin);
     }
@@ -180,15 +180,13 @@ namespace TEN::Renderer::Backend
     // frontend camera, whose normalized device coordinates the rectangle uses; a box crossing the near plane is kept.
     bool SceneRenderer::IsRoomBucketInPortals(const RendererBucket& bucket, const RendererRoom& room, const Matrix& viewProjection) const
     {
-        constexpr auto VERTEX_EFFECT_MARGIN = 128.0f;
-
         auto boundsMin = bucket.BoundsMin - Vector3(VERTEX_EFFECT_MARGIN);
         auto boundsMax = bucket.BoundsMax + Vector3(VERTEX_EFFECT_MARGIN);
 
         auto rectMin = Vector2(FLT_MAX);
         auto rectMax = Vector2(-FLT_MAX);
-        // The 8 box corners are selected by the bits of i (x, y, z). A corner behind the camera makes the projection invalid,
-        // so the bucket is kept.
+        // The 8 box corners are selected by the bits of i (x, y, z). A corner behind the camera makes the projection
+        // invalid, so the bucket is kept.
         for (int i = 0; i < 8; i++)
         {
             auto corner = Vector4((i & 1) ? boundsMax.x : boundsMin.x, (i & 2) ? boundsMax.y : boundsMin.y, (i & 4) ? boundsMax.z : boundsMin.z, 1.0f);
@@ -221,7 +219,6 @@ namespace TEN::Renderer::Backend
         return ScissorRect{ x, y, std::max(width, 0), std::max(height, 0) };
     }
 
-    // Indexed draw of a bucket from the level buffers bound by BindLevelGeometry, counted in the frame statistics.
     // Instances past the instance index stream cannot be drawn, so the range is cut there; the overflow is logged once.
     int SceneRenderer::GetDrawableInstanceCount(int firstInstance, int instanceCount)
     {
@@ -235,6 +232,7 @@ namespace TEN::Renderer::Backend
         return count;
     }
 
+    // Indexed draw of a bucket from the level buffers bound by BindLevelGeometry, counted in the frame statistics.
     void SceneRenderer::DrawBucket(IRenderPass& renderPass, MeshSource source, const RendererBucket& bucket, int instanceCount, int firstInstance)
     {
         instanceCount = GetDrawableInstanceCount(firstInstance, instanceCount);

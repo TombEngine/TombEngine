@@ -1,14 +1,14 @@
-// Depth and normals prepass and SSAO. "Depth and normals prepass" in FRAME_PASSES always runs after the shadow map: opaque
-// rooms and objects write scene depth and view space normals, and can write emissive color and a sampled R32 depth copy.
-// "SSAO" reads the prepass depth and normals and writes a blurred half resolution occlusion
-// target sampled by the scene pass. Also hosts the shared RenderFullscreenPass helpers.
+// Depth and normals prepass and SSAO. "Depth and normals prepass" in FRAME_PASSES always runs after the shadow map:
+// opaque rooms and objects write scene depth and view space normals, and can write emissive color and a sampled R32
+// depth copy. "SSAO" reads the prepass depth and normals and writes a blurred half resolution occlusion target sampled
+// by the scene pass. Also hosts the shared RenderFullscreenPass helpers.
 
 #include "framework.h"
 #include "Renderer/Backend/SceneRenderer.h"
 
 #include "Renderer/Backend/GpuTypes.h"
-#include "Renderer/Scene/RenderView.h"
 #include "Renderer/RHI/ShaderLibrary.h"
+#include "Renderer/Scene/RenderView.h"
 
 using namespace TEN::Renderer::RHI;
 
@@ -137,7 +137,9 @@ namespace TEN::Renderer::Backend
     {
         if (!_isAmbientOcclusionActive || _hasEmissiveMaps || _hasDistortion ||
             _isDofActive || environment.LensFlareCount != 0 || environment.DustStorm.IsDrawn)
+        {
             return false;
+        }
 
         const auto soft = [](const SpriteDraw& draw) { return draw.IsSoftParticle; };
         const auto softSorted = [](const SortedDraw& draw) { return draw.IsSprite && draw.Sprites.IsSoftParticle; };
@@ -152,8 +154,6 @@ namespace TEN::Renderer::Backend
     // the depth.
     void SceneRenderer::RenderDepthPrepass(ICommandBuffer& commandBuffer)
     {
-        const auto& view = *_frameView;
-
         // Target order: normals, emissive, then the linear depth copy sampled by SSAO and the post-process.
         ColorTargetInfo colorTargets[3] = {};
         colorTargets[0].Texture = _normalTarget.get();
@@ -163,6 +163,7 @@ namespace TEN::Renderer::Backend
             colorTargets[1].Load = LoadOp::DontCare;
             colorTargets[1].Store = StoreOp::DontCare;
         }
+
         colorTargets[2].Texture = _sceneDepthCopy.get();
         colorTargets[2].ClearColor[0] = 1.0f; // Far plane, as the cleared depth.
 
@@ -209,12 +210,11 @@ namespace TEN::Renderer::Backend
     // Occlusion at half resolution, then a separable bilateral blur. The result ends in _ssaoTarget.
     void SceneRenderer::RenderSSAO(ICommandBuffer& commandBuffer)
     {
-        const auto& projection = _projection;
         const auto& targetDesc = _ssaoTarget->GetDesc();
 
         auto uniforms = SsaoUniforms{};
-        uniforms.Projection = projection;
-        uniforms.InverseProjection = projection.Invert();
+        uniforms.Projection = _projection;
+        uniforms.InverseProjection = _projection.Invert();
         uniforms.TargetSize = Vector2((float)targetDesc.Width, (float)targetDesc.Height);
         uniforms.TexelSize = Vector2(1.0f / targetDesc.Width, 1.0f / targetDesc.Height);
         memcpy(uniforms.Kernel, _ssaoKernel, sizeof(_ssaoKernel));

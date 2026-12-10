@@ -1,87 +1,98 @@
 #pragma once
 
-// ============================================================================
-// AtmosphericSkySettings.h - Runtime settings for the atmospheric sky dome.
-//
-// These parameters control the visual appearance of the atmospheric scattering
-// sky dome. They are used to fill the CAtmosphericSkyBuffer uniform block
-// each frame. All values have sensible defaults matching the reference shader.
-// ============================================================================
+#include "Math/SimpleMath.h"
+
+// Runtime settings of the atmospheric sky dome, copied into the CAtmosphericSkyBuffer uniform block every frame.
+// Several cloud lighting values live here too, so the clouds follow the sky. Defaults match the reference shader.
 
 namespace TEN::Renderer
 {
+	using namespace TEN::Math::Library;
+
 	struct AtmosphericSkySettings
 	{
-		// --- Enable ---
 		bool Enabled = false; // When false, the classic bitmap sky is used instead.
 
-		// --- Scattering parameters (adapted from reference shader) ---
-		float SkyColorR              = 0.065f;   // [0,1]   Base sky color R (Rayleigh tint).
-		float SkyColorG              = 0.145f;   // [0,1]   Base sky color G.
-		float SkyColorB              = 0.422f;   // [0,1]   Base sky color B.
-		float Density                = 0.470f;   // [0.1,3] Atmospheric density factor.
-		float ZenithOffset           = 0.039f;   // [0,0.5] Vertical offset for zenith density.
-		float MultiScatterPhase      = 0.902f;   // [0,1]   Multi-scatter sun elevation influence.
-		float AnisotropicIntensity   = 0.00f;   // [0,2]   Mie anisotropic scattering strength.
+		// Scattering.
+		float SkyColorR            = 0.065f; // [0,1]   Base sky color (Rayleigh tint).
+		float SkyColorG            = 0.145f;
+		float SkyColorB            = 0.422f;
+		float Density              = 0.470f; // [0.1,3] Atmospheric density factor.
+		float ZenithOffset         = 0.039f; // [0,0.5] Vertical offset of the zenith density.
+		float MultiScatterPhase    = 0.902f; // [0,1]   Sun elevation influence of multiple scattering.
+		float AnisotropicIntensity = 0.0f;   // [0,2]   Mie anisotropic scattering strength.
 
-		// --- Glow and brightness ---
-		float MieIntensity           = 0.00f;   // [0,5]   Mie glow disk intensity around sun.
-		float RayleighIntensity      = 0.00f;   // [0,5]   Rayleigh brightness multiplier.
-		float SunGlowIntensity       = 0.248f;   // [0,10]  Broad sun glow field intensity.
-		float HorizonDarkeningStr    = 0.656f;   // [0.1,5] Horizon darkening exponent.
-		float ExposureMultiplier     = 2.032f;   // [0.1,5] Tone mapping exposure control.
+		// Glow and brightness.
+		float MieIntensity        = 0.0f;   // [0,5]   Mie glow disk intensity around the sun.
+		float RayleighIntensity   = 0.0f;   // [0,5]   Rayleigh brightness multiplier.
+		float SunGlowIntensity    = 0.248f; // [0,10]  Broad sun glow intensity.
+		float HorizonDarkeningStr = 0.656f; // [0.1,5] Horizon darkening exponent.
+		float ExposureMultiplier  = 2.032f; // [0.1,5] Tone mapping exposure.
 
-		// --- Night sky ---
-		float NightSkyBrightness     = 5.0f;   // [0,5]   Night sky base brightness.
-		float TwilightOffset         = 0.0387f;   // [0,0.3] Sun elevation where twilight starts (radians).
-		float NightBlendSpeed        = 6.29f;   // [1,20]  How quickly night blends in.
+		// Night sky.
+		float NightSkyBrightness = 5.0f;    // [0,5]   Night sky base brightness.
+		float TwilightOffset     = 0.0387f; // [0,0.3] Sun elevation where twilight starts (radians).
+		float NightBlendSpeed    = 6.29f;   // [1,20]  How quickly night blends in.
 
-		// --- Cloud sun-lighting integration ---
-		float CloudSunLightIntensity       = 1.00f;   // [0,5]   Direct sun light on clouds.
-		float CloudAmbientIntensity        = 0.0f;   // [0,2]   Ambient light on clouds.
-		float CloudSilverliningStrength    = 0.40f;   // [0,3]   Forward scattering / silverlining.
-		float CloudForwardScatterStrength  = 0.60f;   // [0,3]   Broad forward scatter (HG-like).
-		float CloudLightAbsorption         = 1.10f;   // [0.1,5] Beer-Lambert absorption coefficient.
-		float CloudSunWarmthInfluence      = 0.30f;   // [0,1]   How much sun color tints clouds.
-		float CloudTwilightAmbient         = 0.432f;   // [0,1]   Twilight ambient contribution.
-		float CloudNightAmbient            = 0.0f;   // [0,0.5] Night ambient minimum.
+		// Sun lighting of the volumetric clouds.
+		float CloudSunLightIntensity      = 1.0f;   // [0,5]   Direct sunlight on clouds.
+		float CloudAmbientIntensity       = 0.0f;   // [0,2]   Ambient light on clouds.
+		float CloudSilverliningStrength   = 0.40f;  // [0,3]   Silver lining forward scattering.
+		float CloudForwardScatterStrength = 0.60f;  // [0,3]   Broad Henyey-Greenstein forward scattering.
+		float CloudLightAbsorption        = 1.10f;  // [0.1,5] Beer-Lambert absorption coefficient.
+		float CloudSunWarmthInfluence     = 0.30f;  // [0,1]   How much the sun color tints the clouds.
+		float CloudTwilightAmbient        = 0.432f; // [0,1]   Twilight ambient contribution.
+		float CloudNightAmbient           = 0.0f;   // [0,0.5] Minimum night ambient.
 
-		// --- Sun elevation color ramp ---
-		// Controls the "2-color mode" gradient: white (zenith) <-> warm sun color (horizon).
-		//   SunElevationRampSpeed: how quickly the warm tint fades as the sun rises.
-		//     1.0 = tint gone at sunY=1.0 (90 deg), 2.0 = tint gone at sunY=0.5 (30 deg).
-		//   SunWarmInfluence: max blend weight toward AtmoSunColor at horizon (0=always white, 1=full color).
-		float SunElevationRampSpeed  = 5.0f;   // [0.1,5] Ramp speed: higher = white zone starts sooner.
-		float SunWarmInfluence       = 1.0f;   // [0,1]   Max warmth at sun color at horizon.
+		// Sun color ramp from white at the zenith to the warm lens flare color at the horizon. A ramp speed of 1
+		// removes the tint at 90 degrees of elevation, 2 at 30 degrees.
+		float SunElevationRampSpeed = 5.0f; // [0.1,5] Higher values start the white zone lower.
+		float SunWarmInfluence      = 1.0f; // [0,1]   Maximum weight of the sun color at the horizon.
 
-		// --- Shader sun disk ---
-		// Rendered inside the atmospheric scattering pass so the bottom half is
-		// darkened by the same horizon band - giving a natural half-set appearance.
-		float SunDiskSize      = 1.62f;    // [0.1,10] Apparent half-angle in degrees.
-		float SunDiskIntensity = 4.1f;   // [1,200]  Brightness before tone mapping.
+		// Sun disk drawn by the scattering pass, so the horizon band darkens its lower half when it sets.
+		float SunDiskSize      = 1.62f; // [0.1,10] Apparent half-angle in degrees.
+		float SunDiskIntensity = 4.1f;  // [1,200]  Brightness before tone mapping.
 
-		// --- Sunset underside cloud lighting ---
-		// Controls warm sunset illumination on cloud undersides when the sun is low.
-		float SunsetUndersideIntensity  = 2.881f;   // [0,3]   Overall brightness of sunset underside glow.
-		float SunsetUndersideSpread     = 4.0f;   // [0.5,4] Angular spread of sunset glow around sun direction (higher = wider).
-		float SunsetUndersideHeightFade = 3.26f;   // [0.5,4] Exponent: how quickly glow fades from cloud base to top (higher = more concentrated at base).
+		// Warm sunset light on cloud undersides when the sun is low.
+		float SunsetUndersideIntensity  = 2.881f; // [0,3]   Overall brightness.
+		float SunsetUndersideSpread     = 4.0f;   // [0.5,4] Angular spread around the sun direction; higher is wider.
+		float SunsetUndersideHeightFade = 3.26f;  // [0.5,4] Fade exponent from cloud base to top; higher stays nearer the base.
 
-		// Optional static color override. When HasSunsetUndersideColor is true the
-		// procedural yellow->magenta gradient is bypassed and this color is used
-		// instead (still modulated by the activation envelope and intensity).
+		// Optional static color that replaces the procedural yellow to magenta gradient, still modulated by the
+		// activation envelope and the intensity.
 		bool  HasSunsetUndersideColor = false;
 		float SunsetUndersideColorR   = 1.0f;
 		float SunsetUndersideColorG   = 0.55f;
 		float SunsetUndersideColorB   = 0.15f;
 
-		// --- Horizon ground color ---
-		// RGB color for the lower horizon/ground band. Replaces the default black
-		// below the horizon line. Set to (0,0,0) for the classic black falloff.
-		float HorizonColorR = 0.0f;   // [0,1] Red channel of horizon ground color.
-		float HorizonColorG = 0.0f;   // [0,1] Green channel of horizon ground color.
-		float HorizonColorB = 0.0f;   // [0,1] Blue channel of horizon ground color.
+		// Color of the band below the horizon; black gives the classic falloff.
+		float HorizonColorR = 0.0f;
+		float HorizonColorG = 0.0f;
+		float HorizonColorB = 0.0f;
 
-		// --- Horizon mesh bottom-to-top alpha gradient (per layer, index 0 = Horizon 1, index 1 = Horizon 2) ---
-		float HorizonGradientRise[2] = { 0.0f, 0.0f }; // [0,1] bottom-to-top alpha gradient (debug / runtime override)
+		// [0,1] Bottom to top alpha gradient of each horizon mesh layer.
+		float HorizonGradientRise[2] = { 0.0f, 0.0f };
 	};
+
+	// Direction toward a sky body in the Y-down world, where a positive pitch (radians) has a negative Y.
+	inline Vector3 GetSkyDirection(float pitch, float yaw)
+	{
+		auto direction = Vector3(
+			std::cos(pitch) * std::sin(yaw),
+			-std::sin(pitch),
+			std::cos(pitch) * std::cos(yaw));
+		direction.Normalize();
+		return direction;
+	}
+
+	// Fades the sun color to white as the sun rises, with the gradient of the sky dome.
+	inline Vector3 GetWarmSunColor(const Vector3& color, float sunElevation, const AtmosphericSkySettings& settings)
+	{
+		float sunInfluence = std::max(0.0f, 1.0f - sunElevation * settings.SunElevationRampSpeed);
+		float blend = sunInfluence * settings.SunWarmInfluence;
+		return Vector3(
+			1.0f + (color.x - 1.0f) * blend,
+			1.0f + (color.y - 1.0f) * blend,
+			1.0f + (color.z - 1.0f) * blend);
+	}
 }

@@ -11,8 +11,8 @@
 // row 0 of every texture is the top of the image, so only the presentation to the window is flipped.
 // Commands execute on the context as they are recorded, by one command buffer reused every frame. The context is
 // current on one thread at a time: device calls and resource destructors make it current, and ReleaseThread hands it
-// over (AcquireCommandBuffer takes it for the thread recording the frame). Uniforms go to
-// a persistently mapped ring, fences are sync objects and GPU timings come from timestamp queries.
+// over (AcquireCommandBuffer takes it for the thread recording the frame). Uniforms go to a persistently mapped ring,
+// fences are sync objects and GPU timings come from timestamp queries.
 
 namespace TEN::Renderer::RHI::OpenGL
 {
@@ -574,17 +574,30 @@ namespace TEN::Renderer::RHI::OpenGL
         return (buffer != nullptr) ? ((GLBuffer*)buffer)->Id : 0;
     }
 
+    // Blocks until the sync object signals, logging each timeout.
+    static void WaitUntilSignaled(GLsync sync)
+    {
+        while (g_GL.ClientWaitSync(sync, GL_SYNC_FLUSH_COMMANDS_BIT, FENCE_WAIT_TIMEOUT) == GL_TIMEOUT_EXPIRED)
+            TENLog("OpenGL: GPU fence wait timed out.", LogLevel::Warning);
+    }
+
     // Waits for the fence and deletes it.
     static void WaitForSync(GLsync& sync)
     {
         if (sync == nullptr)
             return;
 
-        while (g_GL.ClientWaitSync(sync, GL_SYNC_FLUSH_COMMANDS_BIT, FENCE_WAIT_TIMEOUT) == GL_TIMEOUT_EXPIRED)
-            TENLog("OpenGL: GPU fence wait timed out.", LogLevel::Warning);
-
+        WaitUntilSignaled(sync);
         g_GL.DeleteSync(sync);
         sync = nullptr;
+    }
+
+    static void SetCapability(GLenum capability, bool isEnabled)
+    {
+        if (isEnabled)
+            g_GL.Enable(capability);
+        else
+            g_GL.Disable(capability);
     }
 
     // Uniform pushes go to a persistently mapped ring split into segments. A fence marks the end of each segment,
@@ -673,12 +686,12 @@ namespace TEN::Renderer::RHI::OpenGL
         }
     };
 
-    // Timestamp queries around the outermost debug group (the frame) and the groups directly inside it.
-    // Results are read a few frames later without stalling; frames still pending when their slot is reused are dropped.
+    // Timestamp queries around the outermost debug group (the frame) and the groups directly inside it. Results are
+    // read when the slot of the ring comes round again, without stalling; results not ready by then are dropped.
     class GLGpuProfiler
     {
     private:
-        static constexpr int FRAME_LATENCY = 16; // Two per frame: the scene and the frame finish groups.
+        static constexpr int FRAME_LATENCY = 16; // Slots per outermost group; the renderer opens two per frame (scene and frame finish).
         static constexpr int SCOPES_MAX    = 32;
 
         struct Scope
@@ -855,7 +868,7 @@ namespace TEN::Renderer::RHI::OpenGL
         int  TargetHeight   = 0;
 
         // Vertex buffer bindings belong to the vertex array of each pipeline, so they are kept and bound again
-        // with the strides of each new pipeline, as on DX11.
+        // with the strides of each new pipeline, as on D3D11.
         GLuint     VertexBuffers[MAX_VERTEX_BUFFERS]       = {};
         GLintptr   VertexBufferOffsets[MAX_VERTEX_BUFFERS] = {};
         int        VertexBufferCount                       = 0;
@@ -1017,14 +1030,6 @@ namespace TEN::Renderer::RHI::OpenGL
             }
 
             current = target;
-        }
-
-        static void SetCapability(GLenum capability, bool isEnabled)
-        {
-            if (isEnabled)
-                g_GL.Enable(capability);
-            else
-                g_GL.Disable(capability);
         }
 
         // Applies the fixed function state of a pipeline, skipping values the context already has.
@@ -1401,11 +1406,7 @@ namespace TEN::Renderer::RHI::OpenGL
             if (Cache.IsSrgbWrite == isEnabled)
                 return;
 
-            if (isEnabled)
-                g_GL.Enable(GL_FRAMEBUFFER_SRGB);
-            else
-                g_GL.Disable(GL_FRAMEBUFFER_SRGB);
-
+            SetCapability(GL_FRAMEBUFFER_SRGB, isEnabled);
             Cache.IsSrgbWrite = isEnabled;
         }
 
@@ -1530,8 +1531,9 @@ namespace TEN::Renderer::RHI::OpenGL
         std::string                _rendererName     = {};
 
     public:
-        // Sets the global context state the rest of the backend assumes: scissor always on, seamless cube maps,
-        // sRGB writes, Direct3D clip control and byte-aligned pixel transfers.
+        // Sets the global context state the rest of the backend assumes: scissor always on (every pass sets it),
+        // seamless cube maps and sRGB writes as on the other backends, Direct3D clip control and byte-aligned
+        // pixel transfers.
         GLDevice(std::shared_ptr<GLContext> context) :
             _context(context)
         {
@@ -1541,7 +1543,6 @@ namespace TEN::Renderer::RHI::OpenGL
             if (!_commandBuffer.Uniforms.Initialize())
                 TENLog("OpenGL: cannot map the uniform ring.", LogLevel::Error);
 
-            // Every pass sets its scissor; seamless filtering of cube maps and sRGB writes match the other backends.
             g_GL.Enable(GL_SCISSOR_TEST);
             g_GL.Enable(GL_TEXTURE_CUBE_MAP_SEAMLESS);
             g_GL.Enable(GL_FRAMEBUFFER_SRGB);
@@ -1850,8 +1851,7 @@ namespace TEN::Renderer::RHI::OpenGL
             if (fence == nullptr || !_context->MakeCurrent())
                 return;
 
-            while (g_GL.ClientWaitSync(((GLFence*)fence)->Sync, GL_SYNC_FLUSH_COMMANDS_BIT, FENCE_WAIT_TIMEOUT) == GL_TIMEOUT_EXPIRED)
-                TENLog("OpenGL: GPU fence wait timed out.", LogLevel::Warning);
+            WaitUntilSignaled(((GLFence*)fence)->Sync);
         }
 
         // Queries the driver for the format; render target usage additionally requires framebuffer support.

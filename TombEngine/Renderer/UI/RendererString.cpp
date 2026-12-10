@@ -65,7 +65,7 @@ namespace TEN::Renderer
 
 			std::vector<std::string> stringLines;
 
-			if (area.x > 0)
+			if (area.x > 0.0f)
 			{
 				// Split the string into native lines first.
 				auto inputLines = SplitString(string);
@@ -155,7 +155,7 @@ namespace TEN::Renderer
 				rString.Scale = stringScale;
 
 				// Measure string.
-				auto stringSize = line.empty() ? Vector2(0, fontSpacing * rString.Scale) : _gameFont.MeasureString(line) * rString.Scale;
+				auto stringSize = line.empty() ? Vector2(0.0f, fontSpacing * rString.Scale) : _gameFont.MeasureString(line) * rString.Scale;
 
 				// If height clipping enabled, stop drawing when exceeding maxHeight.
 				if (maxHeight > 0.0f && (yOffset + stringSize.y) > maxHeight)
@@ -175,7 +175,7 @@ namespace TEN::Renderer
 				else
 				{
 					// Calculate indentation to account for string scaling.
-					auto indent = line.empty() ? 0 : _gameFont.FindGlyph((unsigned char)line.at(0))->XAdvance * rString.Scale;
+					auto indent = line.empty() ? 0.0f : _gameFont.FindGlyph((unsigned char)line.at(0))->XAdvance * rString.Scale;
 
 					rString.Position.x = pos.x * factor.x + indent;
 					rString.PrevPosition.x = prevPos.x * factor.x + indent;

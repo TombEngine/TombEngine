@@ -20,12 +20,14 @@ namespace TEN::Renderer::Backend
         BlendMode::Lighten, BlendMode::AlphaBlend, BlendMode::FastAlphaBlend, BlendMode::PremultipliedAlphaBlend
     };
 
+    // Normals only prepass variant, used instead of the full prepass when the scene depth is sampled directly. Levels
+    // with emissive maps always need the full prepass, which also writes the emissive target.
     void SceneRenderer::PrecompileNativeDepthPipeline(SceneShader prepassShader, bool isAlphaTested, int missingMaps)
     {
         if (!_isNativeDepthPrepassSupported || _hasEmissiveMaps)
             return;
 
-        auto normalsOnly = prepassShader == SceneShader::RoomsPrepass ?
+        auto normalsOnly = (prepassShader == SceneShader::RoomsPrepass) ?
             SceneShader::RoomsPrepassNormalsOnly : SceneShader::ObjectsPrepassNormalsOnly;
         GetScenePipeline(normalsOnly, BlendMode::Opaque, isAlphaTested, missingMaps);
     }
@@ -49,8 +51,8 @@ namespace TEN::Renderer::Backend
                 GetScenePipeline(shader, BlendMode::Opaque, isAlphaTested != 0, missingMaps);
             }
 
+            // Alpha tested buckets also get the alpha blended edge pipeline (the last argument of GetScenePipeline).
             if (bucket.BlendMode == BlendMode::AlphaTest)
-                // Alpha tested buckets also get the alpha blended edge pipeline (the last argument of GetScenePipeline).
                 GetScenePipeline(shader, BlendMode::AlphaBlend, true, missingMaps, true);
 
             break;

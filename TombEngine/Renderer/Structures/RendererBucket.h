@@ -1,5 +1,7 @@
 #pragma once
+
 #include <vector>
+
 #include "Math/SimpleMath.h"
 #include "Renderer/RendererEnums.h"
 #include "Renderer/Structures/RendererPolygon.h"

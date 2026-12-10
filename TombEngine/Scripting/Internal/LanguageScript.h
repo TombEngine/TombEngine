@@ -85,7 +85,7 @@
 #define STRING_RENDER_SCALE_BALANCED	"render_scale_balanced"
 #define STRING_RENDER_SCALE_PERFORMANCE	"render_scale_performance"
 #define STRING_GRAPHICS_BACKEND			"graphics_backend"
-#define STRING_GRAPHICS_BACKEND_DIRECTX11	"graphics_backend_directx11"
+#define STRING_GRAPHICS_BACKEND_DIRECT3D11	"graphics_backend_direct3d11"
 #define STRING_GRAPHICS_BACKEND_VULKAN		"graphics_backend_vulkan"
 #define STRING_GRAPHICS_BACKEND_DIRECT3D12	"graphics_backend_direct3d12"
 #define STRING_GRAPHICS_BACKEND_OPENGL		"graphics_backend_opengl"

@@ -24,7 +24,7 @@ namespace TEN::Renderer::Structures
 		Vector4 AmbientLight = NEUTRAL_COLOR;
 
 		// Mesh index per bone and index of the skin mesh of the item, taken from its model.
-		int				 SkinIndex	 = NO_VALUE;	
+		int				 SkinIndex	 = NO_VALUE;
 		std::vector<int> MeshIndex	 = {};
 
 		std::vector<RendererLight*> LightsToDraw = {};

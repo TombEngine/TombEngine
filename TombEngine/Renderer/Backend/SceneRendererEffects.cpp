@@ -50,7 +50,8 @@ namespace TEN::Renderer::Backend
         auto& slice = _roomLightSlices[roomNumber];
         if (slice.first == NO_VALUE)
         {
-            // AddLights returns the count and writes the offset into the slice; the room is remembered to be invalidated next frame.
+            // AddLights returns the count and writes the offset into the slice; the room is remembered to be invalidated
+            // next frame.
             slice.second = AddLights((*_levelGeometry.Rooms)[roomNumber].LightsToDraw, interpolationFactor, NO_VALUE, NO_VALUE, 1.0f, slice.first);
             _roomLightSliceList.push_back(roomNumber);
         }
@@ -80,8 +81,8 @@ namespace TEN::Renderer::Backend
     // the rigid meshes of items, so identical items share their draws.
     void SceneRenderer::FlushMeshInstances()
     {
+        // Only the grouping of equal meshes matters, not the order between different meshes.
         std::sort(_queuedMeshInstances.begin(), _queuedMeshInstances.end(),
-            // Only the grouping of equal meshes matters, not the order between different meshes.
             [](const QueuedMeshInstance& first, const QueuedMeshInstance& second) { return first.Mesh < second.Mesh; });
 
         int index = 0;
@@ -258,7 +259,7 @@ namespace TEN::Renderer::Backend
         FlushMeshInstances();
     }
 
-    // Additive, alpha tested buckets of a gun flash mesh, drawn after the sorted faces.
+    // Non-opaque buckets of a gun flash mesh, drawn additively with a forced alpha test after the sorted faces.
     void SceneRenderer::AddGunFlash(GAME_OBJECT_ID flashObjectID, const Matrix& world, const Vector4& color, const Vector4& ambientLight)
     {
         const auto& flashObject = (*_levelGeometry.MoveableObjects)[flashObjectID];

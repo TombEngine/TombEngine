@@ -32,9 +32,9 @@ namespace TEN::Renderer::RHI
         int                              _capacity        = 0;
         int                              _offset          = 0;
         int                              _minimumCapacity = 0;
-        int                              _underusedPasses  = 0;
-        std::vector<PendingBufferCopy>   _bufferCopies   = {};
-        std::vector<PendingTextureCopy>  _textureCopies  = {};
+        int                              _underusedPasses = 0;
+        std::vector<PendingBufferCopy>   _bufferCopies    = {};
+        std::vector<PendingTextureCopy>  _textureCopies   = {};
         std::vector<std::unique_ptr<ITransferBuffer>> _retiredBuffers = {}; // Outgrown buffers still read by recorded copies.
 
         // Allocate reserves aligned staging space, Grow switches to a larger buffer when it is full, Flush records

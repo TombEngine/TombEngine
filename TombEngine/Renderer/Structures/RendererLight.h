@@ -19,7 +19,7 @@ namespace TEN::Renderer::Structures
 		float Out;
 		float InRange;
 		float OutRange;
-		
+
 		BoundingSphere BoundingSphere;
 		int RoomNumber;
 		bool AffectNeighbourRooms;

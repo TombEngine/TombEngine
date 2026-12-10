@@ -1,9 +1,11 @@
 #pragma once
+
 #include <vector>
+
 #include "Math/SimpleMath.h"
+#include "Renderer/RendererEnums.h"
 #include "Renderer/Structures/RendererBone.h"
 #include "Renderer/Structures/RendererMesh.h"
-#include "Renderer/RendererEnums.h"
 
 namespace TEN::Renderer::Structures
 {
@@ -27,8 +29,8 @@ namespace TEN::Renderer::Structures
 
 		~RendererObject()
 		{
-			for (int i = 0; i < LinearizedBones.size(); i++)
-				delete LinearizedBones[i];
+			for (auto* bone : LinearizedBones)
+				delete bone;
 		}
 	};
 }

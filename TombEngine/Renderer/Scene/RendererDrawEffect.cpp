@@ -55,17 +55,11 @@ using namespace TEN::Entities::Traps;
 using namespace TEN::Math;
 using namespace TEN::Renderer::Structures;
 
-extern BLOOD_STRUCT Blood[MAX_SPARKS_BLOOD];
-extern FIRE_SPARKS FireSparks[MAX_SPARKS_FIRE];
-extern SMOKE_SPARKS SmokeSparks[MAX_SPARKS_SMOKE];
-extern SHOCKWAVE_STRUCT ShockWaves[MAX_SHOCKWAVE];
-extern std::array<DebrisFragment, MAX_DEBRIS> DebrisFragments;
-
 // Effect preparation: converts the game effect state (fires, smoke, particles, sparks, blood, splashes, ripples,
 // shockwaves, weather, electricity, lasers, streamers, footprints, particle groups) into interpolated sprite and
 // quad records of the view, and collects the sorted faces of mesh effects.
 
-namespace TEN::Renderer 
+namespace TEN::Renderer
 {
 	constexpr auto ELECTRICITY_RANGE_MAX = BLOCK(24);
 
@@ -81,7 +75,7 @@ namespace TEN::Renderer
 				baseColor.w * clampedIntensity);
 		}
 	}
-		
+
 	// One additive colored quad per laser barrier beam.
 	void Renderer::PrepareLaserBarriers(RenderView& view)
 	{
@@ -194,8 +188,8 @@ namespace TEN::Renderer
 
 							case StreamerFeatherMode::Center:
 							{
-								auto center = (vertex0 + vertex1) / 2;
-								auto prevCenter = (prevVertex0 + prevVertex1) / 2;
+								auto center = (vertex0 + vertex1) / 2.0f;
+								auto prevCenter = (prevVertex0 + prevVertex1) / 2.0f;
 
 								AddColoredQuad(
 									center, vertex1, prevVertex1, prevCenter,
@@ -205,8 +199,8 @@ namespace TEN::Renderer
 									vertex0, center, prevCenter, prevVertex0,
 									Vector4::Zero, color, prevColor, Vector4::Zero,
 									streamer.GetBlendMode(), view);
-							}
 								break;
+							}
 
 							case StreamerFeatherMode::Left:
 								AddColoredQuad(
@@ -250,7 +244,7 @@ namespace TEN::Renderer
 			// Knots are made relative to the laser target, so the range check below and the spline stay near the origin.
 			ElectricityKnots[0] = laserTarget;
 			ElectricityKnots[1] = Vector3::Lerp(laser.PrevOrigin, laser.Origin, g_FrameClock.GetInterpolationFactor());
-			
+
 			for (int j = 0; j < 2; j++)
 				ElectricityKnots[j] -= laserTarget;
 
@@ -263,7 +257,7 @@ namespace TEN::Renderer
 				int bufferIndex = 0;
 
 				auto& interpPosArray = ElectricityBuffer;
-				for (int s = 0; s < laser.NumSegments ; s++)
+				for (int s = 0; s < laser.NumSegments; s++)
 				{
 					auto origin = laserTarget + interpPosArray[bufferIndex];
 					bufferIndex++;
@@ -276,7 +270,7 @@ namespace TEN::Renderer
 					AddSpriteBillboardConstrained(
 						&_sprites[Objects[ID_DEFAULT_SPRITES].meshIndex + SPR_LIGHTHING],
 						center, color, PI_DIV_2, 1.0f, Vector2(5 * 8.0f, Vector3::Distance(origin, target)),
-						BlendMode::Additive, dir, true, view);							
+						BlendMode::Additive, dir, true, view);
 				}
 			}
 		}
@@ -296,8 +290,8 @@ namespace TEN::Renderer
 			if (arc.life <= 0)
 				continue;
 
-			ElectricityKnots[0] = Vector3::Lerp(arc.PrevPos1, arc.pos1, g_FrameClock.GetInterpolationFactor());
 			// Knots 0 and 1, and 4 and 5, duplicate the arc end points.
+			ElectricityKnots[0] = Vector3::Lerp(arc.PrevPos1, arc.pos1, g_FrameClock.GetInterpolationFactor());
 			ElectricityKnots[1] = Vector3::Lerp(arc.PrevPos1, arc.pos1, g_FrameClock.GetInterpolationFactor());
 			ElectricityKnots[2] = Vector3::Lerp(arc.PrevPos2, arc.pos2, g_FrameClock.GetInterpolationFactor());
 			ElectricityKnots[3] = Vector3::Lerp(arc.PrevPos3, arc.pos3, g_FrameClock.GetInterpolationFactor());
@@ -370,7 +364,7 @@ namespace TEN::Renderer
 						&_sprites[Objects[ID_DEFAULT_SPRITES].meshIndex + SPR_LIGHTHING],
 						center,
 						Vector4(r / 255.0f, g / 255.0f, b / 255.0f, 1.0f),
-						PI_DIV_2, 1.0f, Vector2(arc.width * 8, Vector3::Distance(origin, target)), BlendMode::Additive, dir, true, view);					
+						PI_DIV_2, 1.0f, Vector2(arc.width * 8, Vector3::Distance(origin, target)), BlendMode::Additive, dir, true, view);
 				}
 			}
 		}
@@ -409,13 +403,12 @@ namespace TEN::Renderer
 				TO_RAD(firefly.rotAng << 4), firefly.scalar,
 				Vector2(firefly.size, firefly.size),
 				firefly.blendMode, true, view);
-
 		}
 	}
 
-	void Renderer::PrepareSmokes(RenderView& view) 
+	void Renderer::PrepareSmokes(RenderView& view)
 	{
-		for (const auto& smoke : SmokeSparks) 
+		for (const auto& smoke : SmokeSparks)
 		{
 			if (!smoke.on)
 				continue;
@@ -441,7 +434,7 @@ namespace TEN::Renderer
 	}
 
 	// Fire sparks of every fire, tinted by the fire color, with an optional heat haze distortion billboard.
-	void Renderer::PrepareFires(RenderView& view) 
+	void Renderer::PrepareFires(RenderView& view)
 	{
 		for (const auto& fire : Fires)
 		{
@@ -449,7 +442,7 @@ namespace TEN::Renderer
 			auto fade = fire.fade == 1 ? 1.0f : (float)(UCHAR_MAX - fire.fade) / (float)UCHAR_MAX;
 			fade = Lerp(oldFade, fade, g_FrameClock.GetInterpolationFactor());
 
-			for (int i = 0; i < MAX_SPARKS_FIRE; i++) 
+			for (int i = 0; i < MAX_SPARKS_FIRE; i++)
 			{
 				auto* spark = &FireSparks[i];
 				if (spark->on)
@@ -570,11 +563,8 @@ namespace TEN::Renderer
 						particle.z = particle.PrevZ = pos.z;
 					}
 				}
-				else if (!(particle.flags & SP_ITEM))
-				{
-					// Free particle: pos is already its interpolated world position.
-				}
-				else
+				// Free particles (neither SP_FX nor SP_ITEM) already have their interpolated world position.
+				else if (particle.flags & SP_ITEM)
 				{
 					if (particle.fxObj < 0 || particle.fxObj >= g_Level.Items.size())
 					{
@@ -635,10 +625,10 @@ namespace TEN::Renderer
 					}
 					else
 					{
-						pos += _items[particle.fxObj].InterpolatedPosition; 
+						pos += _items[particle.fxObj].InterpolatedPosition;
 					}
 				}
-				
+
 				// If sprite is a video texture, bypass it if texture is inactive.
 				if (particle.SpriteID == VIDEO_SPRITE_ID && !IsVideoSpriteActive())
 					continue;
@@ -652,18 +642,18 @@ namespace TEN::Renderer
 				spriteIndex = std::clamp(spriteIndex, 0, std::max((int)_sprites.size() - 1, 0));
 
 				auto* sprite = particle.SpriteID == VIDEO_SPRITE_ID ? &_videoSprite : &_sprites[spriteIndex];
-				
+
 				auto color = Color(particle.r / (float)UCHAR_MAX, particle.g / (float)UCHAR_MAX, particle.b / (float)UCHAR_MAX, 1.0f);
 				auto orientation = TO_RAD(particle.rotAng << 4);
 				auto size = Vector2(particle.size, particle.size);
-				
+
 				bool hasHaze = particle.flags & (SP_FIRE | SP_HAZE);
 				hasHaze = hasHaze && particle.blendMode != BlendMode::Distortion && g_GameFlow->GetSettings()->Graphics.FlameHeatHaze;
-				
+
 				if (particle.flags & SP_CONSTRAINED)
 				{
 					AddQuad(sprite, pos, color, orientation, particle.scalar, particle.size, particle.blendMode, particle.constraint, true, view);
-					
+
 					if (hasHaze)
 						AddQuad(sprite, pos, color, orientation, particle.scalar, particle.size * FLAME_HEAT_HAZE_SCALE, BlendMode::Distortion, particle.constraint, true, view);
 				}
@@ -700,12 +690,12 @@ namespace TEN::Renderer
 	}
 
 	// Splashes are rings of POINT_COUNT quads between an inner and an outer radius, faded by life and falling height.
-	void Renderer::PrepareSplashes(RenderView& view) 
+	void Renderer::PrepareSplashes(RenderView& view)
 	{
 		constexpr auto POINT_COUNT = 9;
-		constexpr auto ALPHA	   = 360 / POINT_COUNT;
+		constexpr auto ALPHA = 360 / POINT_COUNT;
 
-		for (const auto& splash : SplashEffects) 
+		for (const auto& splash : SplashEffects)
 		{
 			if (!splash.isActive)
 				continue;
@@ -715,10 +705,10 @@ namespace TEN::Renderer
 
 			unsigned char color = (splash.life >= 32 ? 128 : (unsigned char)((splash.life / 32.0f) * 128));
 
-			if (!splash.isRipple) 
+			if (!splash.isRipple)
 			{
 				// Non-ripple splashes dim while their height shrinks below 1024 units.
-				if (splash.HeightSpeed < 0 && splash.height < 1024) 
+				if (splash.HeightSpeed < 0 && splash.height < 1024)
 				{
 					float multiplier = splash.height / 1024.0f;
 					color = (float)color * multiplier;
@@ -752,7 +742,7 @@ namespace TEN::Renderer
 			float innerRadius = Lerp(splash.PrevInnerRadius, splash.InnerRadius, g_FrameClock.GetInterpolationFactor());
 			float outerRadius = Lerp(splash.PrevOuterRadius, splash.OuterRadius, g_FrameClock.GetInterpolationFactor());
 
-			for (int i = 0; i < POINT_COUNT; i++) 
+			for (int i = 0; i < POINT_COUNT; i++)
 			{
 				xInner = innerRadius * sin(ALPHA * i * PI / 180);
 				zInner = innerRadius * cos(ALPHA * i * PI / 180);
@@ -785,7 +775,7 @@ namespace TEN::Renderer
 		}
 	}
 
-	void Renderer::PrepareBubbles(RenderView& view) 
+	void Renderer::PrepareBubbles(RenderView& view)
 	{
 		if (Bubbles.empty())
 			return;
@@ -838,7 +828,7 @@ namespace TEN::Renderer
 	}
 
 	// Ripples are billboards oriented along the surface normal.
-	void Renderer::PrepareRipples(RenderView& view) 
+	void Renderer::PrepareRipples(RenderView& view)
 	{
 		if (Ripples.empty() || _sprites.empty())
 			return;
@@ -992,7 +982,6 @@ namespace TEN::Renderer
 
 				if (r == shockwave->r && g == shockwave->g && b == shockwave->b)
 					shockwave->fadeIn = false;
-
 			}
 			else
 			{
@@ -1036,7 +1025,7 @@ namespace TEN::Renderer
 							g / 16.0f,
 							b / 16.0f,
 							1.0f),
-						0, 1, { 0,0 }, BlendMode::Additive, false, view);
+						0, 1, Vector2::Zero, BlendMode::Additive, false, view);
 				}
 				else if (shockwave->style == (int)ShockwaveStyle::Sophia)
 				{
@@ -1053,7 +1042,6 @@ namespace TEN::Renderer
 							b / 16.0f,
 							1.0f),
 						0, 1, Vector2::Zero, BlendMode::Additive, true, view);
-
 				}
 				else if (shockwave->style == (int)ShockwaveStyle::Knockback)
 				{
@@ -1078,13 +1066,13 @@ namespace TEN::Renderer
 		}
 	}
 
-	void Renderer::PrepareBlood(RenderView& view) 
+	void Renderer::PrepareBlood(RenderView& view)
 	{
 		auto bloodColor = (Vector4)g_GameFlow->GetSettings()->Effects.BloodColor;
 		auto bloodBlendMode = g_GameFlow->GetSettings()->Effects.BloodBlendMode;
 		auto bloodSize = g_GameFlow->GetSettings()->Effects.BloodSize;
 
-		for (int i = 0; i < 32; i++) 
+		for (int i = 0; i < MAX_SPARKS_BLOOD; i++)
 		{
 			auto* blood = &Blood[i];
 
@@ -1114,7 +1102,7 @@ namespace TEN::Renderer
 	}
 
 	// Weather particles: underwater dust, and snow and rain drawn as deterministic clusters around each particle.
-	void Renderer::PrepareWeatherParticles(RenderView& view) 
+	void Renderer::PrepareWeatherParticles(RenderView& view)
 	{
 		constexpr auto SNOW_CLUSTER_SPREAD = BLOCK(1.0f);
 		constexpr auto RAIN_CLUSTER_SPREAD = BLOCK(1.0f);
@@ -1127,7 +1115,7 @@ namespace TEN::Renderer
 			if (!part.Enabled)
 				continue;
 
-			auto pos  = Vector3::Lerp(part.PrevPosition, part.Position, g_FrameClock.GetInterpolationFactor());
+			auto pos = Vector3::Lerp(part.PrevPosition, part.Position, g_FrameClock.GetInterpolationFactor());
 			auto size = Lerp(part.PrevSize, part.Size, g_FrameClock.GetInterpolationFactor());
 
 			// Underwater dust does not need clustering.
@@ -1149,10 +1137,9 @@ namespace TEN::Renderer
 				continue;
 			}
 
-			// Clamp cluster size to 1.
 			int clusterSize = std::max(1, part.ClusterSize);
 
-			// If particle is dying, immediately cancel the cluster.
+			// A dying particle immediately cancels its cluster.
 			if (part.Stopped)
 				clusterSize = 1;
 
@@ -1166,28 +1153,25 @@ namespace TEN::Renderer
 
 				if (i > 0)
 				{
-					// Use bits from uniqueSeed to determine distribution pattern.
+					// Bits of uniqueSeed select the distribution pattern.
 					float spread = part.Type == WeatherType::Snow ? SNOW_CLUSTER_SPREAD : RAIN_CLUSTER_SPREAD;
 					float offsetBase = spread * ((i + 1) / (float)clusterSize);
 
-					// Use bits 0, 1, 2 for axis signs.
-					// Snow Y axis is always negative, so that snowflakes don't sink into room geometry.
+					// Bits 0 and 2 select the X and Z signs. Y is always negative, so that snowflakes don't sink into room geometry.
 					float xSign = (uniqueSeed & 1) ? 1.0f : -1.0f;
 					float zSign = (uniqueSeed & 4) ? 1.0f : -1.0f;
 
-					// Use bits 3, 4 for axis emphasis.
+					// Bits 0 and 1 select the emphasized axis.
 					int axisEmphasis = uniqueSeed & 3;
 					float xScale = (axisEmphasis == 0) ? 1.1f : 0.4f;
 					float yScale = (axisEmphasis == 1) ? 1.2f : 0.5f;
 					float zScale = (axisEmphasis == 2) ? 1.0f : 0.6f;
 
-					Vector3 positionOffset(
+					auto positionOffset = Vector3(
 						xSign * offsetBase * xScale,
 						-(offsetBase * yScale),
-						zSign * offsetBase * zScale
-					);
+						zSign * offsetBase * zScale);
 
-					// Apply deterministic offset.
 					finalPos = pos + positionOffset;
 					finalScale = size * (1.0f + abs(phd_sin(part.UniqueID + i)));
 
@@ -1246,16 +1230,13 @@ namespace TEN::Renderer
 						Vector3 v;
 						part.Velocity.Normalize(v);
 
-						// Distance to camera.
-						const Vector3 camPos = view.Camera.WorldPosition;
-						float dist = (finalPos - camPos).Length();
+						float dist = (finalPos - view.Camera.WorldPosition).Length();
 
 						// Width interpolation range: no widening up to half a block, full width at the expanded rain render range.
 						float nearD = BLOCK(0.5f);
 						float farD = COLLISION_CHECK_DISTANCE * RAIN_RENDER_RANGE_MULT;
 						float t = std::clamp((dist - nearD) / std::max(1.0f, (farD - nearD)), 0.0f, 1.0f);
 
-						// Blend rain width based on distance.
 						float width = Lerp(RAIN_WIDTH_NEAR, RAIN_WIDTH_FAR, t);
 
 						AddSpriteBillboardConstrained(
@@ -1274,7 +1255,7 @@ namespace TEN::Renderer
 	}
 
 	// Footprints are subtractive quads projected on the floor.
-	void Renderer::PrepareFootprints(RenderView& view) 
+	void Renderer::PrepareFootprints(RenderView& view)
 	{
 		for (const auto& footprint : Footprints)
 		{
@@ -1288,9 +1269,8 @@ namespace TEN::Renderer
 	void Renderer::PrepareSmokeParticles(RenderView& view)
 	{
 		using TEN::Effects::Smoke::SmokeParticles;
-		using TEN::Effects::Smoke::SmokeParticle;
 
-		for (const auto& smoke : SmokeParticles) 
+		for (const auto& smoke : SmokeParticles)
 		{
 			if (!smoke.active)
 				continue;
@@ -1314,10 +1294,11 @@ namespace TEN::Renderer
 	// Spark particles are velocity aligned billboards shrinking and changing color over their life.
 	void Renderer::PrepareSparkParticles(RenderView& view)
 	{
-		for (int i = 0; i < SparkParticles.size(); i++) 
+		for (int i = 0; i < SparkParticles.size(); i++)
 		{
 			auto& s = SparkParticles[i];
-			if (!s.active) continue;
+			if (!s.active)
+				continue;
 
 			if (!CheckIfSlotExists(ID_SPARK_SPRITE, "Spark particle rendering"))
 				return;
@@ -1337,10 +1318,10 @@ namespace TEN::Renderer
 			AddSpriteBillboardConstrained(
 				&_sprites[Objects[ID_SPARK_SPRITE].meshIndex],
 				Vector3::Lerp(s.PrevPosition, s.pos, g_FrameClock.GetInterpolationFactor()),
-				color, 
+				color,
 				0, 1,
 				Vector2(
-					s.width, 
+					s.width,
 					s.height * height),
 				BlendMode::Additive, -velocity, false, view);
 		}
@@ -1349,18 +1330,18 @@ namespace TEN::Renderer
 	void Renderer::PrepareExplosionParticles(RenderView& view)
 	{
 		using TEN::Effects::Explosion::explosionParticles;
-		using TEN::Effects::Explosion::ExplosionParticle;
 
-		for (int i = 0; i < explosionParticles.size(); i++) 
+		for (int i = 0; i < explosionParticles.size(); i++)
 		{
 			auto& exp = explosionParticles[i];
-			if (!exp.active) continue;
+			if (!exp.active)
+				continue;
 
 			if (!CheckIfSlotExists(ID_EXPLOSION_SPRITES, "Explosion particles rendering"))
 				return;
 
 			AddSpriteBillboard(
-				&_sprites[Objects[ID_EXPLOSION_SPRITES].meshIndex + exp.sprite], 
+				&_sprites[Objects[ID_EXPLOSION_SPRITES].meshIndex + exp.sprite],
 				Vector3::Lerp(exp.oldPos, exp.pos, g_FrameClock.GetInterpolationFactor()),
 				Vector4::Lerp(exp.oldTint, exp.tint, g_FrameClock.GetInterpolationFactor()),
 				Lerp(exp.oldRotation, exp.rotation, g_FrameClock.GetInterpolationFactor()),
@@ -1433,10 +1414,10 @@ namespace TEN::Renderer
 				if (dist > DEFAULT_RENDER_DISTANCE)
 					continue;
 
-				auto interpSize     = Lerp(p.PrevSize, p.Size, g_FrameClock.GetInterpolationFactor());
+				auto interpSize = Lerp(p.PrevSize, p.Size, g_FrameClock.GetInterpolationFactor());
 				auto interpRotation = Lerp(p.PrevRotation, p.Rotation, g_FrameClock.GetInterpolationFactor());
 
-				int spriteCount        = std::max(1, abs(Objects[p.ObjectID].nmeshes));
+				int spriteCount = std::max(1, abs(Objects[p.ObjectID].nmeshes));
 				int clampedSpriteIndex = std::clamp(p.SubIndex, 0, spriteCount - 1);
 
 				if (p.Orientation != Vector3::Zero)

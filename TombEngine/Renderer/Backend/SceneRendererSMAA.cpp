@@ -6,9 +6,9 @@
 #include "framework.h"
 #include "Renderer/Backend/SceneRenderer.h"
 
-#include "Renderer/RHI/ShaderLibrary.h"
 #include "Renderer/Backend/SMAA/AreaTex.h"
 #include "Renderer/Backend/SMAA/SearchTex.h"
+#include "Renderer/RHI/ShaderLibrary.h"
 
 using namespace TEN::Renderer::RHI;
 
@@ -48,8 +48,8 @@ namespace TEN::Renderer::Backend
         return _device->CreateGraphicsPipeline(desc);
     }
 
-    // Picks a depth or stencil format for the edge mask (none if unsupported), builds the
-    // three pipelines of both presets and uploads the area and search lookup textures.
+    // Picks a depth or stencil format for the edge mask (none if unsupported), builds the three pipelines of both
+    // presets and uploads the area and search lookup textures.
     bool SceneRenderer::CreateSMAAResources()
     {
         const char* shaderNames[SMAA_PRESET_COUNT] = { "SMAAMedium", "SMAAUltra" };
@@ -132,7 +132,8 @@ namespace TEN::Renderer::Backend
     }
 
     // FXAA for the low antialiasing mode, SMAA 1x with the medium or ultra preset for the medium and high modes,
-    // from the post-processed source image to the target.
+    // from the post-processed source image to the target. With deferSmaa the neighborhood blending is left to the
+    // overlay pass (see DrawDeferredSmaa).
     void SceneRenderer::RenderAntialiasing(ICommandBuffer& commandBuffer, int antialiasingMode, ITexture* source, ITexture* target, bool deferSmaa, bool forceOpaque)
     {
         if (antialiasingMode == ANTIALIASING_MODE_LOW)
@@ -195,11 +196,13 @@ namespace TEN::Renderer::Backend
         _targetPool.Release(edgesTarget);
         if (maskTarget != nullptr)
             _targetPool.Release(maskTarget);
+
         commandBuffer.PopDebugGroup();
     }
 
+    // Neighborhood blending pass inside an open render pass. The opaque variant skips pixels whose weights are all zero.
     void SceneRenderer::DrawSmaaBlend(ICommandBuffer& commandBuffer, IRenderPass& renderPass, ITexture* source,
-                                      ITexture* weights, int mode, bool opaque)
+                                      ITexture* weights, int mode, bool isOpaque)
     {
         const auto& desc = source->GetDesc();
         auto metrics = Vector4(1.0f / desc.Width, 1.0f / desc.Height, (float)desc.Width, (float)desc.Height);
@@ -208,17 +211,20 @@ namespace TEN::Renderer::Backend
         const auto& preset = _smaaPresets[(mode == ANTIALIASING_MODE_MEDIUM) ? 0 : 1];
         auto* linear = _linearClampSampler.get();
         TextureSamplerBinding bindings[] = { { source, linear }, { weights, linear } };
-        renderPass.BindPipeline(opaque ? preset.OpaqueBlendPipeline.get() : preset.Pipelines[2].get());
+        renderPass.BindPipeline(isOpaque ? preset.OpaqueBlendPipeline.get() : preset.Pipelines[2].get());
         renderPass.BindPixelSamplers(0, bindings, 2);
         renderPass.Draw(3, 1, 0, 0);
     }
 
+    // Deferred SMAA keeps the blending weights after the post-process and runs the neighborhood blending as the first
+    // draw of the overlay pass, so the resolve itself draws the scene background instead of a separate fullscreen pass.
     void SceneRenderer::DrawDeferredSmaa(ICommandBuffer& commandBuffer, IRenderPass& renderPass)
     {
         DrawSmaaBlend(commandBuffer, renderPass, _deferredSmaaSource, _deferredSmaaWeights, _deferredSmaaMode, _deferredSmaaOpaque);
         CountDraw(DrawCategory::Fullscreen, 1);
     }
 
+    // Resolves a deferred SMAA into the color target in its own render pass, when the overlay cannot do it.
     void SceneRenderer::ResolveDeferredSmaa(ICommandBuffer& commandBuffer)
     {
         auto target = ColorTargetInfo{};
@@ -230,6 +236,7 @@ namespace TEN::Renderer::Backend
         ReleaseDeferredSmaa();
     }
 
+    // Drops a deferred SMAA without resolving it, returning its weights target to the pool.
     void SceneRenderer::ReleaseDeferredSmaa()
     {
         if (_deferredSmaaWeights != nullptr)

@@ -17,9 +17,8 @@ namespace TEN::Renderer::Backend
     // The include expands inside this namespace, so the structs and TEN_*_UNIFORMS macros below are shared with the HLSL side.
     #include "Shaders/GpuShared.hlsli"
 
-    // INSTANCE_INDEX_COUNT is the length of the instance index stream, so no draw can reach a higher instance.
     constexpr auto ALPHA_TEST_THRESHOLD       = 0.5f;
-    constexpr auto INSTANCE_INDEX_COUNT       = 65536;
+    constexpr auto INSTANCE_INDEX_COUNT       = 65536; // Length of the instance index stream; no draw can reach a higher instance.
     constexpr auto SSAO_KERNEL_SIZE           = 16; // Matches SSAO.hlsl; the bilateral blur hides the noise of fewer samples.
     constexpr auto LENS_FLARES_MAX            = 8;
     constexpr auto ANIM_TYPE_LEGACY_WATERFALL = 100; // Matches Common.hlsli.
@@ -28,8 +27,8 @@ namespace TEN::Renderer::Backend
     // Skinning modes of GpuObjectInstance.Skinning, matching Skinning.hlsli.
     constexpr auto SKINNING_NONE    = 0;
     constexpr auto SKINNING_RIGID   = 1;
-    constexpr auto SKINNING_CLASSIC = 3;
     constexpr auto SKINNING_FULL    = 2;
+    constexpr auto SKINNING_CLASSIC = 3;
 
     // Level vertices packed at load from the 52 byte level vertex: room vertices take 40 bytes, object vertices add the
     // bone indices and weights. UVs are unorm16 atlas coordinates. Field names follow the level vertex.

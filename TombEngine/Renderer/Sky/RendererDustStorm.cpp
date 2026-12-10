@@ -1,11 +1,9 @@
-// ============================================================================
-// RendererDustStorm.cpp - Volumetric dust storm CPU preparation.
+// Volumetric dust storm CPU preparation.
 //
 // Fills the dust storm uniform block (CDustStormBuffer) for the single-pass
 // screen-space raymarched dust storm drawn by the scene renderer after the
 // scene geometry. Coupled to the engine wind system for direction / speed and
 // gated by the camera-room outdoor flag the same way rain and snow are.
-// ============================================================================
 
 #include "framework.h"
 #include "Game/Sky/SkySettings.h"
@@ -25,20 +23,18 @@ using namespace TEN::Renderer::DustStorm;
 
 namespace TEN::Renderer
 {
-	// Shared with weather system - mirrors WEATHER_SPAWN_DIST_RAIN scale so the
-	// dust storm visually fits the rain / snow column.
-	static constexpr float DUST_STORM_FAR_REACH        = BLOCK(14.0f);
-	static constexpr float DUST_STORM_BASE_STEP        = BLOCK(0.25f);
-	static constexpr float DUST_STORM_STEP_GROWTH      = 1.8f;
-	static constexpr float DUST_STORM_FOG_BLEND_START  = BLOCK(6.0f);
-	static constexpr float DUST_STORM_HEIGHT_COLUMN    = BLOCK(8.0f);
-	static constexpr float DUST_STORM_BLEED_WIND_REF   = 960.0f;
-	static constexpr float DUST_STORM_BLEED_BOTTOM_MAX = BLOCK(3.25f);
-	static constexpr float DUST_STORM_BLEED_TOP_RATIO  = 0.2f;
-	static constexpr int   DUST_STORM_MAX_BLEED_VOLUMES = 4;
+	// Dust volume dimensions, sized to fit the rain and snow column of the weather system.
+	constexpr auto DUST_STORM_FAR_REACH        = BLOCK(14.0f);
+	constexpr auto DUST_STORM_BASE_STEP        = BLOCK(0.25f);
+	constexpr auto DUST_STORM_STEP_GROWTH      = 1.8f;
+	constexpr auto DUST_STORM_FOG_BLEND_START  = BLOCK(6.0f);
+	constexpr auto DUST_STORM_HEIGHT_COLUMN    = BLOCK(8.0f);
+	constexpr auto DUST_STORM_BLEED_WIND_REF   = 960.0f;
+	constexpr auto DUST_STORM_BLEED_BOTTOM_MAX = BLOCK(3.25f);
+	constexpr auto DUST_STORM_BLEED_TOP_RATIO  = 0.2f;
+	constexpr auto DUST_STORM_MAX_BLEED_VOLUMES = 4;
 
-	// Returns true if a room is currently considered "outdoor".
-	// Mirrors the rain / snow eligibility convention.
+	// Outdoor rooms follow the rain and snow convention: skybox rooms that are not water or swamp.
 	static bool IsRoomOutdoor(int roomIdx)
 	{
 		if (roomIdx < 0 || roomIdx >= (int)g_Level.Rooms.size())
@@ -51,11 +47,6 @@ namespace TEN::Renderer
 		return (room.flags & ENV_FLAG_SKYBOX) != 0;
 	}
 
-	static bool IsCameraOutdoor(const RenderViewCamera& cam)
-	{
-		return IsRoomOutdoor(cam.RoomNumber);
-	}
-
 	// Builds the box through which dust blows from an outdoor room into an indoor room through a portal, when the
 	// wind points inwards. Outputs the portal centre with the inflow strength and the inverse box basis.
 	static bool BuildDustBleedVolume(short indoorRoomNumber, const Structures::RendererDoor& door,
@@ -65,8 +56,8 @@ namespace TEN::Renderer
 		if (!IsRoomOutdoor(door.RoomNumber) || windFactor <= 0.001f)
 			return false;
 
-		auto roomCenteri = GetRoomCenter(indoorRoomNumber);
-		Vector3 roomCenter((float)roomCenteri.x, (float)roomCenteri.y, (float)roomCenteri.z);
+		auto roomCenterPos = GetRoomCenter(indoorRoomNumber);
+		Vector3 roomCenter((float)roomCenterPos.x, (float)roomCenterPos.y, (float)roomCenterPos.z);
 
 		Vector3 vertices[4];
 		Vector3 portalCenter = Vector3::Zero;
@@ -80,6 +71,7 @@ namespace TEN::Renderer
 		Vector2 toIndoor(roomCenter.x - portalCenter.x, roomCenter.z - portalCenter.z);
 		if (toIndoor.LengthSquared() < 1.0f)
 			toIndoor = Vector2(cameraPos.x - portalCenter.x, cameraPos.z - portalCenter.z);
+
 		if (toIndoor.LengthSquared() < 1.0f)
 			return false;
 
@@ -97,17 +89,20 @@ namespace TEN::Renderer
 		}
 		if (portalNormal.LengthSquared() < 0.0001f)
 			return false;
+
 		portalNormal.Normalize();
 
 		Vector3 worldDown(0.0f, 1.0f, 0.0f);
 		Vector3 downAxis = worldDown - portalNormal * worldDown.Dot(portalNormal);
 		if (downAxis.LengthSquared() < 0.0001f)
 			return false;
+
 		downAxis.Normalize();
 
 		Vector3 rightAxis = portalNormal.Cross(downAxis);
 		if (rightAxis.LengthSquared() < 0.0001f)
 			return false;
+
 		rightAxis.Normalize();
 
 		float halfWidth = 0.0f;
@@ -125,6 +120,7 @@ namespace TEN::Renderer
 		Vector3 windDir3D(windXZ.x, 0.0f, windXZ.y);
 		if (windDir3D.LengthSquared() < 0.0001f)
 			return false;
+
 		windDir3D.Normalize();
 
 		float bottomDepth = DUST_STORM_BLEED_BOTTOM_MAX * windFactor * inflow;
@@ -155,13 +151,11 @@ namespace TEN::Renderer
 	{
 		const auto& settings = TEN::Sky::GetDustStormSettings();
 
-		// Color and density.
 		_stDustStorm.Color   = Vector3(settings.ColorR, settings.ColorG, settings.ColorB);
 		_stDustStorm.Density = std::clamp(settings.Density, 0.0f, 4.0f);
 
-		// Vertical clamping: convert normalized [0,1] (UI) to world units below
-		// the camera (Y-down). MinHeight is the LOWER bound (closer to ground,
-		// larger Y), MaxHeight is the UPPER bound (smaller Y).
+		// The normalized [0,1] heights map to a column around the camera. In the Y-down world MinHeight ends up as
+		// the lower bound (larger Y) and MaxHeight as the upper bound (smaller Y).
 		float groundY = view.Camera.WorldPosition.y + DUST_STORM_HEIGHT_COLUMN * 0.25f;
 		float topY    = view.Camera.WorldPosition.y - DUST_STORM_HEIGHT_COLUMN;
 		float minN    = std::clamp(settings.MinHeight, 0.0f, 1.0f);
@@ -169,20 +163,18 @@ namespace TEN::Renderer
 		if (maxN <= minN)
 			maxN = std::min(1.0f, minN + 0.05f);
 
-		// Convert normalized heights to world Y. minN=0 -> dust hugs ground.
-		// minN/maxN swap accounts for Y-down: lower world Y = higher altitude.
 		_stDustStorm.MinHeight = groundY + (topY - groundY) * minN;
 		_stDustStorm.MaxHeight = groundY + (topY - groundY) * maxN;
 		if (_stDustStorm.MinHeight < _stDustStorm.MaxHeight)
 			std::swap(_stDustStorm.MinHeight, _stDustStorm.MaxHeight);
 
-		// Time + turbulence.
+		// Advances a fixed 1/30 s per call, i.e. per rendered frame.
 		static float dustTime = 0.0f;
-		dustTime += 1.0f / 30.0f; // engine logic ticks at ~30 Hz; cumulative dt avoids drift.
+		dustTime += 1.0f / 30.0f;
 		_stDustStorm.Time            = dustTime;
 		_stDustStorm.TurbulenceScale = std::clamp(settings.Turbulence, 0.0f, 4.0f);
 
-		// Wind coupling: take base wind (steady) and scale by user setting.
+		// Follows the steady base wind of the weather system.
 		auto baseWind = Weather.BaseWind();
 		Vector2 windXZ(baseWind.x, baseWind.z);
 		float windMag = windXZ.Length();
@@ -192,18 +184,14 @@ namespace TEN::Renderer
 			windXZ = Vector2(1.0f, 0.0f);
 
 		_stDustStorm.WindDirection = windXZ;
-		// Convert "base wind" units to world units / sec. Reference rain
-		// horizontal velocity is 8 wu / frame at 30 fps -> 240 wu/sec; scale
-		// our wind so MAX_BASE_WIND_STRENGTH = ~600 wu/sec @ scale 1.
+
+		// Base wind units to world units per second, so the maximum base wind gives about 600 at scale 1 (rain moves
+		// 240 per second horizontally).
 		_stDustStorm.WindSpeed = windMag * 120.0f * std::clamp(settings.WindSpeedScale, 0.0f, 8.0f);
-		{
-			// Clamp first by author limits, then cap by player's atmospheric sky quality.
-			int steps = std::clamp(settings.StepCount, 3, 12);
-			auto caps = GetSkyQualityCaps(GetCurrentSkyQuality());
-			if (steps > caps.DustStormStepCountMax)
-				steps = caps.DustStormStepCountMax;
-			_stDustStorm.StepCount = (float)steps;
-		}
+
+		// Author limits first, then the cap of the sky quality setting.
+		auto caps = GetSkyQualityCaps(GetCurrentSkyQuality());
+		_stDustStorm.StepCount = (float)std::min(std::clamp(settings.StepCount, 3, 12), caps.DustStormStepCountMax);
 
 		// Camera and viewport.
 		auto screenRes = GetScreenResolution().ToVector2();
@@ -212,8 +200,7 @@ namespace TEN::Renderer
 		_stDustStorm.CameraPos   = view.Camera.WorldPosition;
 		_stDustStorm.FarPlane    = view.Camera.FarPlane;
 
-		// Sun direction / color from the cloud light state (same source the
-		// volumetric clouds use). Falls back to a sensible default if zero.
+		// Lit by the cloud light source, with a default when none is set.
 		Vector3 sunDir = _stVolumetricCloud.LightDirection;
 		if (sunDir.LengthSquared() < 0.0001f)
 			sunDir = Vector3(0.3f, -0.7f, 0.4f);
@@ -234,26 +221,21 @@ namespace TEN::Renderer
 		_stDustStorm.FogStartDistance  = DUST_STORM_FOG_BLEND_START;
 		_stDustStorm.FogEndDistance    = std::min(DUST_STORM_FAR_REACH, view.Camera.FarPlane);
 		_stDustStorm.IntensityFade     = 1.0f;
-		_stDustStorm.CameraIsOutdoor   = IsCameraOutdoor(view.Camera) ? 1 : 0;
+		_stDustStorm.CameraIsOutdoor   = IsRoomOutdoor(view.Camera.RoomNumber) ? 1 : 0;
 
-		// Screen-space wind direction for portal bleed: transform wind as a
-		// homogeneous direction (w=0) through VP, then take the XY clip-space
-		// components and normalize. Flip Y to convert from NDC (Y-up) to UV
-		// space (Y-down). This correctly tracks the camera orientation so the
-		// bleed angle matches the wind direction visible on screen.
+		// Screen-space wind direction: the wind transformed as a direction (w = 0) by the view projection, with Y
+		// flipped from NDC (up) to UV (down).
 		{
 			Vector3 windWorld3(windXZ.x, 0.0f, windXZ.y);
 			windWorld3.Normalize();
 			Vector4 windClip = Vector4::Transform(Vector4(windWorld3.x, windWorld3.y, windWorld3.z, 0.0f), view.Camera.ViewProjection);
-			Vector2 windScreen(windClip.x, -windClip.y); // flip Y: NDC up = UV down
+			Vector2 windScreen(windClip.x, -windClip.y);
 			float windLen = windScreen.Length();
 			_stDustStorm.WindScreenDir = windLen > 0.001f ? windScreen / windLen : Vector2(1.0f, 0.0f);
 		}
 
-		// Inverse view-projection for ray reconstruction. HLSL uses row-major
-		// matrices (matches DirectXTK SimpleMath default).
-		Matrix invVP = view.Camera.ViewProjection.Invert();
-		_stDustStorm.InvViewProjection = invVP;
+		// The inverse reconstructs the world position of the view rays.
+		_stDustStorm.InvViewProjection = view.Camera.ViewProjection.Invert();
 		_stDustStorm.ViewProjection    = view.Camera.ViewProjection;
 
 		_stDustStorm.BleedTopDepthRatio = DUST_STORM_BLEED_TOP_RATIO;
@@ -302,7 +284,5 @@ namespace TEN::Renderer
 				}
 			}
 		}
-
 	}
-
 }

@@ -14,9 +14,8 @@
 #include "Game/savegame.h"
 #include "Game/Setup.h"
 #include "Math/Math.h"
-#include "Renderer/UI/ImGuiIntegration.h"
 #include "Renderer/Backend/SceneRenderer.h"
-#include "Scripting/Internal/TEN/Flow//Level/FlowLevel.h"
+#include "Scripting/Internal/TEN/Flow/Level/FlowLevel.h"
 #include "Specific/Benchmark.h"
 #include "Specific/clock.h"
 #include "Specific/configuration.h"
@@ -33,71 +32,66 @@ using namespace TEN::Hud;
 using namespace TEN::Input;
 using namespace TEN::Math;
 
-extern TEN::Renderer::RendererHudBar* g_SFXVolumeBar;
-extern TEN::Renderer::RendererHudBar* g_MusicVolumeBar;
-
 // Menu and non-game frames: title, pause, options, load/save, statistics, inventory and examine screens, display
 // pickups and display items, title image, loading screen and freeze mode. Menus record the 2D layer over the last
 // rendered scene and present it with PresentFrame.
 
 namespace TEN::Renderer
 {
-	// Horizontal alignment constants
-	constexpr auto MenuLeftSideEntry = 180;
-	constexpr auto MenuCenterEntry = 400;
-	constexpr auto MenuRightSideEntry = 520;
+	// Menu layout in display space. Horizontal positions of the columns.
+	constexpr auto MENU_LEFT_SIDE_ENTRY  = 180;
+	constexpr auto MENU_CENTER_ENTRY	 = 400;
+	constexpr auto MENU_RIGHT_SIDE_ENTRY = 520;
 
-	constexpr auto MenuLoadNumberLeftSide = 80;
-	constexpr auto MenuLoadNameLeftSide   = 150;
-	constexpr auto MenuLoadTimestampRightSide = 600;
+	constexpr auto MENU_LOAD_NUMBER_LEFT_SIDE	  = 80;
+	constexpr auto MENU_LOAD_NAME_LEFT_SIDE		  = 150;
+	constexpr auto MENU_LOAD_TIMESTAMP_RIGHT_SIDE = 600;
 
-	// Vertical spacing templates
-	constexpr auto MenuVerticalLineSpacing = 30;
-	constexpr auto MenuVerticalNarrowLineSpacing = 24;
-	constexpr auto MenuVerticalBlockSpacing = 50;
+	// Vertical spacing of lines and blocks.
+	constexpr auto MENU_VERTICAL_LINE_SPACING		 = 30;
+	constexpr auto MENU_VERTICAL_NARROW_LINE_SPACING = 24;
+	constexpr auto MENU_VERTICAL_BLOCK_SPACING		 = 50;
 
-	// Vertical menu positioning templates
-	constexpr auto MenuVerticalControls = 30;
-	constexpr auto MenuVerticalDisplaySettings = 50;
-	constexpr auto MenuVerticalOtherSettings = 50;
-	constexpr auto MenuVerticalBottomCenter = 400;
-	constexpr auto MenuVerticalStatisticsTitle = 150;
-	constexpr auto MenuVerticalOptionsTitle = 350;
-	constexpr auto MenuVerticalPause = 220;
-	constexpr auto MenuVerticalOptionsPause = 275;
+	// Vertical start positions of the menus.
+	constexpr auto MENU_VERTICAL_CONTROLS		  = 30;
+	constexpr auto MENU_VERTICAL_DISPLAY_SETTINGS = 50;
+	constexpr auto MENU_VERTICAL_OTHER_SETTINGS	  = 50;
+	constexpr auto MENU_VERTICAL_STATISTICS_TITLE = 150;
+	constexpr auto MENU_VERTICAL_OPTIONS_TITLE	  = 350;
+	constexpr auto MENU_VERTICAL_PAUSE			  = 220;
+	constexpr auto MENU_VERTICAL_OPTIONS_PAUSE	  = 275;
 
-	// Used with distance travelled
-	constexpr auto UnitsToMeters = 419;
+	// World units per meter of the distance travelled statistic.
+	constexpr auto UNITS_TO_METERS = 419;
 
-	// Helper functions to jump caret to new line
-	inline void GetNextLinePosition(int* value, float scale = 1.0f) { *value += MenuVerticalLineSpacing * scale; }
-	inline void GetNextNarrowLinePosition(int* value) { *value += MenuVerticalNarrowLineSpacing; }
-	inline void GetNextBlockPosition(int* value) { *value += MenuVerticalBlockSpacing; }
+	// Moves the caret to the next line or block.
+	static void GetNextLinePosition(int* value, float scale = 1.0f) { *value += MENU_VERTICAL_LINE_SPACING * scale; }
+	static void GetNextNarrowLinePosition(int* value) { *value += MENU_VERTICAL_NARROW_LINE_SPACING; }
+	static void GetNextBlockPosition(int* value) { *value += MENU_VERTICAL_BLOCK_SPACING; }
 
-	// Helper functions to construct string flags
-	inline int SF(bool selected = false) { return (int)PrintStringFlags::Outline | (selected ? (int)PrintStringFlags::Blink : 0); }
-	inline int SF_Center(bool selected = false) { return (int)PrintStringFlags::Outline | (int)PrintStringFlags::Center | (selected ? (int)PrintStringFlags::Blink : 0); }
-
-	// Helper functions to get specific generic strings
-	inline const std::string Str_Enabled(bool enabled = false) { return g_GameFlow->GetString(enabled ? STRING_ENABLED : STRING_DISABLED); }
-	inline const std::string Str_LoadSave(bool save = false) { return g_GameFlow->GetString(save ? STRING_SAVE_GAME : STRING_LOAD_GAME); }
-	inline const std::string Str_MenuOptionLoopingMode(MenuOptionLoopingMode loopingMode)
+	// Outlined string flags; selected entries blink.
+	static int GetStringFlags(bool isSelected = false)
 	{
-		switch (loopingMode)
-		{
-		default:
-			case MenuOptionLoopingMode::AllMenus:
-				return g_GameFlow->GetString(STRING_MENU_OPT_LOOP_ALL_MENUS);
-
-			case MenuOptionLoopingMode::SaveLoadOnly:
-				return g_GameFlow->GetString(STRING_MENU_OPT_LOOP_SAVE_LOAD_ONLY);
-
-			case MenuOptionLoopingMode::Disabled:
-				return g_GameFlow->GetString(STRING_MENU_OPT_LOOP_DISABLED);
-		}
+		return (int)PrintStringFlags::Outline | (isSelected ? (int)PrintStringFlags::Blink : 0);
 	}
 
-	inline const int GetEffectiveBoundKeyID(ActionID actionID)
+	static int GetCenteredStringFlags(bool isSelected = false)
+	{
+		return (GetStringFlags(isSelected) | (int)PrintStringFlags::Center);
+	}
+
+	static std::string GetEnabledString(bool isEnabled = false)
+	{
+		return g_GameFlow->GetString(isEnabled ? STRING_ENABLED : STRING_DISABLED);
+	}
+
+	static std::string GetLoadSaveString(bool isSave = false)
+	{
+		return g_GameFlow->GetString(isSave ? STRING_SAVE_GAME : STRING_LOAD_GAME);
+	}
+
+	// Key of an action in the custom binding profile, or in the default one when unassigned.
+	static int GetEffectiveBoundKeyID(ActionID actionID)
 	{
 		int defaultKeyID = g_Bindings.GetBoundKeyID(BindingProfileID::Default, actionID);
 		int userKeyID = g_Bindings.GetBoundKeyID(BindingProfileID::Custom, actionID);
@@ -105,7 +99,7 @@ namespace TEN::Renderer
 	}
 
 	// Marks the actions of a range whose effective key is bound to another action of the same range.
-	std::vector<bool> GetBindingConflictMask(ActionID baseActionID, int actionCount)
+	static std::vector<bool> GetBindingConflictMask(ActionID baseActionID, int actionCount)
 	{
 		std::vector<bool> conflicts(actionCount, false);
 		std::unordered_map<int, int> firstActionIndexByBinding = {};
@@ -125,31 +119,26 @@ namespace TEN::Renderer
 		return conflicts;
 	}
 
-	// These bars are only used in menus.
+	// Volume bars of the other settings menu.
 	TEN::Renderer::RendererHudBar* g_MusicVolumeBar = nullptr;
 	TEN::Renderer::RendererHudBar* g_SFXVolumeBar	= nullptr;
 
+	// Created when the other settings menu is first drawn, as the bar positions follow the menu layout.
 	void Renderer::InitializeMenuBars(int y)
 	{
-		int shift = MenuVerticalLineSpacing / 2;
+		int shift = MENU_VERTICAL_LINE_SPACING / 2;
 
-		// Called every frame of the sound menu.
 		delete g_MusicVolumeBar;
 		delete g_SFXVolumeBar;
 
-		g_MusicVolumeBar = new RendererHudBar(Vector2(MenuRightSideEntry, y + shift), RendererHudBar::SIZE_DEFAULT);
+		g_MusicVolumeBar = new RendererHudBar(Vector2(MENU_RIGHT_SIDE_ENTRY, y + shift), RendererHudBar::SIZE_DEFAULT);
 		GetNextLinePosition(&y);
-		g_SFXVolumeBar = new RendererHudBar(Vector2(MenuRightSideEntry, y + shift), RendererHudBar::SIZE_DEFAULT);
+		g_SFXVolumeBar = new RendererHudBar(Vector2(MENU_RIGHT_SIDE_ENTRY, y + shift), RendererHudBar::SIZE_DEFAULT);
 	}
 
 	// Options menus (options, display, other settings and control bindings) recorded in the 2D layer.
 	void Renderer::RenderOptionsMenu(Menu menu, int initialY)
 	{
-		constexpr auto	  RIGHT_ARROW_X_OFFSET			  = DISPLAY_SPACE_RES.x - MenuLeftSideEntry;
-		static const auto LEFT_ARROW_STRING				  = std::string("<");
-		static const auto RIGHT_ARROW_STRING			  = std::string(">");
-		static const auto CONTROL_SETTINGS_BLOCK_Y_OFFSET = (MenuVerticalNarrowLineSpacing * (int)QuickActionStrings.size()) + (MenuVerticalBlockSpacing * 2.5f);
-
 		int y = 0;
 		auto titleOption = g_Gui.GetSelectedOption();
 
@@ -192,84 +181,84 @@ namespace TEN::Renderer
 		switch (menu)
 		{
 		case Menu::Options:
-			// Setup needed parameters
+			// Set up needed parameters.
 			y = initialY;
 
-			// Display
-			AddString(MenuCenterEntry, y, g_GameFlow->GetString(STRING_DISPLAY), plainColor, SF_Center(titleOption == 0));
+			// Display.
+			AddString(MENU_CENTER_ENTRY, y, g_GameFlow->GetString(STRING_DISPLAY), plainColor, GetCenteredStringFlags(titleOption == 0));
 			GetNextLinePosition(&y);
 
-			// Other options
-			AddString(MenuCenterEntry, y, g_GameFlow->GetString(STRING_OTHER_SETTINGS), plainColor, SF_Center(titleOption == 1));
+			// Other options.
+			AddString(MENU_CENTER_ENTRY, y, g_GameFlow->GetString(STRING_OTHER_SETTINGS), plainColor, GetCenteredStringFlags(titleOption == 1));
 			GetNextLinePosition(&y);
 
-			// Controls
-			AddString(MenuCenterEntry, y, g_GameFlow->GetString(STRING_CONTROLS), plainColor, SF_Center(titleOption == 2));
+			// Controls.
+			AddString(MENU_CENTER_ENTRY, y, g_GameFlow->GetString(STRING_CONTROLS), plainColor, GetCenteredStringFlags(titleOption == 2));
 			break;
 
 		case Menu::Display:
-			// Setup needed parameters
-			y = MenuVerticalDisplaySettings;
+			// Set up needed parameters.
+			y = MENU_VERTICAL_DISPLAY_SETTINGS;
 
-			// Title
-			AddString(MenuCenterEntry, y, g_GameFlow->GetString(STRING_DISPLAY), headerColor, SF_Center());
+			// Title.
+			AddString(MENU_CENTER_ENTRY, y, g_GameFlow->GetString(STRING_DISPLAY), headerColor, GetCenteredStringFlags());
 			GetNextBlockPosition(&y);
 
-			// Screen resolution
-			AddString(MenuLeftSideEntry, y, g_GameFlow->GetString(STRING_SCREEN_RESOLUTION), optionColor, SF(titleOption == 0));
-			AddString(MenuRightSideEntry, y, stringBuffer, plainColor, SF(titleOption == 0));
+			// Screen resolution.
+			AddString(MENU_LEFT_SIDE_ENTRY, y, g_GameFlow->GetString(STRING_SCREEN_RESOLUTION), optionColor, GetStringFlags(titleOption == 0));
+			AddString(MENU_RIGHT_SIDE_ENTRY, y, stringBuffer, plainColor, GetStringFlags(titleOption == 0));
 			GetNextLinePosition(&y);
 
-			// Windowed mode
-			AddString(MenuLeftSideEntry, y, g_GameFlow->GetString(STRING_WINDOWED), optionColor, SF(titleOption == 1));
-			AddString(MenuRightSideEntry, y, Str_Enabled(g_Gui.GetCurrentSettings().Configuration.EnableWindowedMode), plainColor, SF(titleOption == 1));
+			// Windowed mode.
+			AddString(MENU_LEFT_SIDE_ENTRY, y, g_GameFlow->GetString(STRING_WINDOWED), optionColor, GetStringFlags(titleOption == 1));
+			AddString(MENU_RIGHT_SIDE_ENTRY, y, GetEnabledString(g_Gui.GetCurrentSettings().Configuration.EnableWindowedMode), plainColor, GetStringFlags(titleOption == 1));
 			GetNextLinePosition(&y);
 
-			// Enable dynamic shadows
-			AddString(MenuLeftSideEntry, y, g_GameFlow->GetString(STRING_SHADOWS), optionColor, SF(titleOption == 2));
-			AddString(MenuRightSideEntry, y, g_GameFlow->GetString(shadowMode), plainColor, SF(titleOption == 2));
+			// Enable dynamic shadows.
+			AddString(MENU_LEFT_SIDE_ENTRY, y, g_GameFlow->GetString(STRING_SHADOWS), optionColor, GetStringFlags(titleOption == 2));
+			AddString(MENU_RIGHT_SIDE_ENTRY, y, g_GameFlow->GetString(shadowMode), plainColor, GetStringFlags(titleOption == 2));
 			GetNextLinePosition(&y);
 
-			// Enable caustics
-			AddString(MenuLeftSideEntry, y, g_GameFlow->GetString(STRING_CAUSTICS), optionColor, SF(titleOption == 3));
-			AddString(MenuRightSideEntry, y, Str_Enabled(g_Gui.GetCurrentSettings().Configuration.EnableCaustics), plainColor, SF(titleOption == 3));
+			// Enable caustics.
+			AddString(MENU_LEFT_SIDE_ENTRY, y, g_GameFlow->GetString(STRING_CAUSTICS), optionColor, GetStringFlags(titleOption == 3));
+			AddString(MENU_RIGHT_SIDE_ENTRY, y, GetEnabledString(g_Gui.GetCurrentSettings().Configuration.EnableCaustics), plainColor, GetStringFlags(titleOption == 3));
 			GetNextLinePosition(&y);
 
-			// Enable decals
-			AddString(MenuLeftSideEntry, y, g_GameFlow->GetString(STRING_DECALS), optionColor, SF(titleOption == 4));
-			AddString(MenuRightSideEntry, y, Str_Enabled(g_Gui.GetCurrentSettings().Configuration.EnableDecals), plainColor, SF(titleOption == 4));
+			// Enable decals.
+			AddString(MENU_LEFT_SIDE_ENTRY, y, g_GameFlow->GetString(STRING_DECALS), optionColor, GetStringFlags(titleOption == 4));
+			AddString(MENU_RIGHT_SIDE_ENTRY, y, GetEnabledString(g_Gui.GetCurrentSettings().Configuration.EnableDecals), plainColor, GetStringFlags(titleOption == 4));
 			GetNextLinePosition(&y);
 
-			// Enable antialiasing
-			AddString(MenuLeftSideEntry, y, g_GameFlow->GetString(STRING_ANTIALIASING), optionColor, SF(titleOption == 5));
-			AddString(MenuRightSideEntry, y, g_GameFlow->GetString(antialiasMode), plainColor, SF(titleOption == 5));
+			// Enable antialiasing.
+			AddString(MENU_LEFT_SIDE_ENTRY, y, g_GameFlow->GetString(STRING_ANTIALIASING), optionColor, GetStringFlags(titleOption == 5));
+			AddString(MENU_RIGHT_SIDE_ENTRY, y, g_GameFlow->GetString(antialiasMode), plainColor, GetStringFlags(titleOption == 5));
 			GetNextLinePosition(&y);
 
-			// Enable SSAO
-			AddString(MenuLeftSideEntry, y, g_GameFlow->GetString(STRING_AMBIENT_OCCLUSION), optionColor, SF(titleOption == 6));
-			AddString(MenuRightSideEntry, y, Str_Enabled(g_GameFlow->GetSettings()->Graphics.AmbientOcclusion && g_Gui.GetCurrentSettings().Configuration.EnableAmbientOcclusion),
-				g_GameFlow->GetSettings()->Graphics.AmbientOcclusion ? plainColor : disabledColor, SF(titleOption == 6));
+			// Enable SSAO.
+			AddString(MENU_LEFT_SIDE_ENTRY, y, g_GameFlow->GetString(STRING_AMBIENT_OCCLUSION), optionColor, GetStringFlags(titleOption == 6));
+			AddString(MENU_RIGHT_SIDE_ENTRY, y, GetEnabledString(g_GameFlow->GetSettings()->Graphics.AmbientOcclusion && g_Gui.GetCurrentSettings().Configuration.EnableAmbientOcclusion),
+				g_GameFlow->GetSettings()->Graphics.AmbientOcclusion ? plainColor : disabledColor, GetStringFlags(titleOption == 6));
 			GetNextLinePosition(&y);
 
-			// Enable high framerate
-			AddString(MenuLeftSideEntry, y, g_GameFlow->GetString(STRING_HIGH_FRAMERATE), optionColor, SF(titleOption == 7));
-			AddString(MenuRightSideEntry, y, Str_Enabled(g_Gui.GetCurrentSettings().Configuration.EnableHighFramerate), plainColor, SF(titleOption == 7));
+			// Enable high framerate.
+			AddString(MENU_LEFT_SIDE_ENTRY, y, g_GameFlow->GetString(STRING_HIGH_FRAMERATE), optionColor, GetStringFlags(titleOption == 7));
+			AddString(MENU_RIGHT_SIDE_ENTRY, y, GetEnabledString(g_Gui.GetCurrentSettings().Configuration.EnableHighFramerate), plainColor, GetStringFlags(titleOption == 7));
 			GetNextLinePosition(&y);
 
-			// Gamma correction
-			AddString(MenuLeftSideEntry, y, g_GameFlow->GetString(STRING_GAMMA), optionColor, SF(titleOption == 8));
-			AddString(MenuRightSideEntry, y, fmt::format("{:.1f}", g_Gui.GetCurrentSettings().Configuration.Gamma).c_str(), plainColor, SF(titleOption == 8));
+			// Gamma correction.
+			AddString(MENU_LEFT_SIDE_ENTRY, y, g_GameFlow->GetString(STRING_GAMMA), optionColor, GetStringFlags(titleOption == 8));
+			AddString(MENU_RIGHT_SIDE_ENTRY, y, fmt::format("{:.1f}", g_Gui.GetCurrentSettings().Configuration.Gamma).c_str(), plainColor, GetStringFlags(titleOption == 8));
 			GetNextLinePosition(&y);
 
-			// Atmospheric Sky Quality
+			// Atmospheric sky quality.
 			{
-				auto q = g_Gui.GetCurrentSettings().Configuration.AtmosphericSkyQuality;
-				const char* qStr =
-					(q == AtmosphericSkyQuality::Low)    ? STRING_QUALITY_LOW :
-					(q == AtmosphericSkyQuality::Medium) ? STRING_QUALITY_MEDIUM :
-					                                       STRING_QUALITY_HIGH;
-				AddString(MenuLeftSideEntry, y, g_GameFlow->GetString(STRING_ATMOSPHERIC_SKY_QUALITY), optionColor, SF(titleOption == 9));
-				AddString(MenuRightSideEntry, y, g_GameFlow->GetString(qStr), plainColor, SF(titleOption == 9));
+				auto quality = g_Gui.GetCurrentSettings().Configuration.AtmosphericSkyQuality;
+				const char* qualityString =
+					(quality == AtmosphericSkyQuality::Low)    ? STRING_QUALITY_LOW :
+					(quality == AtmosphericSkyQuality::Medium) ? STRING_QUALITY_MEDIUM :
+																 STRING_QUALITY_HIGH;
+				AddString(MENU_LEFT_SIDE_ENTRY, y, g_GameFlow->GetString(STRING_ATMOSPHERIC_SKY_QUALITY), optionColor, GetStringFlags(titleOption == 9));
+				AddString(MENU_RIGHT_SIDE_ENTRY, y, g_GameFlow->GetString(qualityString), plainColor, GetStringFlags(titleOption == 9));
 			}
 			GetNextLinePosition(&y);
 
@@ -281,8 +270,8 @@ namespace TEN::Renderer
 				};
 
 				int renderScale = (int)g_Gui.GetCurrentSettings().Configuration.RenderScale;
-				AddString(MenuLeftSideEntry, y, g_GameFlow->GetString(STRING_RENDER_SCALE), optionColor, SF(titleOption == 10));
-				AddString(MenuRightSideEntry, y, g_GameFlow->GetString(RENDER_SCALE_STRINGS[renderScale]), plainColor, SF(titleOption == 10));
+				AddString(MENU_LEFT_SIDE_ENTRY, y, g_GameFlow->GetString(STRING_RENDER_SCALE), optionColor, GetStringFlags(titleOption == 10));
+				AddString(MENU_RIGHT_SIDE_ENTRY, y, g_GameFlow->GetString(RENDER_SCALE_STRINGS[renderScale]), plainColor, GetStringFlags(titleOption == 10));
 			}
 			GetNextLinePosition(&y);
 
@@ -290,40 +279,40 @@ namespace TEN::Renderer
 			{
 				constexpr const char* GRAPHICS_BACKEND_STRINGS[(int)GraphicsBackend::Count] =
 				{
-					STRING_GRAPHICS_BACKEND_DIRECTX11, STRING_GRAPHICS_BACKEND_DIRECTX11, STRING_GRAPHICS_BACKEND_VULKAN, STRING_GRAPHICS_BACKEND_DIRECT3D12,
+					STRING_GRAPHICS_BACKEND_DIRECT3D11, STRING_GRAPHICS_BACKEND_DIRECT3D11, STRING_GRAPHICS_BACKEND_VULKAN, STRING_GRAPHICS_BACKEND_DIRECT3D12,
 					STRING_GRAPHICS_BACKEND_OPENGL, STRING_GRAPHICS_BACKEND_METAL
 				};
 
 				int backend = (int)GetEffectiveGraphicsBackend(g_Gui.GetCurrentSettings().Configuration.GraphicsBackend);
-				AddString(MenuLeftSideEntry, y, g_GameFlow->GetString(STRING_GRAPHICS_BACKEND), optionColor, SF(titleOption == 11));
-				AddString(MenuRightSideEntry, y, g_GameFlow->GetString(GRAPHICS_BACKEND_STRINGS[backend]), plainColor, SF(titleOption == 11));
+				AddString(MENU_LEFT_SIDE_ENTRY, y, g_GameFlow->GetString(STRING_GRAPHICS_BACKEND), optionColor, GetStringFlags(titleOption == 11));
+				AddString(MENU_RIGHT_SIDE_ENTRY, y, g_GameFlow->GetString(GRAPHICS_BACKEND_STRINGS[backend]), plainColor, GetStringFlags(titleOption == 11));
 			}
 			GetNextBlockPosition(&y);
 
-			// Apply
-			AddString(MenuCenterEntry, y, g_GameFlow->GetString(STRING_APPLY), optionColor, SF_Center(titleOption == 12));
+			// Apply.
+			AddString(MENU_CENTER_ENTRY, y, g_GameFlow->GetString(STRING_APPLY), optionColor, GetCenteredStringFlags(titleOption == 12));
 			GetNextLinePosition(&y);
 
-			// Cancel
-			AddString(MenuCenterEntry, y, g_GameFlow->GetString(STRING_CANCEL), optionColor, SF_Center(titleOption == 13));
+			// Cancel.
+			AddString(MENU_CENTER_ENTRY, y, g_GameFlow->GetString(STRING_CANCEL), optionColor, GetCenteredStringFlags(titleOption == 13));
 			break;
 
 		case Menu::OtherSettings:
-			// Setup needed parameters
-			y = MenuVerticalOtherSettings;
+			// Set up needed parameters.
+			y = MENU_VERTICAL_OTHER_SETTINGS;
 
-			// Title
-			AddString(MenuCenterEntry, y, g_GameFlow->GetString(STRING_OTHER_SETTINGS), headerColor, SF_Center());
+			// Title.
+			AddString(MENU_CENTER_ENTRY, y, g_GameFlow->GetString(STRING_OTHER_SETTINGS), headerColor, GetCenteredStringFlags());
 			GetNextBlockPosition(&y);
 
-			// Sound device
-			AddString(MenuLeftSideEntry, y, g_GameFlow->GetString(STRING_SOUND_DEVICE), PRINTSTRING_COLOR_ORANGE, SF(titleOption == 0));
-			AddString(MenuRightSideEntry, y, soundDeviceStringBuffer, PRINTSTRING_COLOR_WHITE, SF(titleOption == 0));
+			// Sound device.
+			AddString(MENU_LEFT_SIDE_ENTRY, y, g_GameFlow->GetString(STRING_SOUND_DEVICE), PRINTSTRING_COLOR_ORANGE, GetStringFlags(titleOption == 0));
+			AddString(MENU_RIGHT_SIDE_ENTRY, y, soundDeviceStringBuffer, PRINTSTRING_COLOR_WHITE, GetStringFlags(titleOption == 0));
 			GetNextLinePosition(&y);
 
-			// Enable sound special effects
-			AddString(MenuLeftSideEntry, y, g_GameFlow->GetString(STRING_REVERB), optionColor, SF(titleOption == 1));
-			AddString(MenuRightSideEntry, y, Str_Enabled(g_Gui.GetCurrentSettings().Configuration.EnableReverb), plainColor, SF(titleOption == 1));
+			// Enable sound special effects.
+			AddString(MENU_LEFT_SIDE_ENTRY, y, g_GameFlow->GetString(STRING_REVERB), optionColor, GetStringFlags(titleOption == 1));
+			AddString(MENU_RIGHT_SIDE_ENTRY, y, GetEnabledString(g_Gui.GetCurrentSettings().Configuration.EnableReverb), plainColor, GetStringFlags(titleOption == 1));
 
 			GetNextLinePosition(&y);
 
@@ -331,275 +320,143 @@ namespace TEN::Renderer
 			if (g_MusicVolumeBar == nullptr)
 				InitializeMenuBars(y);
 
-			// Music volume
-			AddString(MenuLeftSideEntry, y, g_GameFlow->GetString(STRING_MUSIC_VOLUME), optionColor, SF(titleOption == 2));
+			// Music volume.
+			AddString(MENU_LEFT_SIDE_ENTRY, y, g_GameFlow->GetString(STRING_MUSIC_VOLUME), optionColor, GetStringFlags(titleOption == 2));
 
 			DrawBar(g_Gui.GetCurrentSettings().Configuration.MusicVolume / 100.0f, *g_MusicVolumeBar, ID_SFX_BAR_TEXTURE, 0, false);
 			GetNextLinePosition(&y);
 
-			// Sound FX volume
-			AddString(MenuLeftSideEntry, y, g_GameFlow->GetString(STRING_SFX_VOLUME), optionColor, SF(titleOption == 3));
+			// Sound FX volume.
+			AddString(MENU_LEFT_SIDE_ENTRY, y, g_GameFlow->GetString(STRING_SFX_VOLUME), optionColor, GetStringFlags(titleOption == 3));
 
 			DrawBar(g_Gui.GetCurrentSettings().Configuration.SfxVolume / 100.0f, *g_SFXVolumeBar, ID_SFX_BAR_TEXTURE, 0, false);
 			GetNextBlockPosition(&y);
 
-			// Subtitles
-			AddString(MenuLeftSideEntry, y, g_GameFlow->GetString(STRING_SUBTITLES), optionColor, SF(titleOption == 4));
-			AddString(MenuRightSideEntry, y, Str_Enabled(g_Gui.GetCurrentSettings().Configuration.EnableSubtitles), plainColor, SF(titleOption == 4));
+			// Subtitles.
+			AddString(MENU_LEFT_SIDE_ENTRY, y, g_GameFlow->GetString(STRING_SUBTITLES), optionColor, GetStringFlags(titleOption == 4));
+			AddString(MENU_RIGHT_SIDE_ENTRY, y, GetEnabledString(g_Gui.GetCurrentSettings().Configuration.EnableSubtitles), plainColor, GetStringFlags(titleOption == 4));
 			GetNextLinePosition(&y);
 
-			// Auto monkey swing jump
-			AddString(MenuLeftSideEntry, y, g_GameFlow->GetString(STRING_AUTO_MONKEY_SWING_JUMP), optionColor, SF(titleOption == 5));
-			AddString(MenuRightSideEntry, y, Str_Enabled(g_Gui.GetCurrentSettings().Configuration.EnableAutoMonkeySwingJump), plainColor, SF(titleOption == 5));
+			// Auto monkey swing jump.
+			AddString(MENU_LEFT_SIDE_ENTRY, y, g_GameFlow->GetString(STRING_AUTO_MONKEY_SWING_JUMP), optionColor, GetStringFlags(titleOption == 5));
+			AddString(MENU_RIGHT_SIDE_ENTRY, y, GetEnabledString(g_Gui.GetCurrentSettings().Configuration.EnableAutoMonkeySwingJump), plainColor, GetStringFlags(titleOption == 5));
 			GetNextLinePosition(&y);
 
-			// Auto targeting
-			AddString(MenuLeftSideEntry, y, g_GameFlow->GetString(STRING_AUTO_TARGETING), optionColor, SF(titleOption == 6));
-			AddString(MenuRightSideEntry, y, Str_Enabled(g_Gui.GetCurrentSettings().Configuration.EnableAutoTargeting), plainColor, SF(titleOption == 6));
+			// Auto targeting.
+			AddString(MENU_LEFT_SIDE_ENTRY, y, g_GameFlow->GetString(STRING_AUTO_TARGETING), optionColor, GetStringFlags(titleOption == 6));
+			AddString(MENU_RIGHT_SIDE_ENTRY, y, GetEnabledString(g_Gui.GetCurrentSettings().Configuration.EnableAutoTargeting), plainColor, GetStringFlags(titleOption == 6));
 			GetNextLinePosition(&y);
 
-			// Target highlighter
-			AddString(MenuLeftSideEntry, y, g_GameFlow->GetString(STRING_TARGET_HIGHLIGHTER), optionColor, SF(titleOption == 7));
-			AddString(MenuRightSideEntry, y, Str_Enabled(g_Gui.GetCurrentSettings().Configuration.EnableTargetHighlighter),
-				g_GameFlow->GetSettings()->Hud.TargetHighlighter ? plainColor : disabledColor, SF(titleOption == 7));
+			// Target highlighter.
+			AddString(MENU_LEFT_SIDE_ENTRY, y, g_GameFlow->GetString(STRING_TARGET_HIGHLIGHTER), optionColor, GetStringFlags(titleOption == 7));
+			AddString(MENU_RIGHT_SIDE_ENTRY, y, GetEnabledString(g_Gui.GetCurrentSettings().Configuration.EnableTargetHighlighter),
+				g_GameFlow->GetSettings()->Hud.TargetHighlighter ? plainColor : disabledColor, GetStringFlags(titleOption == 7));
 			GetNextLinePosition(&y);
 
-			// Interaction highlighter
-			AddString(MenuLeftSideEntry, y, g_GameFlow->GetString(STRING_INTERACTION_HIGHLIGHTER), optionColor, SF(titleOption == 8));
-			AddString(MenuRightSideEntry, y, Str_Enabled(g_Gui.GetCurrentSettings().Configuration.EnableInteractionHighlighter),
-				g_GameFlow->GetSettings()->Hud.InteractionHighlighter ? plainColor : disabledColor, SF(titleOption == 8));
+			// Interaction highlighter.
+			AddString(MENU_LEFT_SIDE_ENTRY, y, g_GameFlow->GetString(STRING_INTERACTION_HIGHLIGHTER), optionColor, GetStringFlags(titleOption == 8));
+			AddString(MENU_RIGHT_SIDE_ENTRY, y, GetEnabledString(g_Gui.GetCurrentSettings().Configuration.EnableInteractionHighlighter),
+				g_GameFlow->GetSettings()->Hud.InteractionHighlighter ? plainColor : disabledColor, GetStringFlags(titleOption == 8));
 			GetNextLinePosition(&y);
 
-			// Vibration
-			AddString(MenuLeftSideEntry, y, g_GameFlow->GetString(STRING_RUMBLE), optionColor, SF(titleOption == 9));
-			AddString(MenuRightSideEntry, y, Str_Enabled(g_Gui.GetCurrentSettings().Configuration.EnableRumble), plainColor, SF(titleOption == 9));
+			// Vibration.
+			AddString(MENU_LEFT_SIDE_ENTRY, y, g_GameFlow->GetString(STRING_RUMBLE), optionColor, GetStringFlags(titleOption == 9));
+			AddString(MENU_RIGHT_SIDE_ENTRY, y, GetEnabledString(g_Gui.GetCurrentSettings().Configuration.EnableRumble), plainColor, GetStringFlags(titleOption == 9));
 			GetNextLinePosition(&y);
 
-			// Thumbstick camera
-			AddString(MenuLeftSideEntry, y, g_GameFlow->GetString(STRING_THUMBSTICK_CAMERA), optionColor, SF(titleOption == 10));
-			AddString(MenuRightSideEntry, y, Str_Enabled(g_Gui.GetCurrentSettings().Configuration.EnableThumbstickCamera), plainColor, SF(titleOption == 10));
+			// Thumbstick camera.
+			AddString(MENU_LEFT_SIDE_ENTRY, y, g_GameFlow->GetString(STRING_THUMBSTICK_CAMERA), optionColor, GetStringFlags(titleOption == 10));
+			AddString(MENU_RIGHT_SIDE_ENTRY, y, GetEnabledString(g_Gui.GetCurrentSettings().Configuration.EnableThumbstickCamera), plainColor, GetStringFlags(titleOption == 10));
 			GetNextBlockPosition(&y);
 
-			// Mouse sensitivity
-			AddString(MenuLeftSideEntry, y, g_GameFlow->GetString(STRING_MOUSE_SENSITIVITY), optionColor, SF(titleOption == 11));
-			AddString(MenuRightSideEntry, y, std::to_string(g_Gui.GetCurrentSettings().Configuration.MouseSensitivity).c_str(), plainColor, SF(titleOption == 11));
+			// Mouse sensitivity.
+			AddString(MENU_LEFT_SIDE_ENTRY, y, g_GameFlow->GetString(STRING_MOUSE_SENSITIVITY), optionColor, GetStringFlags(titleOption == 11));
+			AddString(MENU_RIGHT_SIDE_ENTRY, y, std::to_string(g_Gui.GetCurrentSettings().Configuration.MouseSensitivity).c_str(), plainColor, GetStringFlags(titleOption == 11));
 			GetNextBlockPosition(&y);
 
-			// Apply
-			AddString(MenuCenterEntry, y, g_GameFlow->GetString(STRING_APPLY), optionColor, SF_Center(titleOption == 11));
+			// Apply.
+			AddString(MENU_CENTER_ENTRY, y, g_GameFlow->GetString(STRING_APPLY), optionColor, GetCenteredStringFlags(titleOption == 12));
 			GetNextLinePosition(&y);
 
-			// Cancel
-			AddString(MenuCenterEntry, y, g_GameFlow->GetString(STRING_CANCEL), optionColor, SF_Center(titleOption == 13));
+			// Cancel.
+			AddString(MENU_CENTER_ENTRY, y, g_GameFlow->GetString(STRING_CANCEL), optionColor, GetCenteredStringFlags(titleOption == 13));
 
 			break;
 
 		case Menu::GeneralActions:
-			{
-				// Set up needed parameters.
-				y = MenuVerticalControls;
-				auto bindingConflicts = GetBindingConflictMask(In::Forward, (int)GeneralActionStrings.size());
-
-				// Arrows
-				AddString(RIGHT_ARROW_X_OFFSET, y, RIGHT_ARROW_STRING.c_str(), headerColor, SF(true));
-
-				// Title
-				auto titleString = std::string(g_GameFlow->GetString(STRING_GENERAL_ACTIONS));
-				AddString(MenuCenterEntry, y, titleString.c_str(), headerColor, SF_Center());
-				GetNextBlockPosition(&y);
-
-				// General action listing
-				for (int k = 0; k < GeneralActionStrings.size(); k++)
-				{
-					AddString(MenuLeftSideEntry, y, g_GameFlow->GetString(GeneralActionStrings[k].c_str()), plainColor, SF(titleOption == k));
-
-					if (g_Gui.GetCurrentSettings().NewKeyWaitTimer > 0.0f && titleOption == k)
-					{
-						AddString(MenuRightSideEntry, y, g_GameFlow->GetString(STRING_WAITING_FOR_INPUT), plainColor, SF(true));
-					}
-					else
-					{
-						auto actionID = (ActionID)((int)In::Forward + k);
-						AddString(MenuRightSideEntry, y, GetKeyName(GetEffectiveBoundKeyID(actionID)).c_str(), optionColor, SF(bindingConflicts[k]));
-					}
-
-					if (k < (GeneralActionStrings.size() - 1))
-						GetNextNarrowLinePosition(&y);
-				}
-
-				y = CONTROL_SETTINGS_BLOCK_Y_OFFSET;
-
-				// Reset to defaults
-				AddString(MenuCenterEntry, y, g_GameFlow->GetString(STRING_RESET_TO_DEFAULTS), optionColor, SF_Center(titleOption == GeneralActionStrings.size()));
-				GetNextLinePosition(&y);
-
-				// Apply
-				AddString(MenuCenterEntry, y, g_GameFlow->GetString(STRING_APPLY), optionColor, SF_Center(titleOption == (GeneralActionStrings.size() + 1)));
-				GetNextLinePosition(&y);
-
-				// Cancel
-				AddString(MenuCenterEntry, y, g_GameFlow->GetString(STRING_CANCEL), optionColor, SF_Center(titleOption == (GeneralActionStrings.size() + 2)));
-				break;
-			}
+			RenderActionBindingsMenu(STRING_GENERAL_ACTIONS, GeneralActionStrings, In::Forward, false, true);
+			break;
 
 		case Menu::VehicleActions:
-			{
-				// Set up needed parameters.
-				y = MenuVerticalControls;
-				auto bindingConflicts = GetBindingConflictMask(In::Accelerate, (int)VehicleActionStrings.size());
-
-				// Arrows
-				AddString(MenuLeftSideEntry, y, LEFT_ARROW_STRING.c_str(), headerColor, SF(true));
-				AddString(RIGHT_ARROW_X_OFFSET, y, RIGHT_ARROW_STRING.c_str(), headerColor, SF(true));
-
-				// Title
-				auto titleString = std::string(g_GameFlow->GetString(STRING_VEHICLE_ACTIONS));
-				AddString(MenuCenterEntry, y, titleString.c_str(), headerColor, SF_Center());
-				GetNextBlockPosition(&y);
-
-				int baseIndex = (int)In::Accelerate;
-
-				// Vehicle action listing
-				for (int k = 0; k < VehicleActionStrings.size(); k++)
-				{
-					AddString(MenuLeftSideEntry, y, g_GameFlow->GetString(VehicleActionStrings[k].c_str()), plainColor, SF(titleOption == k));
-
-					if (g_Gui.GetCurrentSettings().NewKeyWaitTimer > 0.0f && titleOption == k)
-					{
-						AddString(MenuRightSideEntry, y, g_GameFlow->GetString(STRING_WAITING_FOR_INPUT), plainColor, SF(true));
-					}
-					else
-					{
-						auto actionID = (ActionID)(baseIndex + k);
-						AddString(MenuRightSideEntry, y, GetKeyName(GetEffectiveBoundKeyID(actionID)).c_str(), optionColor, SF(bindingConflicts[k]));
-					}
-
-					if (k < (VehicleActionStrings.size() - 1))
-					{
-						GetNextNarrowLinePosition(&y);
-					}
-					else
-					{
-						GetNextBlockPosition(&y);
-					}
-				}
-
-				y = CONTROL_SETTINGS_BLOCK_Y_OFFSET;
-
-				// Reset to defaults
-				AddString(MenuCenterEntry, y, g_GameFlow->GetString(STRING_RESET_TO_DEFAULTS), optionColor, SF_Center(titleOption == VehicleActionStrings.size()));
-				GetNextLinePosition(&y);
-
-				// Apply
-				AddString(MenuCenterEntry, y, g_GameFlow->GetString(STRING_APPLY), optionColor, SF_Center(titleOption == (VehicleActionStrings.size() + 1)));
-				GetNextLinePosition(&y);
-
-				// Cancel
-				AddString(MenuCenterEntry, y, g_GameFlow->GetString(STRING_CANCEL), optionColor, SF_Center(titleOption == (VehicleActionStrings.size() + 2)));
-				break;
-			}
+			RenderActionBindingsMenu(STRING_VEHICLE_ACTIONS, VehicleActionStrings, In::Accelerate, true, true);
+			break;
 
 		case Menu::QuickActions:
-			{
-				// Set up needed parameters.
-				y = MenuVerticalControls;
-				auto bindingConflicts = GetBindingConflictMask(In::Flare, (int)QuickActionStrings.size());
-
-				// Arrows
-				AddString(MenuLeftSideEntry, y, LEFT_ARROW_STRING.c_str(), headerColor, SF(true));
-				AddString(RIGHT_ARROW_X_OFFSET, y, RIGHT_ARROW_STRING.c_str(), headerColor, SF(true));
-
-				// Title
-				auto titleString = std::string(g_GameFlow->GetString(STRING_QUICK_ACTIONS));
-				AddString(MenuCenterEntry, y, titleString.c_str(), headerColor, SF_Center());
-				GetNextBlockPosition(&y);
-
-				int baseIndex = (int)In::Flare;
-
-				// Quick action listing
-				for (int k = 0; k < QuickActionStrings.size(); k++)
-				{
-					AddString(MenuLeftSideEntry, y, g_GameFlow->GetString(QuickActionStrings[k].c_str()), plainColor, SF(titleOption == k));
-
-					if (g_Gui.GetCurrentSettings().NewKeyWaitTimer > 0.0f && titleOption == k)
-					{
-						AddString(MenuRightSideEntry, y, g_GameFlow->GetString(STRING_WAITING_FOR_INPUT), plainColor, SF(true));
-					}
-					else
-					{
-						auto actionID = (ActionID)(baseIndex + k);
-						AddString(MenuRightSideEntry, y, GetKeyName(GetEffectiveBoundKeyID(actionID)).c_str(), optionColor, SF(bindingConflicts[k]));
-					}
-
-					if (k < (QuickActionStrings.size() - 1))
-						GetNextNarrowLinePosition(&y);
-				}
-
-				y = CONTROL_SETTINGS_BLOCK_Y_OFFSET;
-
-				// Reset to defaults
-				AddString(MenuCenterEntry, y, g_GameFlow->GetString(STRING_RESET_TO_DEFAULTS), optionColor, SF_Center(titleOption == QuickActionStrings.size()));
-				GetNextLinePosition(&y);
-
-				// Apply
-				AddString(MenuCenterEntry, y, g_GameFlow->GetString(STRING_APPLY), optionColor, SF_Center(titleOption == (QuickActionStrings.size() + 1)));
-				GetNextLinePosition(&y);
-
-				// Cancel
-				AddString(MenuCenterEntry, y, g_GameFlow->GetString(STRING_CANCEL), optionColor, SF_Center(titleOption == (QuickActionStrings.size() + 2)));
-				break;
-			}
+			RenderActionBindingsMenu(STRING_QUICK_ACTIONS, QuickActionStrings, In::Flare, true, true);
+			break;
 
 		case Menu::MenuActions:
-			{
-				// Setup needed parameters.
-				y = MenuVerticalControls;
-				auto bindingConflicts = GetBindingConflictMask(In::Select, (int)MenuActionStrings.size());
-
-				// Arrows
-				AddString(MenuLeftSideEntry, y, LEFT_ARROW_STRING.c_str(), headerColor, SF(true));
-
-				// Title
-				auto titleString = std::string(g_GameFlow->GetString(STRING_MENU_ACTIONS));
-				AddString(MenuCenterEntry, y, titleString.c_str(), headerColor, SF_Center());
-				GetNextBlockPosition(&y);
-
-				int baseIndex = (int)In::Select;
-
-				// Menu action listing.
-				for (int k = 0; k < MenuActionStrings.size(); k++)
-				{
-					AddString(MenuLeftSideEntry, y, g_GameFlow->GetString(MenuActionStrings[k].c_str()), plainColor, SF(titleOption == k));
-
-					if (g_Gui.GetCurrentSettings().NewKeyWaitTimer > 0.0f && titleOption == k)
-					{
-						AddString(MenuRightSideEntry, y, g_GameFlow->GetString(STRING_WAITING_FOR_INPUT), plainColor, SF(true));
-					}
-					else
-					{
-						auto actionID = (ActionID)(baseIndex + k);
-						AddString(MenuRightSideEntry, y, GetKeyName(GetEffectiveBoundKeyID(actionID)).c_str(), optionColor, SF(bindingConflicts[k]));
-					}
-
-					if (k < (MenuActionStrings.size() - 1))
-						GetNextNarrowLinePosition(&y);
-				}
-
-				y = CONTROL_SETTINGS_BLOCK_Y_OFFSET;
-
-				// Reset to defaults
-				AddString(MenuCenterEntry, y, g_GameFlow->GetString(STRING_RESET_TO_DEFAULTS), optionColor, SF_Center(titleOption == MenuActionStrings.size()));
-				GetNextLinePosition(&y);
-
-				// Apply
-				AddString(MenuCenterEntry, y, g_GameFlow->GetString(STRING_APPLY), optionColor, SF_Center(titleOption == (MenuActionStrings.size() + 1)));
-				GetNextLinePosition(&y);
-
-				// Cancel
-				AddString(MenuCenterEntry, y, g_GameFlow->GetString(STRING_CANCEL), optionColor, SF_Center(titleOption == (MenuActionStrings.size() + 2)));
-				break;
-			}
+			RenderActionBindingsMenu(STRING_MENU_ACTIONS, MenuActionStrings, In::Select, true, false);
+			break;
 		}
+	}
+
+	// Key bindings page of the controls menu: action names with their keys, page arrows and the reset, apply and cancel
+	// options. Keys bound to several actions of the page blink.
+	void Renderer::RenderActionBindingsMenu(const char* titleStringKey, const std::vector<std::string>& actionStrings, ActionID baseActionID,
+											bool hasPrevPage, bool hasNextPage)
+	{
+		constexpr auto	  RIGHT_ARROW_X_OFFSET			  = DISPLAY_SPACE_RES.x - MENU_LEFT_SIDE_ENTRY;
+		static const auto LEFT_ARROW_STRING				  = std::string("<");
+		static const auto RIGHT_ARROW_STRING			  = std::string(">");
+		static const auto CONTROL_SETTINGS_BLOCK_Y_OFFSET = (MENU_VERTICAL_NARROW_LINE_SPACING * (int)QuickActionStrings.size()) + (MENU_VERTICAL_BLOCK_SPACING * 2.5f);
+
+		// As in the other options menus, headers use the option text color and options the header text color.
+		auto optionColor = g_GameFlow->GetSettings()->UI.HeaderTextColor;
+		auto headerColor = g_GameFlow->GetSettings()->UI.OptionTextColor;
+		auto plainColor = g_GameFlow->GetSettings()->UI.PlainTextColor;
+
+		int titleOption = g_Gui.GetSelectedOption();
+		int actionCount = (int)actionStrings.size();
+		auto bindingConflicts = GetBindingConflictMask(baseActionID, actionCount);
+
+		int y = MENU_VERTICAL_CONTROLS;
+
+		if (hasPrevPage)
+			AddString(MENU_LEFT_SIDE_ENTRY, y, LEFT_ARROW_STRING, headerColor, GetStringFlags(true));
+
+		if (hasNextPage)
+			AddString(RIGHT_ARROW_X_OFFSET, y, RIGHT_ARROW_STRING, headerColor, GetStringFlags(true));
+
+		AddString(MENU_CENTER_ENTRY, y, g_GameFlow->GetString(titleStringKey), headerColor, GetCenteredStringFlags());
+		GetNextBlockPosition(&y);
+
+		for (int i = 0; i < actionCount; i++)
+		{
+			AddString(MENU_LEFT_SIDE_ENTRY, y, g_GameFlow->GetString(actionStrings[i].c_str()), plainColor, GetStringFlags(titleOption == i));
+
+			if (g_Gui.GetCurrentSettings().NewKeyWaitTimer > 0.0f && titleOption == i)
+			{
+				AddString(MENU_RIGHT_SIDE_ENTRY, y, g_GameFlow->GetString(STRING_WAITING_FOR_INPUT), plainColor, GetStringFlags(true));
+			}
+			else
+			{
+				auto actionID = (ActionID)((int)baseActionID + i);
+				AddString(MENU_RIGHT_SIDE_ENTRY, y, GetKeyName(GetEffectiveBoundKeyID(actionID)), optionColor, GetStringFlags(bindingConflicts[i]));
+			}
+
+			GetNextNarrowLinePosition(&y);
+		}
+
+		y = CONTROL_SETTINGS_BLOCK_Y_OFFSET;
+
+		AddString(MENU_CENTER_ENTRY, y, g_GameFlow->GetString(STRING_RESET_TO_DEFAULTS), optionColor, GetCenteredStringFlags(titleOption == actionCount));
+		GetNextLinePosition(&y);
+
+		AddString(MENU_CENTER_ENTRY, y, g_GameFlow->GetString(STRING_APPLY), optionColor, GetCenteredStringFlags(titleOption == (actionCount + 1)));
+		GetNextLinePosition(&y);
+
+		AddString(MENU_CENTER_ENTRY, y, g_GameFlow->GetString(STRING_CANCEL), optionColor, GetCenteredStringFlags(titleOption == (actionCount + 2)));
 	}
 
 	void Renderer::RenderTitleMenu(Menu menu)
@@ -616,34 +473,34 @@ namespace TEN::Renderer
 		{
 		case Menu::Title:
 
-			// New game
-			AddString(g_GameFlow->GetString(STRING_NEW_GAME), menuPos.ToVector2(), plainColor, scale, SF(titleOption == selectedOption) | alignment);
+			// New game.
+			AddString(g_GameFlow->GetString(STRING_NEW_GAME), menuPos.ToVector2(), plainColor, scale, GetStringFlags(titleOption == selectedOption) | alignment);
 			GetNextLinePosition(&menuPos.y, scale);
 			selectedOption++;
 
-			// Home Level
+			// Home level.
 			if (g_GameFlow->IsHomeLevelEnabled())
 			{
-				AddString(g_GameFlow->GetString(STRING_HOME_LEVEL), menuPos.ToVector2(), plainColor, scale, SF(titleOption == selectedOption) | alignment);
+				AddString(g_GameFlow->GetString(STRING_HOME_LEVEL), menuPos.ToVector2(), plainColor, scale, GetStringFlags(titleOption == selectedOption) | alignment);
 				GetNextLinePosition(&menuPos.y, scale);
 				selectedOption++;
 			}
 
-			// Load game
+			// Load game.
 			if (g_GameFlow->IsLoadSaveEnabled())
 			{
-				AddString(g_GameFlow->GetString(STRING_LOAD_GAME), menuPos.ToVector2(), plainColor, scale, SF(titleOption == selectedOption) | alignment);
+				AddString(g_GameFlow->GetString(STRING_LOAD_GAME), menuPos.ToVector2(), plainColor, scale, GetStringFlags(titleOption == selectedOption) | alignment);
 				GetNextLinePosition(&menuPos.y, scale);
 				selectedOption++;
 			}
 
-			// Options
-			AddString(g_GameFlow->GetString(STRING_OPTIONS), menuPos.ToVector2(), plainColor, scale, SF(titleOption == selectedOption) | alignment);
+			// Options.
+			AddString(g_GameFlow->GetString(STRING_OPTIONS), menuPos.ToVector2(), plainColor, scale, GetStringFlags(titleOption == selectedOption) | alignment);
 			GetNextLinePosition(&menuPos.y, scale);
 			selectedOption++;
 
-			// Exit game
-			AddString(g_GameFlow->GetString(STRING_EXIT_GAME), menuPos.ToVector2(), plainColor, scale, SF(titleOption == selectedOption) | alignment);
+			// Exit game.
+			AddString(g_GameFlow->GetString(STRING_EXIT_GAME), menuPos.ToVector2(), plainColor, scale, GetStringFlags(titleOption == selectedOption) | alignment);
 			break;
 
 		case Menu::LoadGame:
@@ -661,7 +518,7 @@ namespace TEN::Renderer
 		case Menu::MenuActions:
 		case Menu::Display:
 		case Menu::OtherSettings:
-			RenderOptionsMenu(menu, MenuVerticalOptionsTitle);
+			RenderOptionsMenu(menu, MENU_VERTICAL_OPTIONS_TITLE);
 			break;
 		}
 
@@ -678,23 +535,23 @@ namespace TEN::Renderer
 		{
 		case Menu::Pause:
 
-			// Setup needed parameters
-			y = MenuVerticalPause;
+			// Set up needed parameters.
+			y = MENU_VERTICAL_PAUSE;
 
-			// Header
-			AddString(MenuCenterEntry, y, g_GameFlow->GetString(STRING_ACTIONS_PAUSE), g_GameFlow->GetSettings()->UI.HeaderTextColor, SF_Center());
+			// Header.
+			AddString(MENU_CENTER_ENTRY, y, g_GameFlow->GetString(STRING_ACTIONS_PAUSE), g_GameFlow->GetSettings()->UI.HeaderTextColor, GetCenteredStringFlags());
 			GetNextBlockPosition(&y);
 
-			// Statistics
-			AddString(MenuCenterEntry, y, g_GameFlow->GetString(STRING_STATISTICS), plainColor, SF_Center(pauseOption == 0));
+			// Statistics.
+			AddString(MENU_CENTER_ENTRY, y, g_GameFlow->GetString(STRING_STATISTICS), plainColor, GetCenteredStringFlags(pauseOption == 0));
 			GetNextLinePosition(&y);
 
-			// Options
-			AddString(MenuCenterEntry, y, g_GameFlow->GetString(STRING_OPTIONS), plainColor, SF_Center(pauseOption == 1));
+			// Options.
+			AddString(MENU_CENTER_ENTRY, y, g_GameFlow->GetString(STRING_OPTIONS), plainColor, GetCenteredStringFlags(pauseOption == 1));
 			GetNextLinePosition(&y);
 
-			// Exit to title
-			AddString(MenuCenterEntry, y, g_GameFlow->GetString(STRING_EXIT_TO_TITLE), plainColor, SF_Center(pauseOption == 2));
+			// Exit to title.
+			AddString(MENU_CENTER_ENTRY, y, g_GameFlow->GetString(STRING_EXIT_TO_TITLE), plainColor, GetCenteredStringFlags(pauseOption == 2));
 			break;
 
 		case Menu::Statistics:
@@ -708,7 +565,7 @@ namespace TEN::Renderer
 		case Menu::MenuActions:
 		case Menu::Display:
 		case Menu::OtherSettings:
-			RenderOptionsMenu(menu, MenuVerticalOptionsPause);
+			RenderOptionsMenu(menu, MENU_VERTICAL_OPTIONS_PAUSE);
 			break;
 		}
 
@@ -723,38 +580,38 @@ namespace TEN::Renderer
 			return;
 		}
 
-		// Setup needed parameters
-		int y = MenuVerticalLineSpacing;
+		// Set up needed parameters.
+		int y = MENU_VERTICAL_LINE_SPACING;
 		short selection = g_Gui.GetLoadSaveSelection();
 		char stringBuffer[255];
-		auto plainColor  = g_GameFlow->GetSettings()->UI.PlainTextColor;
+		auto plainColor = g_GameFlow->GetSettings()->UI.PlainTextColor;
 
-		// Title
-		AddString(MenuCenterEntry, MenuVerticalNarrowLineSpacing, Str_LoadSave(g_Gui.GetInventoryMode() == InventoryMode::Save),
-			g_GameFlow->GetSettings()->UI.HeaderTextColor, SF_Center());
+		// Title.
+		AddString(MENU_CENTER_ENTRY, MENU_VERTICAL_NARROW_LINE_SPACING, GetLoadSaveString(g_Gui.GetInventoryMode() == InventoryMode::Save),
+			g_GameFlow->GetSettings()->UI.HeaderTextColor, GetCenteredStringFlags());
 		GetNextBlockPosition(&y);
 
-		// Savegame listing
+		// Savegame listing.
 		for (int n = 0; n < SAVEGAME_MAX; n++)
 		{
 			auto& save = SaveGame::Infos[n];
 
 			if (!save.Present)
 			{
-				AddString(MenuCenterEntry, y, g_GameFlow->GetString(STRING_EMPTY), plainColor, SF_Center(selection == n));
+				AddString(MENU_CENTER_ENTRY, y, g_GameFlow->GetString(STRING_EMPTY), plainColor, GetCenteredStringFlags(selection == n));
 			}
 			else
 			{
-				// Number
+				// Number.
 				sprintf(stringBuffer, "%03d", save.Count);
-				AddString(MenuLoadNumberLeftSide, y, stringBuffer, plainColor, SF(selection == n));
+				AddString(MENU_LOAD_NUMBER_LEFT_SIDE, y, stringBuffer, plainColor, GetStringFlags(selection == n));
 
-				// Level name
-				AddString(MenuLoadNameLeftSide, y, (char*)save.LevelName.c_str(), plainColor, SF(selection == n));
+				// Level name.
+				AddString(MENU_LOAD_NAME_LEFT_SIDE, y, save.LevelName, plainColor, GetStringFlags(selection == n));
 
-				// Timestamp
+				// Timestamp.
 				sprintf(stringBuffer, g_GameFlow->GetString(STRING_SAVEGAME_TIMESTAMP), save.Hours, save.Minutes, save.Seconds);
-				AddString(MenuLoadTimestampRightSide, y, stringBuffer, plainColor, SF(selection == n));
+				AddString(MENU_LOAD_TIMESTAMP_RIGHT_SIDE, y, stringBuffer, plainColor, GetStringFlags(selection == n));
 			}
 
 			GetNextLinePosition(&y);
@@ -771,7 +628,7 @@ namespace TEN::Renderer
 		constexpr auto ARROW_SCALE	 = 0.03f;
 
 		int titleOption  = g_Gui.GetSelectedOption();
-		auto plainColor  = g_GameFlow->GetSettings()->UI.PlainTextColor;
+		auto plainColor = g_GameFlow->GetSettings()->UI.PlainTextColor;
 		auto headerColor = g_GameFlow->GetSettings()->UI.HeaderTextColor;
 		auto scale		 = g_GameFlow->GetSettings()->UI.TitleMenuScale;
 
@@ -782,15 +639,15 @@ namespace TEN::Renderer
 		if (numLevels <= 0)
 			return;
 
-		float listStartY  = (float)(MenuVerticalLineSpacing + MenuVerticalBlockSpacing);
-		float lineHeight  = (float)MenuVerticalLineSpacing;
+		float listStartY  = (float)(MENU_VERTICAL_LINE_SPACING + MENU_VERTICAL_BLOCK_SPACING);
+		float lineHeight  = (float)MENU_VERTICAL_LINE_SPACING;
 		float totalHeight = (float)numLevels * lineHeight;
 		float visibleH	  = DISPLAY_SPACE_RES.y - listStartY - lineHeight * 2;
 		bool  needsScroll = (totalHeight > visibleH);
 		bool  needsAlpha  = false;
 
 		// Title.
-		AddString(MenuCenterEntry, MenuVerticalLineSpacing, g_GameFlow->GetString(STRING_SELECT_LEVEL), headerColor, SF_Center());
+		AddString(MENU_CENTER_ENTRY, MENU_VERTICAL_LINE_SPACING, g_GameFlow->GetString(STRING_SELECT_LEVEL), headerColor, GetCenteredStringFlags());
 
 		static float selectLevelScrollY = 0.0f;
 
@@ -814,7 +671,9 @@ namespace TEN::Renderer
 				selectLevelScrollY = targetScrollY;
 		}
 		else
+		{
 			selectLevelScrollY = 0.0f;
+		}
 
 		// Draw level entries.
 		for (int i = 0; i < numLevels; i++)
@@ -843,7 +702,7 @@ namespace TEN::Renderer
 			color.w *= alpha;
 
 			AddString(g_GameFlow->GetString(g_GameFlow->GetLevel(levelIndex)->NameStringKey.c_str()),
-				Vector2((float)MenuCenterEntry, entryY), color, scale, SF_Center(titleOption == i));
+				Vector2((float)MENU_CENTER_ENTRY, entryY), color, scale, GetCenteredStringFlags(titleOption == i));
 		}
 
 		// Draw scroll arrows.
@@ -880,58 +739,58 @@ namespace TEN::Renderer
 	{
 		char buffer[40];
 
-		auto* lvl = g_GameFlow->GetLevel(CurrentLevel);
-		auto y = MenuVerticalStatisticsTitle;
+		auto* level = g_GameFlow->GetLevel(CurrentLevel);
+		auto y = MENU_VERTICAL_STATISTICS_TITLE;
 		auto plainColor = g_GameFlow->GetSettings()->UI.PlainTextColor;
 
-		// Title
-		AddString(MenuCenterEntry, y, g_GameFlow->GetString(STRING_STATISTICS), g_GameFlow->GetSettings()->UI.HeaderTextColor, SF_Center());
+		// Title.
+		AddString(MENU_CENTER_ENTRY, y, g_GameFlow->GetString(STRING_STATISTICS), g_GameFlow->GetSettings()->UI.HeaderTextColor, GetCenteredStringFlags());
 		GetNextBlockPosition(&y);
 
-		// Level name
-		AddString(MenuCenterEntry, y, g_GameFlow->GetString(lvl->NameStringKey.c_str()), plainColor, SF_Center());
+		// Level name.
+		AddString(MENU_CENTER_ENTRY, y, g_GameFlow->GetString(level->NameStringKey.c_str()), plainColor, GetCenteredStringFlags());
 		GetNextBlockPosition(&y);
 
-		// Time taken
+		// Time taken.
 		auto& gameTime = SaveGame::Statistics.Game.TimeTaken;
 		sprintf(buffer, "%02d:%02d:%02d", gameTime.GetHours(), gameTime.GetMinutes(), gameTime.GetSeconds());
-		AddString(MenuRightSideEntry, y, buffer, plainColor, SF());
-		AddString(MenuLeftSideEntry, y, g_GameFlow->GetString(STRING_TIME_TAKEN), plainColor, SF());
+		AddString(MENU_RIGHT_SIDE_ENTRY, y, buffer, plainColor, GetStringFlags());
+		AddString(MENU_LEFT_SIDE_ENTRY, y, g_GameFlow->GetString(STRING_TIME_TAKEN), plainColor, GetStringFlags());
 		GetNextLinePosition(&y);
 
-		// Distance travelled
-		sprintf(buffer, "%dm", SaveGame::Statistics.Game.Distance / UnitsToMeters);
-		AddString(MenuRightSideEntry, y, buffer, plainColor, SF());
-		AddString(MenuLeftSideEntry, y, g_GameFlow->GetString(STRING_DISTANCE_TRAVELLED), plainColor, SF());
+		// Distance travelled.
+		sprintf(buffer, "%dm", SaveGame::Statistics.Game.Distance / UNITS_TO_METERS);
+		AddString(MENU_RIGHT_SIDE_ENTRY, y, buffer, plainColor, GetStringFlags());
+		AddString(MENU_LEFT_SIDE_ENTRY, y, g_GameFlow->GetString(STRING_DISTANCE_TRAVELLED), plainColor, GetStringFlags());
 		GetNextLinePosition(&y);
 
-		// Ammo used
+		// Ammo used.
 		sprintf(buffer, "%d", SaveGame::Statistics.Game.AmmoUsed);
-		AddString(MenuRightSideEntry, y, buffer, plainColor, SF());
-		AddString(MenuLeftSideEntry, y, g_GameFlow->GetString(STRING_AMMO_USED), plainColor, SF());
+		AddString(MENU_RIGHT_SIDE_ENTRY, y, buffer, plainColor, GetStringFlags());
+		AddString(MENU_LEFT_SIDE_ENTRY, y, g_GameFlow->GetString(STRING_AMMO_USED), plainColor, GetStringFlags());
 		GetNextLinePosition(&y);
 
-		// Medipacks used
+		// Medipacks used.
 		sprintf(buffer, "%d", SaveGame::Statistics.Game.HealthUsed);
-		AddString(MenuRightSideEntry, y, buffer, plainColor, SF());
-		AddString(MenuLeftSideEntry, y, g_GameFlow->GetString(STRING_USED_MEDIPACKS), plainColor, SF());
+		AddString(MENU_RIGHT_SIDE_ENTRY, y, buffer, plainColor, GetStringFlags());
+		AddString(MENU_LEFT_SIDE_ENTRY, y, g_GameFlow->GetString(STRING_USED_MEDIPACKS), plainColor, GetStringFlags());
 		GetNextLinePosition(&y);
 
-		// Secrets found in Level
-		if (g_GameFlow->GetLevel(CurrentLevel)->GetSecrets() > 0)
+		// Secrets found in level.
+		if (level->GetSecrets() > 0)
 		{
-			sprintf(buffer, "%d / %d", SaveGame::Statistics.Level.Secrets, g_GameFlow->GetLevel(CurrentLevel)->GetSecrets());
-			AddString(MenuRightSideEntry, y, buffer, plainColor, SF());
-			AddString(MenuLeftSideEntry, y, g_GameFlow->GetString(STRING_LEVEL_SECRETS_FOUND), plainColor, SF());
+			sprintf(buffer, "%d / %d", SaveGame::Statistics.Level.Secrets, level->GetSecrets());
+			AddString(MENU_RIGHT_SIDE_ENTRY, y, buffer, plainColor, GetStringFlags());
+			AddString(MENU_LEFT_SIDE_ENTRY, y, g_GameFlow->GetString(STRING_LEVEL_SECRETS_FOUND), plainColor, GetStringFlags());
 			GetNextLinePosition(&y);
 		}
 
-		// Secrets found total
+		// Secrets found total.
 		if (g_GameFlow->TotalNumberOfSecrets > 0)
 		{
 			sprintf(buffer, "%d / %d", SaveGame::Statistics.Game.Secrets, g_GameFlow->TotalNumberOfSecrets);
-			AddString(MenuRightSideEntry, y, buffer, plainColor, SF());
-			AddString(MenuLeftSideEntry, y, g_GameFlow->GetString(STRING_TOTAL_SECRETS_FOUND), plainColor, SF());
+			AddString(MENU_RIGHT_SIDE_ENTRY, y, buffer, plainColor, GetStringFlags());
+			AddString(MENU_LEFT_SIDE_ENTRY, y, g_GameFlow->GetString(STRING_TOTAL_SECRETS_FOUND), plainColor, GetStringFlags());
 		}
 
 		DrawAllStrings();
@@ -973,11 +832,11 @@ namespace TEN::Renderer
 			auto countString = (pickup.Count != NO_VALUE) ? std::to_string(pickup.Count) : COUNT_STRING_INF;
 			auto countStringPos = pickup.Position + COUNT_STRING_OFFSET;
 			auto countStringPrevPos = pickup.PrevPosition + COUNT_STRING_OFFSET;
-			
+
 			auto color = Color(g_GameFlow->GetSettings()->UI.PlainTextColor);
 			color.w = opacity;
 
-			AddString(countString, countStringPos, countStringPrevPos, Vector2::Zero, color, pickup.StringScale, SF());
+			AddString(countString, countStringPos, countStringPrevPos, Vector2::Zero, color, pickup.StringScale, GetStringFlags());
 		}
 	}
 
@@ -1141,7 +1000,7 @@ namespace TEN::Renderer
 			{
 				if (currentFade < 1.0f)
 				{
-					currentFade = std::clamp(currentFade += FADE_FACTOR, 0.0f, 1.0f);
+					currentFade = std::clamp(currentFade + FADE_FACTOR, 0.0f, 1.0f);
 				}
 				else
 				{
@@ -1150,7 +1009,7 @@ namespace TEN::Renderer
 			}
 			else
 			{
-				currentFade = std::clamp(currentFade -= FADE_FACTOR, 0.0f, 1.0f);
+				currentFade = std::clamp(currentFade - FADE_FACTOR, 0.0f, 1.0f);
 			}
 
 			DrawFullScreenImage(image, Smoothstep(currentFade));
@@ -1211,8 +1070,8 @@ namespace TEN::Renderer
 		// If string is found, draw it and shift examine position upwards.
 		if (GetHash(string) != GetHash(stringKey))
 		{
-			AddString(screenPos.x, screenPos.y + screenPos.y / 2.0f, g_GameFlow->GetString(stringKey.c_str()),
-				g_GameFlow->GetSettings()->UI.PlainTextColor, SF_Center() | (int)PrintStringFlags::VerticalCenter);
+			AddString(screenPos.x, screenPos.y + screenPos.y / 2.0f, string,
+				g_GameFlow->GetSettings()->UI.PlainTextColor, GetCenteredStringFlags() | (int)PrintStringFlags::VerticalCenter);
 
 			screenPos.y -= screenPos.y / 4.0f;
 		}
@@ -1345,8 +1204,8 @@ namespace TEN::Renderer
 
 			Synchronize();
 			UpdateFadeScreenAndCinematicBars();
-
-		} while (ScreenFading || !ScreenFadedOut);
+		}
+		while (ScreenFading || !ScreenFadedOut);
 	}
 
 	// In-game menu frame over the half faded last scene.
@@ -1407,7 +1266,7 @@ namespace TEN::Renderer
 		if (CurrentLevel == 0)
 		{
 			AddString("TombEngine " + std::string(TEN_VERSION_STRING) + " test build - not for distribution",
-				Vector2(20, 560), Vector4(1.0f, 0, 0, 0.5f), 0.7f, 0);
+				Vector2(20.0f, 560.0f), Vector4(1.0f, 0.0f, 0.0f, 0.5f), 0.7f, 0);
 		}
 #endif
 	}

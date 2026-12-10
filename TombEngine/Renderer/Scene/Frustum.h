@@ -18,6 +18,6 @@ namespace TEN::Renderer
 
 		void NormalizePlane(int side);
 		// Plane equations (a, b, c, d) with unit normals pointing inside the frustum.
-		std::array<std::array<float, 4>, 6> frustum = {};
+		std::array<std::array<float, 4>, 6> _planes = {};
 	};
 }

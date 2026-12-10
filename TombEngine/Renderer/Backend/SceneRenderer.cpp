@@ -4,19 +4,15 @@
 #include "Game/Animation/Animation.h"
 #include "Game/CameraProjection.h"
 #include "Game/control/control.h"
-#include "Game/effects/hair.h"
 #include "Game/effects/Decal.h"
+#include "Game/effects/hair.h"
 #include "Game/effects/weather.h"
 #include "Game/Lara/lara.h"
 #include "Game/Setup.h"
-#include "Objects/game_object_ids.h"
-#include "Renderer/Backend/GpuTypes.h"
-#include "Renderer/Backend/TextureLoader.h"
 #include "Renderer/RendererUtils.h"
-#include "Renderer/Scene/RenderView.h"
 #include "Renderer/RHI/MemoryTracker.h"
 #include "Renderer/RHI/ShaderLibrary.h"
-#include "Renderer/RHI/TextureCapture.h"
+#include "Renderer/Scene/RenderView.h"
 #include "Renderer/Structures/RendererAnimatedTextureSet.h"
 #include "Renderer/Structures/RendererLight.h"
 #include "Renderer/Structures/RendererMesh.h"
@@ -57,6 +53,19 @@ namespace TEN::Renderer::Backend
         return (materialIndex >= 0 && materialIndex < (int)g_Level.Materials.size() && g_Level.Materials[materialIndex].HasEmissiveMap);
     }
 
+    // Bones of a full skin mesh: the inverse bind pose of each bone of the object followed by its animation transform.
+    static void GetSkinBones(const RendererObject& object, const RendererItem& item, int boneCount, Matrix* bones)
+    {
+        for (int i = 0; i < boneCount; i++)
+            bones[i] = object.BindPoseTransforms[i] * item.InterpolatedAnimationTransforms[i];
+    }
+
+    // Material of a bucket in the material table, or the first material when out of range.
+    static int GetMaterialIndex(const RendererBucket& bucket)
+    {
+        return (bucket.MaterialIndex >= 0 && bucket.MaterialIndex < (int)g_Level.Materials.size()) ? bucket.MaterialIndex : 0;
+    }
+
     // Creates the RHI device of the requested backend on the window and every level independent resource. Level data
     // arrives later through LoadLevel. Returns false, with everything released, when the device or a shader fails.
     bool SceneRenderer::Initialize(SDL_Window* window, GraphicsApi backend, const std::string& gameDirectory, bool preferLowPowerGpu)
@@ -67,8 +76,8 @@ namespace TEN::Renderer::Backend
 
         _window = window;
         _shaderDirectory = gameDirectory + "Shaders/Bin";
-        // Sampling the depth buffer is avoided on DX11, where some GPUs decompress it at each transition (Intel).
-        _isNativeDepthPrepassSupported = _device->GetBackend() != GraphicsApi::DirectX11 &&
+        // Sampling the depth buffer is avoided on D3D11, where some GPUs decompress it at each transition (Intel).
+        _isNativeDepthPrepassSupported = _device->GetBackend() != GraphicsApi::Direct3D11 &&
             _device->SupportsTextureFormat(PixelFormat::D32Float, TextureType::Texture2D,
                                            TextureUsage::DepthStencilTarget | TextureUsage::Sampler);
 
@@ -90,6 +99,7 @@ namespace TEN::Renderer::Backend
             return false;
         }
 
+        // Only Vulkan uses the independent present; its event wakes the window thread when a frame is queued.
         _independentPresentEvent = (_device->GetBackend() == GraphicsApi::Vulkan) ? SDL_RegisterEvents(1) : 0;
         _independentPresentStopped = false;
 
@@ -320,7 +330,7 @@ namespace TEN::Renderer::Backend
     // some drivers (NVIDIA) adds a copy of the image to each present, which mailbox avoids without tearing, and the game
     // thread is paced to the refresh rate (Renderer::PaceFrame). Without vertical sync the immediate mode is used: in a
     // window the compositor takes one mailbox image per refresh, which capped a 60 Hz display at about 120 fps.
-    // DX11 tears without vertical sync: its flip model is capped at the refresh rate otherwise.
+    // D3D11 tears without vertical sync: its flip model is capped at the refresh rate otherwise.
     void SceneRenderer::SetVsyncEnabled(bool enabled)
     {
         _isVsyncEnabled = enabled;
@@ -364,7 +374,7 @@ namespace TEN::Renderer::Backend
         return (_anisotropicSampler != nullptr);
     }
 
-    // Pipelines created on first use.
+    // Releases the pipelines created on first use, so that they are recreated with the current shaders.
     void SceneRenderer::ClearPipelineCaches()
     {
         for (auto& shaderPipelines : _scenePipelines)
@@ -502,7 +512,6 @@ namespace TEN::Renderer::Backend
         if (_roomsVertexShader == nullptr || _roomsPixelShader == nullptr)
             return false;
 
-
         _objectsVertexShader = LoadShader(*_device, _shaderDirectory, "Objects", "VS");
         _objectsPixelShader = LoadShader(*_device, _shaderDirectory, "Objects", "PS");
         if (_objectsVertexShader == nullptr || _objectsPixelShader == nullptr)
@@ -519,10 +528,14 @@ namespace TEN::Renderer::Backend
         if (_skyVertexShader == nullptr || _skyPixelShader == nullptr || _horizonMaskPixelShader == nullptr || !CreateSkyGeometry())
             return false;
 
-        if (!CreateSpriteResources() || !CreateSSAOResources() || !CreatePostProcessResources() || !CreateShadowResources() || !CreateGlowResources() || !CreateDOFResources() || !CreateSMAAResources() || !CreateUpscaleResources() ||
-            !CreateSkyReflectionResources() || !CreateAtmosphereResources() || !CreateOverlayResources(TEN::Renderer::Utils::GetAssetPath("Textures/Font.spritefont")) ||
+        if (!CreateSpriteResources() || !CreateSSAOResources() || !CreatePostProcessResources() || !CreateShadowResources() ||
+            !CreateGlowResources() || !CreateDOFResources() || !CreateSMAAResources() || !CreateUpscaleResources() ||
+            !CreateSkyReflectionResources() || !CreateAtmosphereResources() ||
+            !CreateOverlayResources(TEN::Renderer::Utils::GetAssetPath("Textures/Font.spritefont")) ||
             !CreateDebugPrimitiveResources() || !CreateCloudResources() || !CreateGodRayResources() || !CreateDustStormResources())
+        {
             return false;
+        }
 
         if (!LoadPixelShaderVariants())
             return false;
@@ -831,7 +844,7 @@ namespace TEN::Renderer::Backend
         }
 
         // Opaque objects get a small depth bias toward the camera, equal in the prepass and the opaque pass so that Equal still matches.
-        // Geometry coplanar with a room surface (floor patches) won the depth tie in the legacy renderer; the finer depth buffer no longer ties.
+        // It keeps objects coplanar with a room surface (floor patches) in front of it, which the D32 depth buffer alone does not.
         if (isObjects && !isShadow && modeIndex == (int)BlendMode::Opaque)
         {
             desc.Rasterizer.EnableDepthBias = true;
@@ -899,8 +912,10 @@ namespace TEN::Renderer::Backend
         if (isFrameCurrent && isSceneCurrent)
             return true;
 
+        // A frame held by the independent present becomes the deferred SMAA background again, or is released.
         if (isFrameCurrent)
             RestoreIndependentBackground();
+
         ReleaseIndependentBackground();
 
         // Preserve the last scene background when only the render scale changes.
@@ -914,7 +929,9 @@ namespace TEN::Renderer::Backend
             commandBuffer->Submit();
         }
         else
+        {
             ReleaseDeferredSmaa();
+        }
 
         if (!isSceneCurrent)
             _presentFrame.Scene.reset();
@@ -1012,6 +1029,7 @@ namespace TEN::Renderer::Backend
         depthDesc.Usage = TextureUsage::DepthStencilTarget;
         if (_isNativeDepthPrepassSupported)
             depthDesc.Usage |= TextureUsage::Sampler;
+
         depthDesc.Name = "Scene.Depth";
         _depthTarget = _device->CreateTexture(depthDesc);
 
@@ -1082,7 +1100,6 @@ namespace TEN::Renderer::Backend
         PrecompileLevelPipelines(geometry);
 
         _levelGeometry = geometry;
-
         _isLevelLoaded = true;
 
         // Log the room bucket count of each blend mode, static and animated.
@@ -1105,7 +1122,7 @@ namespace TEN::Renderer::Backend
 
         TENLog("Scene renderer: room buckets by blend mode:" + bucketSummary, LogLevel::Info);
 
-        float elapsed = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - startTime).count();
+        float elapsed = GetMilliseconds(startTime, std::chrono::steady_clock::now());
         TENLog(fmt::format("Scene renderer: level data uploaded in {:.1f} ms ({} room vertices, {} room textures, emissive maps: {}).",
             elapsed, geometry.RoomVertices->size(), _roomTextures.size(), _hasEmissiveMaps ? "yes" : "no"), LogLevel::Info);
     }
@@ -1283,12 +1300,24 @@ namespace TEN::Renderer::Backend
         }
     }
 
+    // Page of a bucket, null when out of range. Animated buckets index the animated pages instead of the given ones.
+    const SceneRenderer::TexturePage* SceneRenderer::GetBucketPage(const RendererBucket& bucket, const std::vector<TexturePage>& pages) const
+    {
+        const auto& sourcePages = bucket.Animated ? _animatedTextures : pages;
+        return (bucket.Texture >= 0 && bucket.Texture < (int)sourcePages.size()) ? &sourcePages[bucket.Texture] : nullptr;
+    }
+
+    // Texture array of a material map of the page group, or the default array when the page or the map is missing.
+    ITexture* SceneRenderer::GetPageMap(const TexturePage* page, MaterialMap map) const
+    {
+        const auto* group = (page != nullptr) ? page->Group : nullptr;
+        return (group != nullptr && group->Maps[(int)map] != nullptr) ? group->Maps[(int)map].get() : _defaultMapArrays[(int)map].get();
+    }
+
     // Color map array of a page and its layer, for the sky shader.
     void SceneRenderer::BindPageColorMap(ICommandBuffer& commandBuffer, IRenderPass& renderPass, const TexturePage* page)
     {
-        const auto* group = (page != nullptr) ? page->Group : nullptr;
-        auto* colorMap = (group != nullptr && group->Maps[(int)MaterialMap::Color] != nullptr) ? group->Maps[(int)MaterialMap::Color].get() : _defaultMapArrays[(int)MaterialMap::Color].get();
-        auto binding = TextureSamplerBinding{ colorMap, _anisotropicSampler.get() };
+        auto binding = TextureSamplerBinding{ GetPageMap(page, MaterialMap::Color), _anisotropicSampler.get() };
         renderPass.BindPixelSamplers(0, &binding, 1);
 
         auto pixelUniforms = DrawPixelUniforms{};
@@ -1302,12 +1331,6 @@ namespace TEN::Renderer::Backend
     // While the shadow map is rendered, a dummy replaces it, so the map being written is never bound for sampling.
     void SceneRenderer::BindTexturePage(IRenderPass& renderPass, const TexturePage* page, ITexture* colorOverride, ITexture* emissiveOverride)
     {
-        auto getMap = [&](MaterialMap map)
-        {
-            const auto* group = (page != nullptr) ? page->Group : nullptr;
-            return (group != nullptr && group->Maps[(int)map] != nullptr) ? group->Maps[(int)map].get() : _defaultMapArrays[(int)map].get();
-        };
-
         auto* sampler = _anisotropicSampler.get();
         auto* ambientOcclusion = _isAmbientOcclusionActive ? _ssaoTarget.get() : _whiteTexture.get();
         auto* shadowMap = _isRenderingShadowMap ? _dummyShadowMap.get() : _shadowMap.get();
@@ -1316,10 +1339,10 @@ namespace TEN::Renderer::Backend
         auto* skyReflections = _hasSkyReflectiveMaterials ? _skyReflectionTarget.get() : _dummyTextureArray.get();
         TextureSamplerBinding bindings[9] =
         {
-            { (colorOverride != nullptr) ? colorOverride : getMap(MaterialMap::Color), sampler },
-            { getMap(MaterialMap::Normal), sampler },
-            { getMap(MaterialMap::ORSH), sampler },
-            { (emissiveOverride != nullptr) ? emissiveOverride : getMap(MaterialMap::Emissive), sampler },
+            { (colorOverride != nullptr) ? colorOverride : GetPageMap(page, MaterialMap::Color), sampler },
+            { GetPageMap(page, MaterialMap::Normal), sampler },
+            { GetPageMap(page, MaterialMap::ORSH), sampler },
+            { (emissiveOverride != nullptr) ? emissiveOverride : GetPageMap(page, MaterialMap::Emissive), sampler },
             { ambientOcclusion, _linearClampSampler.get() },
             { shadowMap, _shadowSampler.get() },
             { caustics, sampler },
@@ -1374,14 +1397,13 @@ namespace TEN::Renderer::Backend
     void SceneRenderer::BindBucket(ICommandBuffer& commandBuffer, IRenderPass& renderPass, const RendererBucket& bucket, const std::vector<TexturePage>& pages,
                                   BlendMode blendMode, unsigned int lightCount, const BucketDrawInfo& room, BucketBindState& state)
     {
-        const auto& sourcePages = bucket.Animated ? _animatedTextures : pages;
-        const auto* page = (bucket.Texture >= 0 && bucket.Texture < (int)sourcePages.size()) ? &sourcePages[bucket.Texture] : nullptr;
+        const auto* page = GetBucketPage(bucket, pages);
 
         auto pixelUniforms = DrawPixelUniforms{};
         pixelUniforms.AlphaThreshold = GetAlphaThreshold(bucket, room);
         pixelUniforms.BlendMode = (unsigned int)(room.IsAlphaEdgePass ? BlendMode::AlphaBlend : blendMode);
         pixelUniforms.LightCount = lightCount;
-        pixelUniforms.MaterialIndex = (bucket.MaterialIndex >= 0 && bucket.MaterialIndex < (int)g_Level.Materials.size()) ? (unsigned int)bucket.MaterialIndex : 0;
+        pixelUniforms.MaterialIndex = (unsigned int)GetMaterialIndex(bucket);
         pixelUniforms.IsCausticsRoom = room.IsCausticsRoom;
         pixelUniforms.IsOutdoorRoom = room.IsOutdoorRoom;
         pixelUniforms.DecalOffset = room.DecalOffset;
@@ -1426,8 +1448,7 @@ namespace TEN::Renderer::Backend
     // Maps the texture group of a bucket lacks, as pixel shader variant bits. Pages of a group share their maps.
     int SceneRenderer::GetMissingMaps(const RendererBucket& bucket, const std::vector<TexturePage>& pages) const
     {
-        const auto& sourcePages = bucket.Animated ? _animatedTextures : pages;
-        const auto* page = (bucket.Texture >= 0 && bucket.Texture < (int)sourcePages.size()) ? &sourcePages[bucket.Texture] : nullptr;
+        const auto* page = GetBucketPage(bucket, pages);
         const auto* group = (page != nullptr) ? page->Group : nullptr;
 
         int missingMaps = 0;
@@ -1437,8 +1458,7 @@ namespace TEN::Renderer::Backend
                 missingMaps |= 1 << (map - (int)MaterialMap::Normal);
         }
 
-        int materialIndex = (bucket.MaterialIndex >= 0 && bucket.MaterialIndex < (int)g_Level.Materials.size()) ? bucket.MaterialIndex : 0;
-        if (GetVideoSet(bucket) != NO_VALUE && HasEmissiveMaterial(materialIndex))
+        if (GetVideoSet(bucket) != NO_VALUE && HasEmissiveMaterial(GetMaterialIndex(bucket)))
             missingMaps &= ~(1 << ((int)MaterialMap::Emissive - (int)MaterialMap::Normal));
 
         return missingMaps;
@@ -1530,8 +1550,7 @@ namespace TEN::Renderer::Backend
     // Bit layout: alpha test at 60, group (12 bits) at 44, layer (12 bits) at 32, material (16 bits) at 16, source below.
     unsigned long long SceneRenderer::GetBucketSortKey(MeshSource source, const RendererBucket& bucket) const
     {
-        const auto& pages = bucket.Animated ? _animatedTextures : GetSourcePages(source);
-        const auto* page = (bucket.Texture >= 0 && bucket.Texture < (int)pages.size()) ? &pages[bucket.Texture] : nullptr;
+        const auto* page = GetBucketPage(bucket, GetSourcePages(source));
 
         auto isAlphaTested = (unsigned long long)(bucket.BlendMode == BlendMode::AlphaTest);
         auto group = (unsigned long long)((page != nullptr && page->Group != nullptr) ? (page->Group->Index + 1) : 0);
@@ -1606,6 +1625,7 @@ namespace TEN::Renderer::Backend
         auto shader = SceneShader::Rooms;
         if (pass == ScenePass::Prepass)
             shader = _isNativeDepthPrepass ? SceneShader::RoomsPrepassNormalsOnly : SceneShader::RoomsPrepass;
+
         renderPass.BindPipeline(GetScenePipeline(shader, GetPassBlendMode(pass), isAlphaTested, 0, pass == ScenePass::AlphaEdges));
 
         BindLevelGeometry(renderPass, MeshSource::Rooms, false);
@@ -1814,8 +1834,7 @@ namespace TEN::Renderer::Backend
                 {
                     Matrix skinBones[BONE_COUNT_MAX];
                     int boneCount = std::min((int)object->AnimationTransforms.size(), (int)BONE_COUNT_MAX);
-                    for (int i = 0; i < boneCount; i++)
-                        skinBones[i] = object->BindPoseTransforms[i] * item->InterpolatedAnimationTransforms[i];
+                    GetSkinBones(*object, *item, boneCount, skinBones);
 
                     const auto* skinMesh = (*_levelGeometry.Meshes)[item->SkinIndex];
                     int skinInstance = AddInstance(item->InterpolatedWorld, item->Color, item->AmbientLight, skinMesh->LightMode, lightOffset, lightCount,
@@ -1973,8 +1992,7 @@ namespace TEN::Renderer::Backend
         if (isFullSkin)
         {
             Matrix skinBones[BONE_COUNT_MAX];
-            for (int i = 0; i < boneCount; i++)
-                skinBones[i] = laraObject->BindPoseTransforms[i] * item->InterpolatedAnimationTransforms[i];
+            GetSkinBones(*laraObject, *item, boneCount, skinBones);
 
             int skinBoneOffset = AddBones(skinBones, boneCount);
             int skinInstance = AddInstance(item->InterpolatedWorld, item->Color, item->AmbientLight, lightMode, lightOffset, lightCount, skinBoneOffset, SKINNING_FULL);
@@ -2103,10 +2121,9 @@ namespace TEN::Renderer::Backend
         _frameStats.UploadBytes += (int)data.size();
     }
 
-    // All per-frame data goes to the GPU in a single copy pass before the scene pass.
+    // All per-frame data goes to the GPU in a single copy pass, which ends before the first render pass of the frame.
     void SceneRenderer::UploadFrameData(ICommandBuffer& commandBuffer, const FrameEnvironment& environment)
     {
-        // Everything is copied in one copy pass that ends before the first render pass of the frame begins.
         commandBuffer.PushDebugGroup("Upload frame data");
         _uploadRing.Begin(*commandBuffer.BeginCopyPass());
 
@@ -2159,7 +2176,8 @@ namespace TEN::Renderer::Backend
         auto shader = isMirrored ? SceneShader::ObjectsMirrored : SceneShader::Objects;
         if (pass == ScenePass::Prepass)
             shader = _isNativeDepthPrepass ? SceneShader::ObjectsPrepassNormalsOnly : SceneShader::ObjectsPrepass;
-        renderPass.BindPipeline(GetScenePipeline(shader, GetPassBlendMode(pass), isAlphaTested, 0, pass == ScenePass::AlphaEdges));
+
+        renderPass.BindPipeline(GetScenePipeline(shader, GetPassBlendMode(pass), isAlphaTested, 0, isAlphaEdges));
 
         // Vertex storage slots: animated texture frames and sets, then the instances and the bone palette of the frame.
         IBuffer* storageBuffers[4] = { _animatedFramesBuffer.get(), _animatedSetsBuffer.get(), _instanceBuffer.Buffer.get(), _boneBuffer.Buffer.get() };
@@ -2219,8 +2237,7 @@ namespace TEN::Renderer::Backend
             if (object.Skinned && moveableObject.has_value())
             {
                 Matrix skinBones[BONE_COUNT_MAX];
-                for (int i = 0; i < boneCount; i++)
-                    skinBones[i] = moveableObject->BindPoseTransforms[i] * item->InterpolatedAnimationTransforms[i];
+                GetSkinBones(*moveableObject, *item, boneCount, skinBones);
 
                 boneOffset = AddBones(skinBones, boneCount);
             }
@@ -2313,7 +2330,6 @@ namespace TEN::Renderer::Backend
             case RendererObjectType::Room:
                 source = MeshSource::Rooms;
                 sourceIndices = _geometrySections[(int)source].Indices;
-
                 break;
 
             case RendererObjectType::Static:
@@ -2415,8 +2431,7 @@ namespace TEN::Renderer::Backend
     }
 
     // Draws the sorted runs in the frontend sort order from the frame sorted index buffer, interleaving room, object
-    // and sprite runs.
-    // Pipeline, vertex streams and scissor are rebound only when they change between runs.
+    // and sprite runs. Pipeline, vertex streams and scissor are rebound only when they change between runs.
     void SceneRenderer::DrawSortedFaces(ICommandBuffer& commandBuffer, IRenderPass& renderPass, bool isMirrored)
     {
         const auto& draws = isMirrored ? _mirrorSortedDraws : _sortedDraws;
@@ -2705,15 +2720,15 @@ namespace TEN::Renderer::Backend
         auto uniforms = SkyPixelUniforms{};
         uniforms.SkyColor = Vector4(1.0f, 1.0f, 1.0f, isMask ? 1.0f : alpha);
 
-        const auto& legacyLayer = _frameEnvironment->HorizonLayers[layer];
-        if (hemisphere != 0 || isMask || !legacyLayer.IsDrawn)
+        const auto& horizonLayer = _frameEnvironment->HorizonLayers[layer];
+        if (hemisphere != 0 || isMask || !horizonLayer.IsDrawn)
             return uniforms;
 
-        uniforms.SkyColor.w = legacyLayer.Alpha;
-        uniforms.HorizonGradientFade = legacyLayer.GradientFade;
-        uniforms.HorizonGradientRise = legacyLayer.GradientRise;
-        uniforms.MeshWorldYMin = legacyLayer.MeshWorldYMin;
-        uniforms.MeshWorldYRange = legacyLayer.MeshWorldYRange;
+        uniforms.SkyColor.w = horizonLayer.Alpha;
+        uniforms.HorizonGradientFade = horizonLayer.GradientFade;
+        uniforms.HorizonGradientRise = horizonLayer.GradientRise;
+        uniforms.MeshWorldYMin = horizonLayer.MeshWorldYMin;
+        uniforms.MeshWorldYRange = horizonLayer.MeshWorldYRange;
         return uniforms;
     }
 
@@ -2766,8 +2781,7 @@ namespace TEN::Renderer::Backend
                         lastAnimatedSet = animatedSet;
                     }
 
-                    const auto& pages = bucket.Animated ? _animatedTextures : _moveableTextures;
-                    BindPageColorMap(commandBuffer, renderPass, (bucket.Texture >= 0 && bucket.Texture < (int)pages.size()) ? &pages[bucket.Texture] : nullptr);
+                    BindPageColorMap(commandBuffer, renderPass, GetBucketPage(bucket, _moveableTextures));
                     DrawBucket(renderPass, MeshSource::Moveables, bucket, 1, 0);
                 }
             }
@@ -2923,11 +2937,12 @@ namespace TEN::Renderer::Backend
         commandBuffer.PushUniforms(RHI::ShaderStage::Pixel, 2, &_shadowUniforms, sizeof(_shadowUniforms));
     }
 
-    // Clear and draw the sky here when it needs no intermediate scene composite.
+    // Main scene pass over the prepass depth: opaque, alpha edge and additive draws, then sorted faces and effects.
+    // When the sky pass left the sky to it (_isSkyDrawnWithScene), the pass clears the target and draws the sky first.
     void SceneRenderer::RenderScenePass(ICommandBuffer& commandBuffer)
     {
-        auto* renderPass = BeginSceneTargetPass(commandBuffer, _drawSkyWithScene ? LoadOp::Clear : LoadOp::Load, StoreOp::DontCare);
-        if (_drawSkyWithScene)
+        auto* renderPass = BeginSceneTargetPass(commandBuffer, _isSkyDrawnWithScene ? LoadOp::Clear : LoadOp::Load, StoreOp::DontCare);
+        if (_isSkyDrawnWithScene)
         {
             DrawSky(commandBuffer, *renderPass, *_frameView, _frameEnvironment->InterpolationFactor, 0);
             RestoreSceneUniforms(commandBuffer);
@@ -2971,10 +2986,13 @@ namespace TEN::Renderer::Backend
         if (width <= 0 || height <= 0)
             return;
 
+        // A queued independent present reads the frame targets, which a size or render scale change recreates.
         if (_independentPresentPending &&
             (_colorTarget == nullptr || _colorTarget->GetDesc().Width != width || _colorTarget->GetDesc().Height != height ||
              _renderScale != environment.RenderScale))
+        {
             WaitForIndependentPresent();
+        }
 
         WaitForFrameInFlight();
 
@@ -3106,14 +3124,14 @@ namespace TEN::Renderer::Backend
         _frameView = nullptr;
         _frameEnvironment = nullptr;
         commandBuffer->PopDebugGroup();
-        _frameStats.CpuTime = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - startTime).count();
+        _frameStats.CpuTime = GetMilliseconds(startTime, std::chrono::steady_clock::now());
         _frameStats.Api = commandBuffer->GetCounters();
         // FinishFrame composes the 2D layer over _colorTarget and presents it.
         commandBuffer->Submit();
         _hasScene = true;
         _isFramePending = true;
 
-        // Screenshots also save the ambient occlusion and the shadow map faces as debug images.
+        // Screenshots also log the fog of the frame and save the ambient occlusion as a debug image.
         if (!_screenshotPath.empty())
         {
             TENLog(fmt::format("Scene renderer environment: fog color ({:.2f}, {:.2f}, {:.2f}), fog {:.1f}-{:.1f}, frame {}.",
@@ -3229,8 +3247,8 @@ namespace TEN::Renderer::Backend
 
         commandBuffer->PopDebugGroup();
 
-        // Submit is excluded: on DX11 it also presents and may wait for vsync.
-        _frameStats.CpuTime += std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - startTime).count();
+        // Submit is excluded: on D3D11 it also presents and may wait for vsync.
+        _frameStats.CpuTime += GetMilliseconds(startTime, std::chrono::steady_clock::now());
         // The fence is waited by WaitForFrameInFlight when its slot comes around again.
         _frameFences[_frameFenceIndex] = _readback.SubmitWithFence(*commandBuffer);
         _frameFenceIndex = (_frameFenceIndex + 1) % FRAMES_IN_FLIGHT_MAX;
@@ -3241,29 +3259,38 @@ namespace TEN::Renderer::Backend
             _isFrameReady = true;
     }
 
+    // Only large windows use the independent present, where the composition into _finalTarget and its blit cost most.
     bool SceneRenderer::HasIndependentPresent() const
     {
         // Include 4K windows whose drawable area is reduced by the window frame or taskbar.
         constexpr auto MIN_PIXELS = 8000000;
+
         int width = _windowWidth;
         int height = _windowHeight;
-        return _independentPresentEvent != 0 && width > 0 && height > 0 &&
-               (long long)width * height >= MIN_PIXELS;
+        return (_independentPresentEvent != 0 && width > 0 && height > 0 && (long long)width * height >= MIN_PIXELS);
     }
 
+    // Hands the finished frame to the window thread instead of composing it here. Only plain game frames qualify: an
+    // opaque scene with deferred SMAA and a 2D layer of quads, without menu, objects, video, ImGui or screenshot.
+    // Returns true when the frame was submitted; the caller then skips the rest of FinishFrame.
     bool SceneRenderer::QueueIndependentPresent(ICommandBuffer& commandBuffer, const UiFrame& ui,
                                                 std::chrono::steady_clock::time_point startTime)
     {
         if (!HasIndependentPresent() || _independentPresentStopped || _isVsyncEnabled || !_deferredSmaaOpaque ||
-            _deferredSmaaSource != _sceneTarget.get() || !_deferredSmaaWeights || ui.BackgroundFade != 1.0f ||
+            _deferredSmaaSource != _sceneTarget.get() || _deferredSmaaWeights == nullptr || ui.BackgroundFade != 1.0f ||
             ui.IsMenu || !ui.Objects.empty() || ui.VideoFrame != nullptr || ui.DebugDrawData != nullptr || !_screenshotPath.empty() ||
             _overlayDraws.empty())
+        {
             return false;
+        }
 
+        // The scene target moves to the present frame; the next frame renders into the previous present scene.
         const auto& desc = _sceneTarget->GetDesc();
         if (_presentFrame.Scene == nullptr || _presentFrame.Scene->GetDesc().Width != desc.Width ||
             _presentFrame.Scene->GetDesc().Height != desc.Height)
+        {
             _presentFrame.Scene = _device->CreateTexture(desc);
+        }
 
         if (_presentFrame.Scene == nullptr)
             return false;
@@ -3287,6 +3314,7 @@ namespace TEN::Renderer::Backend
         _frameFenceIndex = (_frameFenceIndex + 1) % FRAMES_IN_FLIGHT_MAX;
         _readback.Poll(*_device, false);
 
+        // Once the window thread has stopped, the frame is submitted but never presented.
         {
             auto lock = std::lock_guard<std::mutex>(_independentPresentMutex);
             if (_independentPresentStopped)
@@ -3302,6 +3330,8 @@ namespace TEN::Renderer::Backend
         return true;
     }
 
+    // Window thread: draws the queued frame into the swapchain image, or into _finalTarget and blits it when the
+    // swapchain size or format differs from the scene.
     void SceneRenderer::PresentIndependentFrame()
     {
         auto* commandBuffer = _device->AcquireCommandBuffer();
@@ -3330,21 +3360,25 @@ namespace TEN::Renderer::Backend
         DrawIndependentOverlay(*commandBuffer, drawDirect ? target : _finalTarget.get());
         if (!drawDirect)
             commandBuffer->BlitTexture(_finalTarget.get(), target);
+
         commandBuffer->PopDebugGroup();
         commandBuffer->Submit();
         _independentPresentDraws += drawDirect ? 1 : 0;
         CompleteIndependentPresent();
     }
 
+    // Window thread: releases the game thread waiting in WaitForIndependentPresent.
     void SceneRenderer::CompleteIndependentPresent()
     {
         {
             auto lock = std::lock_guard<std::mutex>(_independentPresentMutex);
             _independentPresentPending = false;
         }
+
         _independentPresentCondition.notify_one();
     }
 
+    // Game thread: blocks until the window thread has presented the queued frame, before its resources change.
     void SceneRenderer::WaitForIndependentPresent()
     {
         if (!_independentPresentPending)
@@ -3354,6 +3388,7 @@ namespace TEN::Renderer::Backend
         _independentPresentCondition.wait(lock, [this]() { return !_independentPresentPending; });
     }
 
+    // Makes the last independently presented scene the deferred SMAA background again, for frames without a scene.
     void SceneRenderer::RestoreIndependentBackground()
     {
         if (_deferredSmaaWeights != nullptr || _presentFrame.Weights == nullptr)
@@ -3366,6 +3401,7 @@ namespace TEN::Renderer::Backend
         _presentFrame.Weights = nullptr;
     }
 
+    // Returns the SMAA weights of the last independently presented scene to the target pool.
     void SceneRenderer::ReleaseIndependentBackground()
     {
         if (_presentFrame.Weights != nullptr)
@@ -3374,6 +3410,7 @@ namespace TEN::Renderer::Backend
         _presentFrame.Weights = nullptr;
     }
 
+    // Called when the window thread stops: no frame is queued anymore, and a waiting game thread is released.
     void SceneRenderer::StopIndependentPresent()
     {
         {
@@ -3381,6 +3418,7 @@ namespace TEN::Renderer::Backend
             _independentPresentStopped = true;
             _independentPresentPending = false;
         }
+
         _independentPresentCondition.notify_one();
     }
 

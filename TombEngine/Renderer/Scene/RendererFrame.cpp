@@ -1,5 +1,6 @@
 #include "framework.h"
 #include "Renderer/Renderer.h"
+
 #include "Game/Animation/Animation.h"
 #include "Game/Animation/PoseCache.h"
 #include "Game/camera.h"
@@ -34,7 +35,23 @@ using namespace TEN::Utils;
 
 namespace TEN::Renderer
 {
-	using TEN::Memory::LinearArrayBuffer;
+	// Adds a fog bulb light to the list if it is in the frustum. A bigger radius is tested to avoid bad clipping.
+	static void AddFogBulbIfVisible(const RendererLight& light, const RenderView& renderView, std::vector<RendererFogBulb>& fogBulbs)
+	{
+		if (!renderView.Camera.Frustum.SphereInFrustum(light.Position, light.Out * 1.2f))
+			return;
+
+		RendererFogBulb bulb;
+
+		bulb.Position = light.Position;
+		bulb.Density = light.Intensity;
+		bulb.Color = light.Color;
+		bulb.Radius = light.Out;
+		bulb.FogBulbToCameraVector = bulb.Position - renderView.Camera.WorldPosition;
+		bulb.Distance = bulb.FogBulbToCameraVector.Length();
+
+		fogBulbs.push_back(bulb);
+	}
 
 	// Resets the per-frame room state, traverses the visible rooms through portals and collects the fog bulbs and
 	// lens flares of the view.
@@ -75,10 +92,8 @@ namespace TEN::Renderer
 
 		// Make sure the player room is drawn, since the player is also needed as the shadow source and by reflections.
 		bool laraFound = false;
-
 		for (auto* roomPtr : renderView.RoomsToDraw)
 		{
-			// Indicate that Lara object is found.
 			if (roomPtr->RoomNumber == LaraItem->RoomNumber)
 				laraFound = true;
 		}
@@ -92,28 +107,13 @@ namespace TEN::Renderer
 		}
 
 		// Collect fog bulbs from dynamic and room lights; the nearest MAX_FOG_BULBS_DRAW are kept.
-		std::vector<RendererFogBulb> tempFogBulbs;
+		auto tempFogBulbs = std::vector<RendererFogBulb>{};
 		tempFogBulbs.reserve(MAX_FOG_BULBS_DRAW);
 
-		for (auto& light : _dynamicLights[_dynamicLightList])
+		for (const auto& light : _dynamicLights[_dynamicLightList])
 		{
-			if (light.Type != LightType::FogBulb)
-				continue;
-
-			// Test bigger radius to avoid bad clipping.
-			if (renderView.Camera.Frustum.SphereInFrustum(light.Position, light.Out * 1.2f))
-			{
-				RendererFogBulb bulb;
-
-				bulb.Position = light.Position;
-				bulb.Density = light.Intensity;
-				bulb.Color = light.Color;
-				bulb.Radius = light.Out;
-				bulb.FogBulbToCameraVector = bulb.Position - renderView.Camera.WorldPosition;
-				bulb.Distance = bulb.FogBulbToCameraVector.Length();
-
-				tempFogBulbs.push_back(bulb);
-			}
+			if (light.Type == LightType::FogBulb)
+				AddFogBulbIfVisible(light, renderView, tempFogBulbs);
 		}
 
 		for (auto& room : _rooms)
@@ -123,23 +123,8 @@ namespace TEN::Renderer
 
 			for (const auto& light : room.Lights)
 			{
-				if (light.Type != LightType::FogBulb)
-					continue;
-
-				// Test bigger radius to avoid bad clipping.
-				if (renderView.Camera.Frustum.SphereInFrustum(light.Position, light.Out * 1.2f))
-				{
-					RendererFogBulb bulb;
-
-					bulb.Position = light.Position;
-					bulb.Density = light.Intensity;
-					bulb.Color = light.Color;
-					bulb.Radius = light.Out;
-					bulb.FogBulbToCameraVector = bulb.Position - renderView.Camera.WorldPosition;
-					bulb.Distance = bulb.FogBulbToCameraVector.Length();
-
-					tempFogBulbs.push_back(bulb);
-				}
+				if (light.Type == LightType::FogBulb)
+					AddFogBulbIfVisible(light, renderView, tempFogBulbs);
 			}
 		}
 
@@ -160,12 +145,13 @@ namespace TEN::Renderer
 		for (const auto& lensFlare : LensFlares)
 		{
 			auto lensFlareToCamera = lensFlare.Position - renderView.Camera.WorldPosition;
-			
+
 			float dist = 0.0f;
 			if (!lensFlare.IsGlobal)
 				dist = lensFlareToCamera.Length();
+
 			lensFlareToCamera.Normalize();
-			
+
 			auto cameraDir = renderView.Camera.WorldDirection;
 			cameraDir.Normalize();
 
@@ -208,9 +194,7 @@ namespace TEN::Renderer
 	{
 		_numCheckPortalCalls++;
 
-		RendererRoom* room = &_rooms[parentRoomNumber];
-
-		int  zClip = 0;
+		int zClip = 0;
 		Vector4 p[4];
 
 		*clipPort = Vector4(FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX);
@@ -225,7 +209,6 @@ namespace TEN::Renderer
 				{
 					p[i].x *= (1.0f / p[i].w);
 					p[i].y *= (1.0f / p[i].w);
-
 				}
 				door->TransformedVertices[i] = p[i];
 			}
@@ -255,14 +238,13 @@ namespace TEN::Renderer
 		// Edges crossing the camera plane extend the rectangle to the screen borders they head towards.
 		if (zClip > 0)
 		{
-			for (int i = 0; i < 4; i++) 
+			for (int i = 0; i < 4; i++)
 			{
 				auto a = p[i];
 				auto b = p[(i + 1) % 4];
 
 				if ((a.w > 0.0f) ^ (b.w > 0.0f))
 				{
-
 					if (a.x < 0.0f && b.x < 0.0f)
 					{
 						clipPort->x = -1.0f;
@@ -273,7 +255,7 @@ namespace TEN::Renderer
 						{
 							clipPort->z = 1.0f;
 						}
-						else 
+						else
 						{
 							clipPort->x = -1.0f;
 							clipPort->z = 1.0f;
@@ -290,7 +272,7 @@ namespace TEN::Renderer
 						{
 							clipPort->w = 1.0f;
 						}
-						else 
+						else
 						{
 							clipPort->y = -1.0f;
 							clipPort->w = 1.0f;
@@ -302,7 +284,7 @@ namespace TEN::Renderer
 
 		if (clipPort->x > viewPort.z ||
 			clipPort->y > viewPort.w ||
-			clipPort->z < viewPort.x || 
+			clipPort->z < viewPort.x ||
 			clipPort->w < viewPort.y)
 		{
 			return false;
@@ -322,10 +304,9 @@ namespace TEN::Renderer
 	{
 		// FIXME: This is an urgent hack to fix stack overflow crashes.
 		// See https://github.com/MontyTRC89/TombEngine/issues/947 for details.
-		// NOTE by MontyTRC: I'd keep this as a failsafe solution for 0.00000001% of cases we could have problems
-
+		// NOTE by MontyTRC: I'd keep this as a failsafe solution for 0.00000001% of cases we could have problems.
 		int stackSize = (int)_visitedRoomsStack.size();
-		int stackMinIndex = std::max(0, int(stackSize - 5));
+		int stackMinIndex = std::max(0, stackSize - 5);
 
 		for (int i = stackSize - 1; i >= stackMinIndex; i--)
 		{
@@ -335,8 +316,8 @@ namespace TEN::Renderer
 				return;
 			}
 		}
-		
-		static constexpr int MAX_SEARCH_DEPTH = 64;
+
+		constexpr auto MAX_SEARCH_DEPTH = 64;
 		if (_rooms[to].Visited && count > MAX_SEARCH_DEPTH)
 		{
 			TENLog(
@@ -389,12 +370,11 @@ namespace TEN::Renderer
 				door->CameraToDoor.Normalize();
 			}
 
-			// IMPORTANT: dot = 0 would generate ambiguity becase door could be traversed in both directions, potentially 
+			// IMPORTANT: dot = 0 would generate ambiguity because the door could be traversed in both directions, potentially
 			// generating endless loops. We need to exclude this.
-
 			if (door->DotProduct == FLT_MAX)
 			{
-				door->DotProduct = 
+				door->DotProduct =
 					door->Normal.x * door->CameraToDoor.x +
 					door->Normal.y * door->CameraToDoor.y +
 					door->Normal.z * door->CameraToDoor.z;
@@ -402,7 +382,7 @@ namespace TEN::Renderer
 			}
 
 			// Portal faces away from the camera: it stays hidden for the whole frame.
-			if (door->DotProduct < 0)
+			if (door->DotProduct < 0.0f)
 			{
 				door->InvisibleFromCamera = true;
 				continue;
@@ -420,7 +400,6 @@ namespace TEN::Renderer
 	// Must run before the moveables are collected, as they test the mirror state of rooms.
 	void Renderer::CollectMirrors(RenderView& renderView)
 	{
-		// Collect mirrors first because they are needed while collecting moveables.
 		for (const auto& mirror : g_Level.Mirrors)
 		{
 			// TODO: Avoid LaraItem global.
@@ -459,8 +438,8 @@ namespace TEN::Renderer
 		rendererItem.IsCollected = true;
 	}
 
-	// Spheres come from the renderer item transforms, so FetchItemPose must have run for the item this frame.
-	// Checks if the frustum of the camera intersects any mesh sphere of an item.
+	// Checks if the frustum of the camera intersects any mesh sphere of an item. Spheres come from the renderer item
+	// transforms, so FetchItemPose must have run for the item this frame.
 	bool Renderer::IsItemInFrustum(int itemNumber, RenderView& renderView)
 	{
 		BoundingSphere spheres[BONE_COUNT_MAX];
@@ -530,7 +509,7 @@ namespace TEN::Renderer
 			newItem.World = worldMatrix;
 			FetchItemPose(item, newItem);
 
-			// Disable interpolation either when renderer slot or item slot has flag. 
+			// Disable interpolation either when renderer slot or item slot has flag.
 			// Renderer slot has no interpolation flag set in case it is fetched for the first time (e.g. item first time in frustum).
 			newItem.DisableInterpolation = item.DisableInterpolation || newItem.DisableInterpolation;
 
@@ -546,29 +525,28 @@ namespace TEN::Renderer
 
 				// Otherwise all frames until next ControlPhase will not be interpolated.
 				newItem.DisableInterpolation = false;
-				
+
 				for (int j = 0; j < BONE_COUNT_MAX; j++)
 					newItem.PrevAnimationTransforms[j] = newItem.AnimationTransforms[j];
 			}
 
-			// Force interpolation only for player in player freeze mode.
+			// Fraction of the current game tick elapsed at render time. Interpolation is forced only for the player in
+			// player freeze mode.
 			bool forceValue = g_GameFlow->CurrentFreezeMode == FreezeMode::Player && item.ObjectNumber == ID_LARA;
-			// Fraction of the current game tick elapsed at render time; forceValue is true when the player is frozen but must keep interpolating.
 			float interpFactor = g_FrameClock.GetInterpolationFactor(forceValue);
 
 			newItem.InterpolatedPosition = Vector3::Lerp(newItem.PrevPosition, newItem.Position, interpFactor);
 			newItem.InterpolatedWorld = Matrix::Lerp(newItem.PrevWorld, newItem.World, interpFactor);
-			
+
 			for (int j = 0; j < BONE_COUNT_MAX; j++)
-				newItem.InterpolatedAnimationTransforms[j] = Matrix::Lerp(newItem.PrevAnimationTransforms[j], newItem.AnimationTransforms[j], g_FrameClock.GetInterpolationFactor(forceValue));
+				newItem.InterpolatedAnimationTransforms[j] = Matrix::Lerp(newItem.PrevAnimationTransforms[j], newItem.AnimationTransforms[j], interpFactor);
 
 			// Clip object by frustum only if it does not cast shadows and is not in mirror room, otherwise disappearing
 			// shadows or reflections may be seen if object gets out of frustum.
 			bool inFrustum = (isRoomReflected || rendererObject.ShadowType != ShadowMode::None || IsItemInFrustum(itemNumber, renderView));
 
-			// NOTE: now at least positions and animations are updated,
-			// because even off-screen the correct position is required 
-			// by GetJointPosition functions and similars
+			// NOTE: Positions and animations are updated above even for culled items, because GetJointPosition and
+			// similar functions need them off-screen too.
 			if (!inFrustum)
 				continue;
 
@@ -579,8 +557,8 @@ namespace TEN::Renderer
 		}
 	}
 
-	// Effect slots are indexed by item number, so the Prev* state survives across frames until SaveOldState.
-	// Collects an item carrying FX data as a single-mesh effect of the room.
+	// Collects an item carrying FX data as a single-mesh effect of the room. Effect slots are indexed by item number,
+	// so the Prev* state survives across frames until SaveOldState.
 	void Renderer::CollectEffect(int itemNumber, RendererRoom& room)
 	{
 		const auto& item = g_Level.Items[itemNumber];
@@ -677,11 +655,6 @@ namespace TEN::Renderer
 				rendererStatic.CachedRoomLights = cachedRoomLights;
 			}
 
-			if (renderView.SortedStaticsToDraw.find(rendererStatic.ObjectNumber) == renderView.SortedStaticsToDraw.end())
-			{
-				auto rendererStatics = std::vector<RendererStatic*>{};
-				renderView.SortedStaticsToDraw.insert(std::pair<int, std::vector<RendererStatic*>>(rendererStatic.ObjectNumber, std::vector<RendererStatic*>()));
-			}
 			renderView.SortedStaticsToDraw[rendererStatic.ObjectNumber].push_back(&rendererStatic);
 		}
 	}
@@ -695,8 +668,7 @@ namespace TEN::Renderer
 		if (_rooms.size() <= roomNumber)
 			return;
 
-		// Now collect lights from dynamic list and from rooms
-		std::vector<RendererLightNode> tempLights;
+		auto tempLights = std::vector<RendererLightNode>{};
 		tempLights.reserve(MAX_LIGHTS_DRAW);
 
 		auto& room = _rooms[roomNumber];
@@ -704,7 +676,7 @@ namespace TEN::Renderer
 		RendererLight* brightestLight = nullptr;
 		float brightest = 0.0f;
 
-		// Dynamic lights have the priority
+		// Dynamic lights have the priority.
 		for (auto& light : _dynamicLights[_dynamicLightList])
 		{
 			if (!isDynamicIncluded)
@@ -712,11 +684,11 @@ namespace TEN::Renderer
 
 			float distSqr = Vector3::DistanceSquared(pos, light.Position);
 
-			// Collect only lights nearer than 20 sectors
+			// Collect only lights nearer than 20 blocks.
 			if (distSqr >= SQUARE(BLOCK(20)))
 				continue;
 
-			// Check the out radius
+			// Check out radius.
 			if (distSqr > SQUARE(light.Out + radius))
 				continue;
 
@@ -747,8 +719,8 @@ namespace TEN::Renderer
 				{
 					auto& light = currentRoom.Lights[j];
 
-					float intensity = 0;
-					float dist = 0;
+					float intensity = 0.0f;
+					float dist = 0.0f;
 
 					// Check only lights different from sun.
 					if (light.Type == LightType::Sun)
@@ -808,7 +780,7 @@ namespace TEN::Renderer
 					}
 					else
 					{
-						// Invalid light type.
+						// Other light types (fog bulbs) do not light objects.
 						continue;
 					}
 
@@ -827,7 +799,7 @@ namespace TEN::Renderer
 				tempLights.push_back(node);
 		}
 
-		// Sort lights.
+		// Dynamic lights first, then by decreasing intensity.
 		if (tempLights.size() > MAX_LIGHTS_PER_ITEM)
 		{
 			std::sort(tempLights.begin(), tempLights.end(), [](const RendererLightNode& a, const RendererLightNode& b)
@@ -836,14 +808,13 @@ namespace TEN::Renderer
 			});
 		}
 
-		// Put actual lights in provided vector.
 		outputLights->clear();
 
-		// Add brightest ligh, if collecting shadow light is specified, even if it's far in range.
+		// Add brightest light, if collecting shadow light is specified, even if it's far in range.
 		if (prioritizeShadowLight && brightestLight)
 			outputLights->push_back(brightestLight);
 
-		// Add max 8 lights per item, including shadow light for player eventually.
+		// Add at most MAX_LIGHTS_PER_ITEM lights, including the shadow light.
 		for (auto& l : tempLights)
 		{
 			if (prioritizeShadowLight && brightestLight == l.Light)
@@ -859,7 +830,7 @@ namespace TEN::Renderer
 	// Picks the shadow casting light of the frame: the brightest shadow light near the camera, if shadows are enabled.
 	void Renderer::CollectLightsForCamera()
 	{
-		std::vector<RendererLight*> lightsToDraw;
+		auto lightsToDraw = std::vector<RendererLight*>{};
 		CollectLights(Vector3(Camera.pos.x, Camera.pos.y, Camera.pos.z), CAMERA_LIGHT_COLLECTION_RADIUS, Camera.pos.RoomNumber, NO_VALUE, true, false, nullptr, &lightsToDraw);
 
 		if (g_Configuration.ShadowType != ShadowMode::None && !lightsToDraw.empty() && lightsToDraw.front()->CastShadows)
@@ -870,8 +841,8 @@ namespace TEN::Renderer
 		{
 			_shadowLight = nullptr;
 		}
-	}	
-	
+	}
+
 	// Collects the room lights around an effect or an item into its own light list. Dynamic lights are excluded because
 	// they reach these objects through the light clusters of the scene renderer.
 	void Renderer::CollectLightsForEffect(short roomNumber, RendererEffect* effect)
@@ -885,11 +856,10 @@ namespace TEN::Renderer
 	}
 
 	// Blends the ambient light of an item from its previous room to the current one after a room change.
-	void Renderer::CalculateLightFades(RendererItem *item)
+	void Renderer::CalculateLightFades(RendererItem* item)
 	{
-		ItemInfo* nativeItem = &g_Level.Items[item->ItemNumber];
+		auto* nativeItem = &g_Level.Items[item->ItemNumber];
 
-		// Interpolate ambient light between rooms
 		if (item->PrevRoomNumber == NO_VALUE)
 		{
 			item->PrevRoomNumber = nativeItem->RoomNumber;
@@ -909,7 +879,9 @@ namespace TEN::Renderer
 		}
 
 		if (item->PrevRoomNumber == NO_VALUE || item->LightFade == 1.0f)
+		{
 			item->AmbientLight = _rooms[nativeItem->RoomNumber].AmbientLight;
+		}
 		else
 		{
 			auto prev = _rooms[item->PrevRoomNumber].AmbientLight;
@@ -927,7 +899,7 @@ namespace TEN::Renderer
 		if (_rooms.size() <= roomNumber)
 			return;
 
-		RendererRoom& room = _rooms[roomNumber];
+		auto& room = _rooms[roomNumber];
 
 		room.Decals.clear();
 
@@ -943,9 +915,9 @@ namespace TEN::Renderer
 
 			if (!decalInRoom)
 			{
-				for (auto j : decal.Neighbors)
+				for (int neighborNumber : decal.Neighbors)
 				{
-					if (j == roomNumber)
+					if (neighborNumber == roomNumber)
 					{
 						decalInRoom = true;
 						break;
@@ -968,42 +940,30 @@ namespace TEN::Renderer
 	}
 
 	// Adds the dynamic lights intersecting the room bounds to the room and to the view light list.
-	void Renderer::CollectLightsForRoom(short roomNumber, RenderView &renderView)
+	void Renderer::CollectLightsForRoom(short roomNumber, RenderView& renderView)
 	{
 		if (_rooms.size() <= roomNumber)
 			return;
 
-		RendererRoom& room = _rooms[roomNumber];
-		RoomData* r = &g_Level.Rooms[roomNumber];
-		
-		// Collect dynamic lights for rooms
+		auto& room = _rooms[roomNumber];
+
 		for (int i = 0; i < _dynamicLights[_dynamicLightList].size(); i++)
 		{
-			RendererLight* light = &_dynamicLights[_dynamicLightList][i];
+			auto* light = &_dynamicLights[_dynamicLightList][i];
 
-			// If no radius, ignore
 			if (light->Out == 0.0f)
-			{
 				continue;
-			}
 
 			// View light list is full.
 			if (renderView.LightsToDraw.size() >= NUM_LIGHTS_PER_BUFFER)
-			{
 				break;
-			}
 
-			// Light already on a list
+			// Light already in the list.
 			if (TEN::Utils::Contains(renderView.LightsToDraw, light))
-			{
 				continue;
-			}
 
-			// Light is not within room bounds
 			if (!room.BoundingBox.Intersects(light->BoundingSphere))
-			{
 				continue;
-			}
 
 			renderView.LightsToDraw.push_back(light);
 			room.LightsToDraw.push_back(light);
@@ -1017,8 +977,8 @@ namespace TEN::Renderer
 			item.IsCollected = false;
 	}
 
-	// Bone transforms are not saved here: previous bones come from the pose cache in FetchItemPose.
 	// Stores the current transforms of items, effects and statics as the previous state for interpolation.
+	// Bone transforms are not saved here: previous bones come from the pose cache in FetchItemPose.
 	void Renderer::SaveOldState()
 	{
 		for (auto& item : _items)

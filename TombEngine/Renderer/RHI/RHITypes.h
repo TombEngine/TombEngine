@@ -15,25 +15,25 @@ namespace TEN::Renderer::RHI
     class ITransferBuffer;
 
     // Limits per pipeline or per shader stage.
-    constexpr auto MAX_COLOR_TARGETS      = 4;
-    constexpr auto MAX_VERTEX_BUFFERS     = 4;
-    constexpr auto MAX_VERTEX_ATTRIBUTES  = 16;
-    constexpr auto MAX_UNIFORM_SLOTS      = 4;  // Uniform blocks per stage, as in SDL GPU.
-    constexpr auto MAX_SAMPLER_SLOTS      = 16; // Texture and sampler pairs per stage.
-    constexpr auto MAX_STORAGE_SLOTS      = 8;  // Storage buffers per stage, and read-write resources per compute pass.
+    constexpr auto MAX_COLOR_TARGETS     = 4;
+    constexpr auto MAX_VERTEX_BUFFERS    = 4;
+    constexpr auto MAX_VERTEX_ATTRIBUTES = 16;
+    constexpr auto MAX_UNIFORM_SLOTS     = 4;  // Uniform blocks per stage, as in SDL GPU.
+    constexpr auto MAX_SAMPLER_SLOTS     = 16; // Texture and sampler pairs per stage.
+    constexpr auto MAX_STORAGE_SLOTS     = 8;  // Storage buffers per stage, and read-write resources per compute pass.
 
     // Vulkan, Direct3D12 and Metal run through SDL GPU.
     enum class GraphicsApi
     {
         None,
-        DirectX11,
+        Direct3D11,
         Vulkan,
         Direct3D12,
         OpenGL,
         Metal
     };
 
-    // Shader binary formats written by CompileShaders.ps1: DXBC (FXC) for DX11, SPIR-V for Vulkan,
+    // Shader binary formats written by CompileShaders.ps1: DXBC (FXC) for D3D11, SPIR-V for Vulkan,
     // DXIL for Direct3D 12, GLSL (SPIRV-Cross) for OpenGL and MSL source (SPIRV-Cross) for Metal.
     enum class ShaderFormat
     {
@@ -277,7 +277,7 @@ namespace TEN::Renderer::RHI
     struct BufferDesc
     {
         int          Size   = 0;
-        int          Stride = 0; // Element size of storage buffers, required by DX11 structured buffers.
+        int          Stride = 0; // Element size of storage buffers, required by D3D11 structured buffers.
         unsigned int Usage  = 0; // BufferUsage flags.
         std::string  Name   = {}; // Debug name shown by graphics debuggers.
     };
@@ -287,7 +287,7 @@ namespace TEN::Renderer::RHI
     struct TextureDesc
     {
         TextureType  Type          = TextureType::Texture2D;
-        PixelFormat       Format        = PixelFormat::RGBA8Unorm;
+        PixelFormat  Format        = PixelFormat::RGBA8Unorm;
         int          Width         = 1;
         int          Height        = 1;
         int          DepthOrLayers = 1; // Depth of 3D textures, layer count of arrays; 6 for cube maps.
@@ -306,7 +306,7 @@ namespace TEN::Renderer::RHI
         AddressMode AddressU      = AddressMode::Repeat;
         AddressMode AddressV      = AddressMode::Repeat;
         AddressMode AddressW      = AddressMode::Repeat;
-        int         MaxAnisotropy = 1;     // Above 1, anisotropic filtering replaces the filters on DX11 and OpenGL.
+        int         MaxAnisotropy = 1;     // Above 1, anisotropic filtering replaces the filters on D3D11 and OpenGL.
         bool        EnableCompare = false; // Comparison sampler for shadow maps (TEN_PS_COMPARISON_TEXTURE).
         CompareOp   Compare       = CompareOp::LessOrEqual;
         float       MipLodBias    = 0.0f;
@@ -315,8 +315,8 @@ namespace TEN::Renderer::RHI
         std::string Name          = {};
     };
 
-    // Resource counts must match the shader exactly; the shader compiler step writes them
-    // into the shader manifest, so callers normally fill this from ShaderLibrary.
+    // Resource counts must match the shader exactly; CompileShaders.ps1 writes them into the .meta file of each
+    // shader, so callers normally get this filled by LoadShader (ShaderLibrary.h).
     struct ShaderDesc
     {
         ShaderStage                Stage               = ShaderStage::Vertex;
@@ -329,10 +329,10 @@ namespace TEN::Renderer::RHI
         int                        NumUniformBuffers   = 0;
         int                        NumRWStorageTextures = 0; // Compute only.
         int                        NumRWStorageBuffers  = 0; // Compute only.
-        int                        ThreadCountX        = 1;  // Compute only.
-        int                        ThreadCountY        = 1;
-        int                        ThreadCountZ        = 1;
-        std::string                Name                = {};
+        int                        ThreadCountX         = 1; // Compute only.
+        int                        ThreadCountY         = 1;
+        int                        ThreadCountZ         = 1;
+        std::string                Name                 = {};
     };
 
     // One vertex buffer slot of a pipeline.
@@ -343,7 +343,7 @@ namespace TEN::Renderer::RHI
         VertexInputRate Rate   = VertexInputRate::Vertex;
     };
 
-    // DX11 matches attributes by semantic, SDL GPU by location. Shaders use TEXCOORD<Location>
+    // D3D11 matches attributes by semantic, SDL GPU by location. Shaders use TEXCOORD<Location>
     // for every attribute so both backends resolve the same layout.
     struct VertexAttribute
     {
@@ -368,7 +368,7 @@ namespace TEN::Renderer::RHI
         FillMode  Fill                 = FillMode::Solid;
         CullMode  Cull                 = CullMode::Back;
         FrontFace Front                = FrontFace::Clockwise; // Winding in Direct3D conventions, shared by every backend.
-        float     DepthBiasConstant    = 0.0f; // In units of the smallest depth difference; truncated to an integer on DX11.
+        float     DepthBiasConstant    = 0.0f; // In units of the smallest depth difference; truncated to an integer on D3D11.
         float     DepthBiasSlope       = 0.0f;
         float     DepthBiasClamp       = 0.0f; // Ignored on OpenGL.
         bool      EnableDepthBias      = false;
@@ -407,8 +407,8 @@ namespace TEN::Renderer::RHI
     // Format and blending of one color attachment of a graphics pipeline.
     struct ColorTargetDesc
     {
-        PixelFormat     Format = PixelFormat::RGBA8Unorm;
-        BlendState Blend  = {};
+        PixelFormat Format = PixelFormat::RGBA8Unorm;
+        BlendState  Blend  = {};
     };
 
     // Formats and sample count must match the targets of the render passes the pipeline is used in.
@@ -422,7 +422,7 @@ namespace TEN::Renderer::RHI
         DepthStencilState DepthStencil                    = {};
         ColorTargetDesc   ColorTargets[MAX_COLOR_TARGETS] = {};
         int               NumColorTargets                 = 0;
-        PixelFormat            DepthFormat                     = PixelFormat::Unknown; // Unknown for passes without a depth target.
+        PixelFormat       DepthFormat                     = PixelFormat::Unknown; // Unknown for passes without a depth target.
         int               SampleCount                     = 1;
         std::string       Name                            = {};
     };

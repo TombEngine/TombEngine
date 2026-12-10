@@ -13,12 +13,12 @@ namespace TEN::Renderer::Backend
     // filled, so the cloud animation it advanced is replayed unchanged.
     struct CloudLayerDraw
     {
-        int  Layer           = 0;     // 0 for cloud layer A, 1 for cloud layer B.
-        bool IsCleared       = false; // Inactive layer: its target is cleared and nothing is drawn.
-        bool IsHistoryReset  = false; // Cloud type change: the history target is cleared first.
-        bool IsRaymarched    = false;
-        bool IsHistoryUsed   = false; // Temporal reprojection: the target becomes the history before the raymarch.
-        bool IsAfterHorizons = false; // Bleed overlay drawn over the horizon meshes.
+        int  Layer              = 0;     // 0 for cloud layer A, 1 for cloud layer B.
+        bool IsCleared          = false; // Inactive layer: its target is cleared and nothing is drawn.
+        bool IsHistoryReset     = false; // Cloud type change: the history target is cleared first.
+        bool IsRaymarched       = false;
+        bool IsHistoryUsed      = false; // Temporal reprojection: the target becomes the history before the raymarch.
+        bool IsAfterHorizons    = false; // Bleed overlay drawn over the horizon meshes.
         bool IsOcclusionQueried = false; // The sun transmittance through the layer is read back for the lens flares.
 
         ConstantBuffers::CVolumetricCloudBuffer Uniforms = {};

@@ -1,7 +1,6 @@
 #include "framework.h"
 #include "Renderer/Renderer.h"
 
-#include "Scripting/Include/Flow/ScriptInterfaceFlowHandler.h"
 #include "Game/Animation/Animation.h"
 #include "Game/camera.h"
 #include "Game/collision/sphere.h"
@@ -13,6 +12,7 @@
 #include "Math/Math.h"
 #include "Renderer/Backend/SceneRenderer.h"
 #include "Renderer/Scene/RenderView.h"
+#include "Scripting/Include/Flow/ScriptInterfaceFlowHandler.h"
 #include "Specific/clock.h"
 #include "Specific/configuration.h"
 #include "Specific/EngineMain.h"
@@ -23,46 +23,32 @@ using namespace TEN::Animation;
 using namespace TEN::Collision::Sphere;
 using namespace TEN::Math;
 
-extern GameConfiguration g_Configuration;
-extern ScriptInterfaceFlowHandler *g_GameFlow;
-
 // Animation and query helpers: bone matrices of menu objects, skeleton bind poses, camera matrices, room flips, mesh
 // spheres, frame rate and pacing, screen projection and display item bounds.
 
 namespace TEN::Renderer
 {
-
 	// Walks the bone tree and computes the transforms of the bones of a renderer object selected by mask from an animation
 	// frame, optionally blended with the previous animation. Used for objects of the menus; items are posed by the game.
 	void Renderer::UpdateAnimation(RendererObject& rendererObject, const FrameData& frame, int mask, bool useObjectWorldRotation,
 								   const MoveableAnimBlendData* blend, const RootMotionData* rootMotionOffset)
 	{
+		// Bones are pushed after their parent on the stack, so a parent transform is always computed before its children.
 		auto bones = std::array<RendererBone*, BONE_COUNT_MAX>{};
 		int nextBoneID = 0;
-
-		// Push skeleton.
 		bones[nextBoneID++] = rendererObject.Skeleton;
 
-		// Bones are pushed after their parent on the stack, so a parent transform is always computed before its children.
 		auto* transforms = rendererObject.AnimationTransforms.data();
+		float blendAlpha = (blend != nullptr) ? blend->GetAlpha() : 0.0f;
 
-		// Compute blend alpha.
-		float blendAlpha = 0.0f;
-		if (blend != nullptr)
-		{
-			blendAlpha = blend->GetAlpha();
-		}
-
-		// Run through bone hierarchy.
 		while (nextBoneID != 0)
 		{
-			// Pop last bone in stack.
 			auto* bone = bones[--nextBoneID];
 
 			// Bone is nullptr; return early. NOTE: Avoids inventory crash.
 			if (bone == nullptr)
 				return;
-			
+
 			// Bad data; return early.
 			if (frame.BoneOrientations.size() <= bone->Index)
 			{
@@ -74,7 +60,6 @@ namespace TEN::Renderer
 				return;
 			}
 
-			// Animate bone.
 			// Bones outside the mask keep their previous transform, but their children are still visited.
 			bool animateBone = (mask >> bone->Index) & 1;
 			if (animateBone)
@@ -96,7 +81,7 @@ namespace TEN::Renderer
 
 				auto translationMatrix = (bone == rendererObject.Skeleton) ? Matrix::CreateTranslation(rootPos) : Matrix::Identity;
 				auto extraRotMatrix = Matrix::CreateFromQuaternion(bone->ExtraRotation);
-				
+
 				if (useObjectWorldRotation)
 				{
 					auto scale = Vector3::Zero;
@@ -116,14 +101,13 @@ namespace TEN::Renderer
 					transforms[bone->Index] *= transforms[bone->Parent->Index];
 			}
 
-			// Push.
 			for (auto*& child : bone->Children)
 				bones[nextBoneID++] = child;
 		}
 	}
 
 	// Computes the global bind pose of every bone and its inverse, used for skinning.
-	void Renderer::BuildHierarchyRecursive(RendererObject *obj, RendererBone *node, RendererBone *parentNode)
+	void Renderer::BuildHierarchyRecursive(RendererObject* obj, RendererBone* node, RendererBone* parentNode)
 	{
 		node->GlobalTransform = node->Transform * parentNode->GlobalTransform;
 		obj->BindPoseTransforms[node->Index] = node->GlobalTransform.Invert();
@@ -135,7 +119,7 @@ namespace TEN::Renderer
 	}
 
 	// Entry point of the bind pose computation: seeds the skeleton root and walks its children.
-	void Renderer::BuildHierarchy(RendererObject *obj)
+	void Renderer::BuildHierarchy(RendererObject* obj)
 	{
 		obj->Skeleton->GlobalTransform = obj->Skeleton->Transform;
 		obj->BindPoseTransforms[obj->Skeleton->Index] = obj->Skeleton->GlobalTransform.Invert();
@@ -146,13 +130,13 @@ namespace TEN::Renderer
 	}
 
 	// Rebuilds the current game camera from the game camera state; a too short far view falls back to the default.
-	void Renderer::UpdateCameraMatrices(CAMERA_INFO *cam, float farView)
+	void Renderer::UpdateCameraMatrices(CAMERA_INFO* cam, float farView)
 	{
 		if (farView < TEN::CameraView::CAMERA_FAR_VIEW_MIN)
 			farView = TEN::CameraView::CAMERA_FAR_VIEW_DEFAULT;
 
 		_currentGameCamera = RenderView(cam, cam->Roll, cam->Fov, TEN::CameraView::CAMERA_NEAR_PLANE, farView, g_Configuration.ScreenWidth, g_Configuration.ScreenHeight);
-		_gameCamera        = RenderView(cam, cam->Roll, cam->Fov, TEN::CameraView::CAMERA_NEAR_PLANE, farView, g_Configuration.ScreenWidth, g_Configuration.ScreenHeight);
+		_gameCamera = RenderView(cam, cam->Roll, cam->Fov, TEN::CameraView::CAMERA_NEAR_PLANE, farView, g_Configuration.ScreenWidth, g_Configuration.ScreenHeight);
 	}
 
 	// Swaps the renderer data of two rooms for a flip map and invalidates cached static data.
@@ -173,13 +157,11 @@ namespace TEN::Renderer
 		{
 			if (_moveableObjects[GAME_OBJECT_ID::ID_LARA_SKIN].has_value())
 				return _moveableObjects[GAME_OBJECT_ID::ID_LARA_SKIN].value();
-			else
-				return _moveableObjects[GAME_OBJECT_ID::ID_LARA].value();
+
+			return _moveableObjects[GAME_OBJECT_ID::ID_LARA].value();
 		}
-		else
-		{
-			return _moveableObjects[id].value();
-		}
+
+		return _moveableObjects[id].value();
 	}
 
 	// World matrix of an item (scale, rotation, translation) corrected by the root motion of its animation.
@@ -230,14 +212,11 @@ namespace TEN::Renderer
 	// Writes up to maxCount mesh spheres of an item at its current pose without allocating, and returns their count.
 	int Renderer::GetSpheres(int itemNumber, BoundingSphere* spheres, int maxCount)
 	{
+		// Uses the transforms already stored in the renderer item slot, which is refreshed by FetchItemPose.
 		auto& itemToDraw = _items[itemNumber];
 		itemToDraw.ItemNumber = itemNumber;
 
-		// Uses the transforms already stored in the renderer item slot, which is refreshed by FetchItemPose.
 		const auto* nativeItem = &g_Level.Items[itemNumber];
-		if (nativeItem == nullptr)
-			return 0;
-
 		const auto& moveable = GetRendererObject(nativeItem->ObjectNumber);
 		auto worldMatrix = GetWorldMatrixForMoveable(*nativeItem);
 
@@ -266,8 +245,8 @@ namespace TEN::Renderer
 
 		if (obj.Id == GAME_OBJECT_ID::ID_LARA || obj.Id == GAME_OBJECT_ID::ID_LARA_SKIN)
 			return SkinningMode::Classic;
-		else
-			return SkinningMode::None;
+
+		return SkinningMode::None;
 	}
 
 	// Vulkan presents the latest frame on the window thread at vertical sync, so the game thread is not paced by it. Without

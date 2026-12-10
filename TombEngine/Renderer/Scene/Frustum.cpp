@@ -30,46 +30,46 @@ namespace TEN::Renderer
 		clip[14] = view._41 * projection._13 + view._42 * projection._23 + view._43 * projection._33 + view._44 * projection._43;
 		clip[15] = view._41 * projection._14 + view._42 * projection._24 + view._43 * projection._34 + view._44 * projection._44;
 
-		// This will extract the RIGHT side of the frustum.
-		frustum[1][0] = clip[3] - clip[0];
-		frustum[1][1] = clip[7] - clip[4];
-		frustum[1][2] = clip[11] - clip[8];
-		frustum[1][3] = clip[15] - clip[12];
+		// Right plane.
+		_planes[1][0] = clip[3] - clip[0];
+		_planes[1][1] = clip[7] - clip[4];
+		_planes[1][2] = clip[11] - clip[8];
+		_planes[1][3] = clip[15] - clip[12];
 		NormalizePlane(1);
 
-		// This will extract the LEFT side of the frustum.
-		frustum[0][0] = clip[3] + clip[0];
-		frustum[0][1] = clip[7] + clip[4];
-		frustum[0][2] = clip[11] + clip[8];
-		frustum[0][3] = clip[15] + clip[12];
+		// Left plane.
+		_planes[0][0] = clip[3] + clip[0];
+		_planes[0][1] = clip[7] + clip[4];
+		_planes[0][2] = clip[11] + clip[8];
+		_planes[0][3] = clip[15] + clip[12];
 		NormalizePlane(0);
 
-		// This will extract the BOTTOM side of the frustum.
-		frustum[2][0] = clip[3] + clip[1];
-		frustum[2][1] = clip[7] + clip[5];
-		frustum[2][2] = clip[11] + clip[9];
-		frustum[2][3] = clip[15] + clip[13];
+		// Bottom plane.
+		_planes[2][0] = clip[3] + clip[1];
+		_planes[2][1] = clip[7] + clip[5];
+		_planes[2][2] = clip[11] + clip[9];
+		_planes[2][3] = clip[15] + clip[13];
 		NormalizePlane(2);
 
-		// This will extract the TOP side of the frustum.
-		frustum[3][0] = clip[3] - clip[1];
-		frustum[3][1] = clip[7] - clip[5];
-		frustum[3][2] = clip[11] - clip[9];
-		frustum[3][3] = clip[15] - clip[13];
+		// Top plane.
+		_planes[3][0] = clip[3] - clip[1];
+		_planes[3][1] = clip[7] - clip[5];
+		_planes[3][2] = clip[11] - clip[9];
+		_planes[3][3] = clip[15] - clip[13];
 		NormalizePlane(3);
 
-		// This will extract the BACK side of the frustum.
-		frustum[4][0] = clip[3] + clip[2];
-		frustum[4][1] = clip[7] + clip[6];
-		frustum[4][2] = clip[11] + clip[10];
-		frustum[4][3] = clip[15] + clip[14];
+		// Back plane.
+		_planes[4][0] = clip[3] + clip[2];
+		_planes[4][1] = clip[7] + clip[6];
+		_planes[4][2] = clip[11] + clip[10];
+		_planes[4][3] = clip[15] + clip[14];
 		NormalizePlane(4);
 
-		// This will extract the FRONT side of the frustum.
-		frustum[5][0] = clip[3] - clip[2];
-		frustum[5][1] = clip[7] - clip[6];
-		frustum[5][2] = clip[11] - clip[10];
-		frustum[5][3] = clip[15] - clip[14];
+		// Front plane.
+		_planes[5][0] = clip[3] - clip[2];
+		_planes[5][1] = clip[7] - clip[6];
+		_planes[5][2] = clip[11] - clip[10];
+		_planes[5][3] = clip[15] - clip[14];
 		NormalizePlane(5);
 	}
 
@@ -78,7 +78,7 @@ namespace TEN::Renderer
 	{
 		for (unsigned int i = 0; i < 6; i++)
 		{
-			if (frustum[i][0] * position.x + frustum[i][1] * position.y + frustum[i][2] * position.z + frustum[i][3] <= -radius)
+			if (_planes[i][0] * position.x + _planes[i][1] * position.y + _planes[i][2] * position.z + _planes[i][3] <= -radius)
 				return false;
 		}
 
@@ -90,36 +90,37 @@ namespace TEN::Renderer
 	{
 		for (unsigned int i = 0; i < 6; i++)
 		{
-			if (frustum[i][0] * min.x + frustum[i][1] * min.y + frustum[i][2] * min.z + frustum[i][3] <= 0.0f &&
-				frustum[i][0] * max.x + frustum[i][1] * min.y + frustum[i][2] * min.z + frustum[i][3] <= 0.0f &&
-				frustum[i][0] * min.x + frustum[i][1] * max.y + frustum[i][2] * min.z + frustum[i][3] <= 0.0f &&
-				frustum[i][0] * max.x + frustum[i][1] * max.y + frustum[i][2] * min.z + frustum[i][3] <= 0.0f &&
-				frustum[i][0] * min.x + frustum[i][1] * min.y + frustum[i][2] * max.z + frustum[i][3] <= 0.0f &&
-				frustum[i][0] * max.x + frustum[i][1] * min.y + frustum[i][2] * max.z + frustum[i][3] <= 0.0f &&
-				frustum[i][0] * min.x + frustum[i][1] * max.y + frustum[i][2] * max.z + frustum[i][3] <= 0.0f &&
-				frustum[i][0] * max.x + frustum[i][1] * max.y + frustum[i][2] * max.z + frustum[i][3] <= 0.0f)
+			if (_planes[i][0] * min.x + _planes[i][1] * min.y + _planes[i][2] * min.z + _planes[i][3] <= 0.0f &&
+				_planes[i][0] * max.x + _planes[i][1] * min.y + _planes[i][2] * min.z + _planes[i][3] <= 0.0f &&
+				_planes[i][0] * min.x + _planes[i][1] * max.y + _planes[i][2] * min.z + _planes[i][3] <= 0.0f &&
+				_planes[i][0] * max.x + _planes[i][1] * max.y + _planes[i][2] * min.z + _planes[i][3] <= 0.0f &&
+				_planes[i][0] * min.x + _planes[i][1] * min.y + _planes[i][2] * max.z + _planes[i][3] <= 0.0f &&
+				_planes[i][0] * max.x + _planes[i][1] * min.y + _planes[i][2] * max.z + _planes[i][3] <= 0.0f &&
+				_planes[i][0] * min.x + _planes[i][1] * max.y + _planes[i][2] * max.z + _planes[i][3] <= 0.0f &&
+				_planes[i][0] * max.x + _planes[i][1] * max.y + _planes[i][2] * max.z + _planes[i][3] <= 0.0f)
 			{
 				return false;
 			}
 		}
+
 		return true;
 	}
 
 	void Frustum::NormalizePlane(int side)
 	{
-		float magnitude = sqrt(frustum[side][0] * frustum[side][0] + frustum[side][1] * frustum[side][1] + frustum[side][2] * frustum[side][2]);
+		float magnitude = sqrt(_planes[side][0] * _planes[side][0] + _planes[side][1] * _planes[side][1] + _planes[side][2] * _planes[side][2]);
 
 		if (magnitude > EPSILON)
 		{
-			frustum[side][0] /= magnitude;
-			frustum[side][1] /= magnitude;
-			frustum[side][2] /= magnitude;
-			frustum[side][3] /= magnitude;
+			_planes[side][0] /= magnitude;
+			_planes[side][1] /= magnitude;
+			_planes[side][2] /= magnitude;
+			_planes[side][3] /= magnitude;
 		}
 		else
 		{
 			// Degenerate plane: zero it out to avoid propagating NaNs.
-			frustum[side][0] = frustum[side][1] = frustum[side][2] = frustum[side][3] = 0.0f;
+			_planes[side][0] = _planes[side][1] = _planes[side][2] = _planes[side][3] = 0.0f;
 		}
 	}
 }

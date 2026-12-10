@@ -11,7 +11,7 @@ namespace TEN::Renderer
 	{
 	}
 
-	void RenderView::Clear() 
+	void RenderView::Clear()
 	{
 		RoomsToDraw.clear();
 		LightsToDraw.clear();
@@ -64,13 +64,13 @@ namespace TEN::Renderer
 		return projection;
 	}
 
-	RenderViewCamera::RenderViewCamera(const Vector3& pos, const Vector3& dir, const Vector3& up, int room, int width, int height, float fov, float n, float f) 
+	RenderViewCamera::RenderViewCamera(const Vector3& pos, const Vector3& dir, const Vector3& up, int room, int width, int height, float fov, float n, float f)
 	{
 		RoomNumber = room;
 		WorldPosition = pos;
 		WorldDirection = dir;
 		// Target is an arbitrary point along the direction; only the direction matters.
-		View = Matrix::CreateLookAt(pos, pos + dir * 10240, up);
+		View = Matrix::CreateLookAt(pos, pos + dir * 10240.0f, up);
 		float aspect = (float)width / (float)height;
 		Projection = Matrix::CreatePerspectiveFieldOfView(fov, aspect, n, f);
 		ViewProjection = View * Projection;

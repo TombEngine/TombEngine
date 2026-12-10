@@ -1,8 +1,8 @@
 // Shadow map ("Shadow map" in FRAME_PASSES, the first pass of the frame): the shadow casting objects are drawn into
 // the six faces of an omnidirectional cube map around the shadow light (point or spot), stored as a depth array of the
-// configured size and sampled with a comparison sampler. The scene pass samples it through the shadow uniforms, which also carry the frontend shadow
-// spheres. Skipped when shadows are disabled or no caster was collected,
-// and per face when the face holds no caster.
+// configured size and sampled with a comparison sampler. The scene pass samples it through the shadow uniforms, which
+// also carry the frontend shadow spheres. Skipped when shadows are disabled or no caster was collected, and per face
+// when the face holds no caster.
 
 #include "framework.h"
 #include "Renderer/Backend/SceneRenderer.h"
@@ -51,7 +51,8 @@ namespace TEN::Renderer::Backend
         return rect;
     }
 
-    // Shadow pixel shader of objects, the comparison sampler, the dummy shadow map and the shadow map of the default size.
+    // Shadow pixel shader of objects, the comparison sampler, the dummy shadow map and texture array, and the shadow map
+    // of the default size.
     bool SceneRenderer::CreateShadowResources()
     {
         _objectsShadowPixelShader = LoadShader(*_device, _shaderDirectory, "Objects", "PSShadow");
@@ -109,8 +110,8 @@ namespace TEN::Renderer::Backend
         return (_shadowMap != nullptr);
     }
 
-    // Shadow caster rules: the object must cast shadows, and with the player-only setting only objects
-    // marked for player shadows do.
+    // Shadow caster rules: the object must cast shadows, and with the player-only setting only objects marked for player
+    // shadows do.
     bool SceneRenderer::IsShadowCaster(int objectID) const
     {
         if (!_isShadowMapActive)
@@ -160,7 +161,8 @@ namespace TEN::Renderer::Backend
         return Vector4(bounds.Center.x, bounds.Center.y, bounds.Center.z, bounds.Radius + margin);
     }
 
-    // Bound the shadow spheres once per frame. The margin covers rounding when the shader evaluates a sphere.
+    // Bounding box of the blob shadow spheres, computed once per frame; left unset if any sphere is not finite. The
+    // margin covers rounding when the shader evaluates a sphere.
     static void SetBlobShadowBounds(GpuShadowUniforms& uniforms)
     {
         if (uniforms.SphereCount == 0)
@@ -276,8 +278,8 @@ namespace TEN::Renderer::Backend
         }
     }
 
-    // One pass per cube face that holds casters, with the instanced draws of the opaque and alpha tested shadow caster buckets.
-    // Each face writes the depth layer of the shadow map.
+    // One pass per cube face that holds casters, with the instanced draws of the opaque and alpha tested shadow caster
+    // buckets. Each face writes its depth layer of the shadow map.
     void SceneRenderer::RenderShadowMap(ICommandBuffer& commandBuffer)
     {
         if (!_shadowUniforms.CastShadows)

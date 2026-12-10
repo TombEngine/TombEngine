@@ -4,14 +4,12 @@
 #include <algorithm>
 #include <unordered_map>
 
-#include "Game/effects/hair.h"
 #include "Objects/game_object_ids.h"
 #include "Renderer/Scene/RenderView.h"
 #include "Renderer/Structures/RendererSortableObject.h"
 #include "Specific/configuration.h"
 #include "Specific/level.h"
 
-using namespace TEN::Effects::Hair;
 using namespace TEN::Renderer::Structures;
 
 // Transparent face ordering: CollectSortedBucket and CollectSortedSprite add sortable objects and per-polygon
@@ -79,63 +77,63 @@ namespace TEN::Renderer
 	static BlendMode GetSortedBlendMode(const RendererSortableObject& object)
 	{
 		return ((object.ObjectType == RendererObjectType::Sprite) ? object.Sprite->BlendMode : object.BlendMode);
-			}
+	}
 
 	// Identity of the draw group an object belongs to. Distance only matters for sprites, which
 	// group by texture within a depth band.
 	static GroupKey GetSortedGroupKey(const RendererSortableObject& object, int distance)
+	{
+		auto key = GroupKey{};
+
+		switch (object.ObjectType)
 		{
-			auto key = GroupKey{};
+		case RendererObjectType::Room:
+			key.Primary = object.Bucket;
+			break;
 
-			switch (object.ObjectType)
-			{
-			case RendererObjectType::Room:
-				key.Primary = object.Bucket;
-				break;
+		case RendererObjectType::Moveable:
+		case RendererObjectType::HairPrimary:
+		case RendererObjectType::HairSecondary:
+			key.Primary = object.Item;
+			key.Secondary = object.Bucket;
+			key.Extra = (unsigned long long)object.ObjectType;
+			break;
 
-			case RendererObjectType::Moveable:
-			case RendererObjectType::HairPrimary:
-			case RendererObjectType::HairSecondary:
-				key.Primary = object.Item;
-				key.Secondary = object.Bucket;
-				key.Extra = (unsigned long long)object.ObjectType;
-				break;
+		case RendererObjectType::Static:
+			key.Primary = object.Static;
+			key.Secondary = object.Bucket;
+			break;
 
-			case RendererObjectType::Static:
-				key.Primary = object.Static;
-				key.Secondary = object.Bucket;
-				break;
+		case RendererObjectType::Effect:
+			key.Primary = object.Effect;
+			key.Secondary = object.Bucket;
+			break;
 
-			case RendererObjectType::Effect:
-				key.Primary = object.Effect;
-				key.Secondary = object.Bucket;
-				break;
+		case RendererObjectType::MoveableAsStatic:
+			// No stable instance pointer exists for swarm objects: the world translation
+			// tells instances of the same mesh apart (e.g. two bats sharing buckets).
+			key.Primary = object.Bucket;
+			key.Extra =
+				((unsigned long long)(std::lround(object.World._41) & 0x1FFFFF)) |
+				((unsigned long long)(std::lround(object.World._42) & 0x1FFFFF) << 21) |
+				((unsigned long long)(std::lround(object.World._43) & 0x1FFFFF) << 42);
+			break;
 
-			case RendererObjectType::MoveableAsStatic:
-				// No stable instance pointer exists for swarm objects: the world translation
-				// tells instances of the same mesh apart (e.g. two bats sharing buckets).
-				key.Primary = object.Bucket;
-				key.Extra =
-					((unsigned long long)(std::lround(object.World._41) & 0x1FFFFF)) |
-					((unsigned long long)(std::lround(object.World._42) & 0x1FFFFF) << 21) |
-					((unsigned long long)(std::lround(object.World._43) & 0x1FFFFF) << 42);
-				break;
-
-			case RendererObjectType::Sprite:
-				key.Primary = object.Sprite->Sprite;
-				key.Extra =
+		case RendererObjectType::Sprite:
+			key.Primary = object.Sprite->Sprite;
+			key.Extra =
 				(unsigned long long)(unsigned int)(int)(distance / SPRITE_GROUP_DEPTH_BAND) |
 				((unsigned long long)object.Sprite->BlendMode << 32) |
-					((unsigned long long)object.Sprite->Type << 40) |
-					((unsigned long long)object.Sprite->renderType << 48) |
-					((unsigned long long)(object.Sprite->SoftParticle ? 1 : 0) << 56);
-				break;
+				((unsigned long long)object.Sprite->Type << 40) |
+				((unsigned long long)object.Sprite->renderType << 48) |
+				((unsigned long long)(object.Sprite->SoftParticle ? 1 : 0) << 56);
+			break;
 
-			default:
+		default:
 			key.Primary = &object;
-				key.Extra = (unsigned long long)object.ObjectType;
-				break;
-			}
+			key.Extra = (unsigned long long)object.ObjectType;
+			break;
+		}
 
 		return key;
 	}
@@ -384,8 +382,8 @@ namespace TEN::Renderer
 			const auto& polygon = view.TransparentPolygonsToDraw[i];
 			int clusterRank = clusterRanks[groups[objects[polygon.ObjectIndex].GroupIndex].Cluster];
 
-			auto invertedDistance = (unsigned int)(INT_MAX - std::max(polygon.Distance, 0));
 			// High bits hold the cluster rank, low bits the inverted distance, so farther polygons get smaller keys and draw first.
+			auto invertedDistance = (unsigned int)(INT_MAX - std::max(polygon.Distance, 0));
 			view.TransparentSortKeys[i].Key = ((unsigned long long)clusterRank << 32) | invertedDistance;
 			view.TransparentSortKeys[i].Index = i;
 		}
@@ -468,20 +466,20 @@ namespace TEN::Renderer
 				auto& object = view.TransparentObjectsToDraw[polygon.ObjectIndex];
 				auto key = GetSortedGroupKey(object, polygon.Distance);
 
-			auto [it, isNewGroup] = groupIndices.try_emplace(key, (int)groups.size());
-			if (isNewGroup)
-			{
-				auto& group = groups.emplace_back();
-				group.IsRoom = (object.ObjectType == RendererObjectType::Room);
+				auto [it, isNewGroup] = groupIndices.try_emplace(key, (int)groups.size());
+				if (isNewGroup)
+				{
+					auto& group = groups.emplace_back();
+					group.IsRoom = (object.ObjectType == RendererObjectType::Room);
 					group.CanInterleave = CanInterleaveObject(object);
 					group.BlendPriority = getBlendPriority(GetSortedBlendMode(object));
 
-				if (group.IsRoom)
-				{
-					auto slot = roomSlots.find(object.Room);
-					group.RoomSlot = (slot != roomSlots.end()) ? slot->second : (int)view.RoomsToDraw.size();
+					if (group.IsRoom)
+					{
+						auto slot = roomSlots.find(object.Room);
+						group.RoomSlot = (slot != roomSlots.end()) ? slot->second : (int)view.RoomsToDraw.size();
+					}
 				}
-			}
 
 				groupIndex = it->second;
 				lastObjectIndex = polygon.ObjectIndex;
@@ -593,5 +591,4 @@ namespace TEN::Renderer
 		entry.Distance = distance;
 		entry.ObjectIndex = objectIndex;
 	}
-
 }

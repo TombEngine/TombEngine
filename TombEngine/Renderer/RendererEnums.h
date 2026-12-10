@@ -14,6 +14,7 @@
 constexpr auto MAX_LINES_3D		= 16384;
 constexpr auto MAX_TRIANGLES_3D = 16384;
 
+// Fade step per frame of the intro image.
 constexpr auto FADE_FACTOR = 0.0625f;
 
 // Light limits: dynamic lights in the view light list, and lights per item.
@@ -32,16 +33,15 @@ constexpr auto ALPHA_BLEND_THRESHOLD = 1.0f - EPSILON;
 // Maximum bones of a moveable; sizes the per-item transform arrays.
 constexpr auto BONE_COUNT_MAX = 32;
 
+// Virtual 2D layout space, scaled to the screen; font sizes are relative to the reference size.
 constexpr auto DISPLAY_SPACE_RES = Vector2(800.0f, 600.0f);
 constexpr auto DISPLAY_SPACE_ASPECT = DISPLAY_SPACE_RES.x / DISPLAY_SPACE_RES.y;
 constexpr auto REFERENCE_FONT_SIZE = 35.0f;
 
-// Near/far planes for the display item virtual camera. These are intentionally tight to maximise
-// depth buffer precision and prevent z-fighting. Display items are typically rendered ~BLOCK(1)
-// from the camera; the far plane of BLOCK(10) is generous but avoids the catastrophic near/far
-// ratio (previously 1 000 000 : 1) that caused z-fighting between mesh faces.
-constexpr float DISPLAY_ITEM_NEAR_PLANE = 0.01f;
-constexpr float DISPLAY_ITEM_FAR_PLANE  = BLOCK(10);
+// Near and far planes of the display item camera, kept tight for depth buffer precision to avoid z-fighting between
+// mesh faces. Display items are typically rendered about BLOCK(1) from the camera.
+constexpr auto DISPLAY_ITEM_NEAR_PLANE = 0.01f;
+constexpr auto DISPLAY_ITEM_FAR_PLANE  = (float)BLOCK(10);
 
 // Classic sky layer plane: a grid of SKY_TILES_COUNT x SKY_TILES_COUNT tiles, SKY_SIZE wide.
 constexpr auto SKY_TILES_COUNT = 20;
@@ -72,11 +72,10 @@ enum class LightType
 	FogBulb = 4
 };
 
-// Blend modes of faces and sprites. Opaque, AlphaTest, Additive and Distortion are drawn in batches; the
-// other modes are depth sorted with the transparent faces.
+// Blend modes of faces and sprites. Opaque, AlphaTest, Additive, Distortion and FastAlphaBlend are drawn in batches;
+// the other modes are depth sorted with the transparent faces (see Renderer::IsSortedBlendMode).
 enum class BlendMode
 {
-	Unknown = -1,
 	Opaque = 0,
 	AlphaTest = 1,
 	Additive = 2,
@@ -92,15 +91,15 @@ enum class BlendMode
 	PremultipliedAlphaBlend = 13
 };
 
+// Values are uploaded directly as the skinning mode of the object uniforms; the vertex shader picks the world
+// transform path from it. Static is for instanced static meshes (no bones at all); the others are for moveables
+// where every vertex carries a BoneIndex.
 enum class SkinningMode
 {
-	// Values are uploaded directly as the skinning mode of the object uniforms; the vertex shader picks the
-	// world transform path from it. Static is for instanced static meshes (no bones at
-	// all); the others are for moveables where every vertex carries a BoneIndex.
-	Static  = 0, // No bones - use the per-instance Object.World directly.
-	None    = 1, // Rigid moveable - apply Bones[BoneIndex[0]] without blending.
-	Full    = 2, // Modern skinning - blend bone matrices.
-	Classic = 3, // Classic skinning - blend rotations as quaternions, keep the first bone translation.
+	Static  = 0, // No bones: use the per-instance Object.World directly.
+	None    = 1, // Rigid moveable: apply Bones[BoneIndex[0]] without blending.
+	Full    = 2, // Modern skinning: blend bone matrices.
+	Classic = 3, // Classic skinning: blend rotations as quaternions, keep the first bone translation.
 };
 
 // Which items cast shadows: none, only the player, or all items.
@@ -111,6 +110,7 @@ enum class ShadowMode
 	All
 };
 
+// Low is FXAA; Medium and High are SMAA presets.
 enum class AntialiasingMode
 {
 	None,
@@ -136,7 +136,7 @@ enum class RenderScaleMode
 enum class GraphicsBackend
 {
 	Default,
-	DirectX11,
+	Direct3D11,
 	Vulkan,
 	Direct3D12,
 	OpenGL,
@@ -211,12 +211,11 @@ enum class RendererObjectType
 {
 	Unknown,
 	Room,
-	RoomPolygon,
-	Moveable, 
+	Moveable,
 	Static,
 	Sprite,
-	MoveableAsStatic, // For rats, bats, spiders, beetles
-	Effect, // For items carrying FX data (body parts, projectiles)
+	MoveableAsStatic, // Swarm creatures such as rats, bats, spiders and beetles.
+	Effect,			  // Items carrying FX data (body parts, projectiles).
 	HairPrimary,
 	HairSecondary
 };

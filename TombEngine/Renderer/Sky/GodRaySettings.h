@@ -1,12 +1,7 @@
 #pragma once
 
-// ============================================================================
-// GodRaySettings.h - Runtime settings for lightweight screen-space god rays.
-//
-// God rays are driven automatically by the existing sun (lens flare) position
-// and volumetric cloud occlusion.  Only a small number of user-facing controls
-// are exposed; everything else self-adjusts each frame.
-// ============================================================================
+// Runtime settings of the screen-space god rays. The rays follow the lens flare sun and the volumetric cloud
+// occlusion automatically; only a few controls are exposed.
 
 namespace TEN::Renderer::GodRay
 {
@@ -14,12 +9,11 @@ namespace TEN::Renderer::GodRay
 	{
 		bool  Enabled         = true;
 
-		// --- User-facing controls (debug sliders) ---
-		float Length           = 0.779f;     // [0.05, 1.5]  max ray reach in UV space.
-		float Intensity        = 0.139f;     // [0.0,  3.0]  overall brightness multiplier.
-		float Decay            = 0.9433f;    // [0.90, 1.0]  per-sample exponential decay.
-		int   SampleCount      = 58;       // [16,   128]  radial sample count.
-		float Softness         = 3.0f;     // [0.1,  3.0]  sun-glow source falloff scale.
-		float AutoStrengthMix  = 1.0f;     // [0.0,  1.0]  blend between manual (0) and auto (1) strength.
+		float Length          = 0.779f;  // [0.05, 1.5] Max ray reach in UV space.
+		float Intensity       = 0.139f;  // [0.0, 3.0]  Overall brightness multiplier.
+		float Decay           = 0.9433f; // [0.90, 1.0] Per-sample exponential decay.
+		int   SampleCount     = 58;      // [16, 128]   Radial sample count.
+		float Softness        = 3.0f;    // [0.1, 3.0]  Sun glow source falloff scale.
+		float AutoStrengthMix = 1.0f;    // [0.0, 1.0]  Blend between manual (0) and automatic (1) strength.
 	};
 }

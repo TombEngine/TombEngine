@@ -16,6 +16,7 @@ namespace TEN::Renderer::Backend
         return std::chrono::duration<float, std::milli>(end - start).count();
     }
 
+    // Display name of a draw category on the statistics page.
     const char* GetDrawCategoryName(DrawCategory category)
     {
         constexpr const char* NAMES[] =
@@ -82,7 +83,7 @@ namespace TEN::Renderer::Backend
         if (_device == nullptr)
             return info;
 
-        constexpr const char* BACKEND_NAMES[] = { "None", "DirectX 11", "Vulkan", "Direct3D 12", "OpenGL", "Metal" };
+        constexpr const char* BACKEND_NAMES[] = { "None", "Direct3D 11", "Vulkan", "Direct3D 12", "OpenGL", "Metal" };
         int backend = (int)_device->GetBackend();
         info.Backend = (backend >= 0 && backend < (int)std::size(BACKEND_NAMES)) ? BACKEND_NAMES[backend] : "Unknown";
         info.DeviceName = _device->GetDeviceName();
@@ -100,8 +101,8 @@ namespace TEN::Renderer::Backend
     }
 
     // GPU pass timings averaged over 60 frames, about a second; SDL GPU measures them only while requested. Calling
-    // this every frame keeps the measurement on (see FinishFrame).
-    // Without isRequested the timings are only read: benchmarks measure them unless nogputiming disables it.
+    // this every frame keeps the measurement on (see FinishFrame). Without isRequested the timings are only read:
+    // benchmarks measure them unless nogputiming disables it.
     const std::vector<GpuTiming>& SceneRenderer::SampleGpuTimings(bool isRequested)
     {
         constexpr auto SAMPLE_INTERVAL = 60;

@@ -1,6 +1,5 @@
 #include "framework.h"
-#include "Renderer/RHI/DirectX11/DX11Device.h"
-#include "Renderer/RHI/MemoryTracker.h"
+#include "Renderer/RHI/Direct3D11/D3D11Device.h"
 
 #ifdef SDL_PLATFORM_WIN32
 
@@ -8,6 +7,7 @@
 #include <dxgi1_6.h>
 #include <wrl/client.h>
 
+#include "Renderer/RHI/MemoryTracker.h"
 #include "Specific/trutils.h"
 
 using Microsoft::WRL::ComPtr;
@@ -18,13 +18,14 @@ using Microsoft::WRL::ComPtr;
 // read-write resources are u0 onwards. Uniforms go to a ring bound by offset (D3D11.1) or to one buffer per slot.
 // Fences are event queries, GPU timings come from timestamp queries, and presentation runs on any thread.
 
-namespace TEN::Renderer::RHI::DirectX11
+namespace TEN::Renderer::RHI::Direct3D11
 {
-    constexpr auto UNIFORM_BUFFER_SIZE    = 16384;
+    constexpr auto UNIFORM_BUFFER_SIZE    = 16384;           // Largest uniform push; also the size of each slot buffer.
     constexpr auto UNIFORM_RING_SIZE      = 4 * 1024 * 1024; // Uniform pushes of the D3D11.1 path; wraps with a discard.
     constexpr auto UNIFORM_RING_ALIGNMENT = 256;             // Constant buffer offsets are multiples of 16 constants.
+    constexpr auto SHADER_STAGE_COUNT     = 3;               // Vertex, pixel and compute, indexed by ShaderStage.
     constexpr auto SWAPCHAIN_BUFFER_COUNT = 2;
-    constexpr auto MAX_SRV_SLOTS         = 32;
+    constexpr auto MAX_SRV_SLOTS          = 32;              // Shader resource slots unbound when a pass begins.
 
     // Maps RHI pixel formats to DXGI. Depth formats map to their DSV format; unsupported values give UNKNOWN.
     static DXGI_FORMAT ToDXGI(PixelFormat format)
@@ -234,14 +235,14 @@ namespace TEN::Renderer::RHI::DirectX11
     }
 
     // Buffer with optional views: Srv for storage reads in shaders, Uav when compute shaders write it.
-    class DX11Buffer : public IBuffer
+    class D3D11Buffer : public IBuffer
     {
     public:
-        ComPtr<ID3D11Buffer>              Handle = nullptr;
-        ComPtr<ID3D11ShaderResourceView>  Srv    = nullptr;
-        ComPtr<ID3D11UnorderedAccessView> Uav    = nullptr;
-        int                               Size   = 0;
-        unsigned int                      Usage  = 0;
+        ComPtr<ID3D11Buffer>              Handle     = nullptr;
+        ComPtr<ID3D11ShaderResourceView>  Srv        = nullptr;
+        ComPtr<ID3D11UnorderedAccessView> Uav        = nullptr;
+        int                               Size       = 0;
+        unsigned int                      Usage      = 0;
         MemoryAllocation                  Allocation = {};
 
         int          GetSize() const override { return Size; }
@@ -249,13 +250,13 @@ namespace TEN::Renderer::RHI::DirectX11
     };
 
     // Texture resource of any dimension. Srv is only created for sampled textures and Uav for compute writes.
-    class DX11Texture : public ITexture
+    class D3D11Texture : public ITexture
     {
     public:
-        ComPtr<ID3D11Resource>            Handle = nullptr;
-        ComPtr<ID3D11ShaderResourceView>  Srv    = nullptr;
-        ComPtr<ID3D11UnorderedAccessView> Uav    = nullptr;
-        TextureDesc                       Desc   = {};
+        ComPtr<ID3D11Resource>            Handle     = nullptr;
+        ComPtr<ID3D11ShaderResourceView>  Srv        = nullptr;
+        ComPtr<ID3D11UnorderedAccessView> Uav        = nullptr;
+        TextureDesc                       Desc       = {};
         MemoryAllocation                  Allocation = {};
 
         // Views for each (mip, layer) used as a target, created on first use.
@@ -265,14 +266,14 @@ namespace TEN::Renderer::RHI::DirectX11
         const TextureDesc& GetDesc() const override { return Desc; }
     };
 
-    class DX11Sampler : public ISampler
+    class D3D11Sampler : public ISampler
     {
     public:
         ComPtr<ID3D11SamplerState> Handle = nullptr;
     };
 
     // Only the object matching Desc.Stage is created. The bytecode is kept because input layouts are validated against the vertex shader signature.
-    class DX11Shader : public IShader
+    class D3D11Shader : public IShader
     {
     public:
         ComPtr<ID3D11VertexShader>  VertexShader  = nullptr;
@@ -284,8 +285,8 @@ namespace TEN::Renderer::RHI::DirectX11
         const ShaderDesc& GetDesc() const override { return Desc; }
     };
 
-    // D3D11 has no monolithic pipeline object: this bundles the shaders and state objects, applied together by DX11RenderPass::BindPipeline.
-    class DX11GraphicsPipeline : public IGraphicsPipeline
+    // D3D11 has no monolithic pipeline object: this bundles the shaders and state objects, applied together by D3D11RenderPass::BindPipeline.
+    class D3D11GraphicsPipeline : public IGraphicsPipeline
     {
     public:
         ComPtr<ID3D11VertexShader>      VertexShader = nullptr;
@@ -305,16 +306,16 @@ namespace TEN::Renderer::RHI::DirectX11
     };
 
     // Compute shader plus the first t register used by its storage buffers.
-    class DX11ComputePipeline : public IComputePipeline
+    class D3D11ComputePipeline : public IComputePipeline
     {
     public:
         ComPtr<ID3D11ComputeShader> Shader            = nullptr;
         int                         StorageBufferBase = 0;
     };
 
-    // DX11 copies upload data at call time, so a transfer buffer is plain CPU memory. A download lands in a staging
+    // D3D11 copies upload data at call time, so a transfer buffer is plain CPU memory. A download lands in a staging
     // texture first and is copied into the memory when the buffer is mapped, so it does not wait for the GPU earlier.
-    class DX11TransferBuffer : public ITransferBuffer
+    class D3D11TransferBuffer : public ITransferBuffer
     {
     public:
         std::vector<unsigned char> Data           = {};
@@ -328,7 +329,7 @@ namespace TEN::Renderer::RHI::DirectX11
     };
 
     // An event query ended after the submitted work; it reports completion once the GPU reaches it.
-    class DX11Fence : public IFence
+    class D3D11Fence : public IFence
     {
     public:
         ComPtr<ID3D11Query> Query = nullptr;
@@ -337,28 +338,44 @@ namespace TEN::Renderer::RHI::DirectX11
     // Null-tolerant accessors: a null binding unbinds the slot, which is how unused slots are cleared.
     static ID3D11ShaderResourceView* GetSrv(ITexture* texture)
     {
-        return (texture != nullptr) ? ((DX11Texture*)texture)->Srv.Get() : nullptr;
+        return (texture != nullptr) ? ((D3D11Texture*)texture)->Srv.Get() : nullptr;
     }
 
     static ID3D11ShaderResourceView* GetSrv(IBuffer* buffer)
     {
-        return (buffer != nullptr) ? ((DX11Buffer*)buffer)->Srv.Get() : nullptr;
+        return (buffer != nullptr) ? ((D3D11Buffer*)buffer)->Srv.Get() : nullptr;
     }
 
     static ID3D11SamplerState* GetHandle(ISampler* sampler)
     {
-        return (sampler != nullptr) ? ((DX11Sampler*)sampler)->Handle.Get() : nullptr;
+        return (sampler != nullptr) ? ((D3D11Sampler*)sampler)->Handle.Get() : nullptr;
     }
 
-    class DX11CommandBuffer;
+    // Texture and sampler of a binding share the same register index (tN and sN).
+    static void GetSamplerBindings(const TextureSamplerBinding* bindings, int count, ID3D11ShaderResourceView** views, ID3D11SamplerState** samplers)
+    {
+        for (int i = 0; i < count; i++)
+        {
+            views[i] = GetSrv(bindings[i].Texture);
+            samplers[i] = GetHandle(bindings[i].Sampler);
+        }
+    }
 
-    // Timestamp queries around the outermost debug group (the frame) and the groups directly inside it.
-    // Results are read a few frames later without stalling; frames still pending when their slot is reused are dropped.
-    // Per-frame GPU timing. Each frame slot owns a disjoint query covering all its timestamp pairs; a ring of slots hides query latency.
-    class DX11GpuProfiler
+    static void GetStorageBufferViews(IBuffer* const* buffers, int count, ID3D11ShaderResourceView** views)
+    {
+        for (int i = 0; i < count; i++)
+            views[i] = GetSrv(buffers[i]);
+    }
+
+    class D3D11CommandBuffer;
+
+    // Timestamp queries around the outermost debug group (the frame) and the groups directly inside it. Each slot of
+    // the ring owns a disjoint query covering all its timestamp pairs. Results are read when the slot comes round
+    // again, without stalling; results not ready by then are dropped.
+    class D3D11GpuProfiler
     {
     private:
-        static constexpr int FRAME_LATENCY = 16; // Two per frame: the scene and the frame finish groups.
+        static constexpr int FRAME_LATENCY = 16; // Slots per outermost group; the renderer opens two per frame (scene and frame finish).
         static constexpr int SCOPES_MAX    = 32;
 
         struct Scope
@@ -384,7 +401,7 @@ namespace TEN::Renderer::RHI::DirectX11
         std::vector<GpuTiming> _totals     = {};
         bool                 _isFrameTimed = false;
 
-        // Query creation failure is not handled: a null query makes the scope timings silently invalid.
+        // Creation failure is not checked; the profiler is a debugging aid.
         ComPtr<ID3D11Query> CreateQuery(D3D11_QUERY type)
         {
             auto desc = D3D11_QUERY_DESC{ type, 0 };
@@ -524,11 +541,11 @@ namespace TEN::Renderer::RHI::DirectX11
     };
 
     // Render pass on the immediate context. State is applied immediately; only the vertex buffers and the current pipeline are cached here.
-    class DX11RenderPass : public IRenderPass
+    class D3D11RenderPass : public IRenderPass
     {
     public:
         ID3D11DeviceContext*  Context  = nullptr;
-        DX11GraphicsPipeline* Pipeline = nullptr;
+        D3D11GraphicsPipeline* Pipeline = nullptr;
         CommandCounters*      Counters = nullptr;
 
         // Strides belong to the pipeline: as on SDL GPU, vertex buffers may be bound before it, so they are kept
@@ -547,7 +564,7 @@ namespace TEN::Renderer::RHI::DirectX11
         // Redundant binds are skipped. The blend factor is the default (null) and the sample mask is all ones, since the RHI has no blend constants.
         void BindPipeline(IGraphicsPipeline* pipeline) override
         {
-            auto* dxPipeline = (DX11GraphicsPipeline*)pipeline;
+            auto* dxPipeline = (D3D11GraphicsPipeline*)pipeline;
             if (dxPipeline == Pipeline)
                 return;
 
@@ -580,7 +597,7 @@ namespace TEN::Renderer::RHI::DirectX11
         {
             for (int i = 0; i < count; i++)
             {
-                VertexBuffers[firstSlot + i] = ((DX11Buffer*)bindings[i].Buffer)->Handle.Get();
+                VertexBuffers[firstSlot + i] = ((D3D11Buffer*)bindings[i].Buffer)->Handle.Get();
                 VertexBufferOffsets[firstSlot + i] = bindings[i].Offset;
             }
 
@@ -604,20 +621,15 @@ namespace TEN::Renderer::RHI::DirectX11
         void BindIndexBuffer(const BufferBinding& binding, IndexSize indexSize) override
         {
             auto format = (indexSize == IndexSize::Bits16) ? DXGI_FORMAT_R16_UINT : DXGI_FORMAT_R32_UINT;
-            Context->IASetIndexBuffer(((DX11Buffer*)binding.Buffer)->Handle.Get(), format, binding.Offset);
+            Context->IASetIndexBuffer(((D3D11Buffer*)binding.Buffer)->Handle.Get(), format, binding.Offset);
             Counters->IndexBufferBinds++;
         }
 
-        // Texture and sampler of a binding share the same register index (tN and sN).
         void BindVertexSamplers(int firstSlot, const TextureSamplerBinding* bindings, int count) override
         {
             ID3D11ShaderResourceView* views[MAX_SAMPLER_SLOTS];
             ID3D11SamplerState* samplers[MAX_SAMPLER_SLOTS];
-            for (int i = 0; i < count; i++)
-            {
-                views[i] = GetSrv(bindings[i].Texture);
-                samplers[i] = GetHandle(bindings[i].Sampler);
-            }
+            GetSamplerBindings(bindings, count, views, samplers);
 
             Context->VSSetShaderResources(firstSlot, count, views);
             Context->VSSetSamplers(firstSlot, count, samplers);
@@ -628,8 +640,7 @@ namespace TEN::Renderer::RHI::DirectX11
         void BindVertexStorageBuffers(int firstSlot, IBuffer* const* buffers, int count) override
         {
             ID3D11ShaderResourceView* views[MAX_STORAGE_SLOTS];
-            for (int i = 0; i < count; i++)
-                views[i] = GetSrv(buffers[i]);
+            GetStorageBufferViews(buffers, count, views);
 
             int base = (Pipeline != nullptr) ? Pipeline->VertexStorageBufferBase : 0;
             Context->VSSetShaderResources(base + firstSlot, count, views);
@@ -640,11 +651,7 @@ namespace TEN::Renderer::RHI::DirectX11
         {
             ID3D11ShaderResourceView* views[MAX_SAMPLER_SLOTS];
             ID3D11SamplerState* samplers[MAX_SAMPLER_SLOTS];
-            for (int i = 0; i < count; i++)
-            {
-                views[i] = GetSrv(bindings[i].Texture);
-                samplers[i] = GetHandle(bindings[i].Sampler);
-            }
+            GetSamplerBindings(bindings, count, views, samplers);
 
             Context->PSSetShaderResources(firstSlot, count, views);
             Context->PSSetSamplers(firstSlot, count, samplers);
@@ -654,8 +661,7 @@ namespace TEN::Renderer::RHI::DirectX11
         void BindPixelStorageBuffers(int firstSlot, IBuffer* const* buffers, int count) override
         {
             ID3D11ShaderResourceView* views[MAX_STORAGE_SLOTS];
-            for (int i = 0; i < count; i++)
-                views[i] = GetSrv(buffers[i]);
+            GetStorageBufferViews(buffers, count, views);
 
             int base = (Pipeline != nullptr) ? Pipeline->PixelStorageBufferBase : 0;
             Context->PSSetShaderResources(base + firstSlot, count, views);
@@ -676,7 +682,7 @@ namespace TEN::Renderer::RHI::DirectX11
     };
 
     // Copy pass. Uploads use UpdateSubresource, so the data is consumed immediately and the transfer buffer can be reused at once.
-    class DX11CopyPass : public ICopyPass
+    class D3D11CopyPass : public ICopyPass
     {
     public:
         ID3D11Device*        Device  = nullptr;
@@ -686,9 +692,9 @@ namespace TEN::Renderer::RHI::DirectX11
         // UpdateSubresource copies the data at call time and the driver keeps resources in use intact, so cycle is not needed.
         void UploadToBuffer(ITransferBuffer* source, int sourceOffset, IBuffer* destination, int destinationOffset, int size, bool cycle) override
         {
-            const auto& data = ((DX11TransferBuffer*)source)->Data;
+            const auto& data = ((D3D11TransferBuffer*)source)->Data;
             auto box = D3D11_BOX{ (UINT)destinationOffset, 0, 0, (UINT)(destinationOffset + size), 1, 1 };
-            Context->UpdateSubresource(((DX11Buffer*)destination)->Handle.Get(), 0, &box, data.data() + sourceOffset, 0, 0);
+            Context->UpdateSubresource(((D3D11Buffer*)destination)->Handle.Get(), 0, &box, data.data() + sourceOffset, 0, 0);
             Counters->Uploads++;
             Counters->UploadBytes += size;
         }
@@ -696,9 +702,9 @@ namespace TEN::Renderer::RHI::DirectX11
         // Pitches are computed in blocks for compressed formats. For 3D textures the layer is a depth slice, so the array slice is 0.
         void UploadToTexture(const TextureTransferInfo& source, const TextureRegion& destination, bool cycle) override
         {
-            auto* texture = (DX11Texture*)destination.Texture;
+            auto* texture = (D3D11Texture*)destination.Texture;
             const auto& desc = texture->Desc;
-            const auto& data = ((DX11TransferBuffer*)source.TransferBuffer)->Data;
+            const auto& data = ((D3D11TransferBuffer*)source.TransferBuffer)->Data;
 
             int pixelsPerRow = (source.PixelsPerRow > 0) ? source.PixelsPerRow : destination.Width;
             int rowsPerLayer = (source.RowsPerLayer > 0) ? source.RowsPerLayer : destination.Height;
@@ -722,8 +728,8 @@ namespace TEN::Renderer::RHI::DirectX11
         // GPU to GPU region copy; formats and sample counts must be compatible, as D3D11 requires.
         void CopyTexture(const TextureRegion& source, const TextureRegion& destination) override
         {
-            auto* sourceTexture = (DX11Texture*)source.Texture;
-            auto* destinationTexture = (DX11Texture*)destination.Texture;
+            auto* sourceTexture = (D3D11Texture*)source.Texture;
+            auto* destinationTexture = (D3D11Texture*)destination.Texture;
 
             int sourceSubresource = D3D11CalcSubresource(source.MipLevel, source.Layer, sourceTexture->Desc.MipLevels);
             int destinationSubresource = D3D11CalcSubresource(destination.MipLevel, destination.Layer, destinationTexture->Desc.MipLevels);
@@ -737,9 +743,9 @@ namespace TEN::Renderer::RHI::DirectX11
         // Readback through a staging copy, read into the transfer buffer when it is mapped (see ReadStaging).
         void DownloadFromTexture(const TextureRegion& source, const TextureTransferInfo& destination) override
         {
-            auto* texture = (DX11Texture*)source.Texture;
+            auto* texture = (D3D11Texture*)source.Texture;
             const auto& desc = texture->Desc;
-            auto* transferBuffer = (DX11TransferBuffer*)destination.TransferBuffer;
+            auto* transferBuffer = (D3D11TransferBuffer*)destination.TransferBuffer;
 
             auto stagingDesc = D3D11_TEXTURE2D_DESC{};
             stagingDesc.Width = source.Width;
@@ -754,7 +760,7 @@ namespace TEN::Renderer::RHI::DirectX11
             ComPtr<ID3D11Texture2D> staging;
             if (FAILED(Device->CreateTexture2D(&stagingDesc, nullptr, staging.GetAddressOf())))
             {
-                TENLog("DX11: cannot create staging texture for readback.", LogLevel::Error);
+                TENLog("D3D11: cannot create staging texture for readback.", LogLevel::Error);
                 return;
             }
 
@@ -770,29 +776,24 @@ namespace TEN::Renderer::RHI::DirectX11
     };
 
     // Compute pass. UAVs are bound at pass begin (see BeginComputePass) and removed at the end.
-    class DX11ComputePass : public IComputePass
+    class D3D11ComputePass : public IComputePass
     {
     public:
         ID3D11DeviceContext* Context  = nullptr;
-        DX11ComputePipeline* Pipeline = nullptr;
+        D3D11ComputePipeline* Pipeline = nullptr;
         CommandCounters*     Counters = nullptr;
 
         void BindPipeline(IComputePipeline* pipeline) override
         {
-            Pipeline = (DX11ComputePipeline*)pipeline;
+            Pipeline = (D3D11ComputePipeline*)pipeline;
             Context->CSSetShader(Pipeline->Shader.Get(), nullptr, 0);
         }
 
-        // Binds sampled textures and their samplers for the compute stage.
         void BindSamplers(int firstSlot, const TextureSamplerBinding* bindings, int count) override
         {
             ID3D11ShaderResourceView* views[MAX_SAMPLER_SLOTS];
             ID3D11SamplerState* samplers[MAX_SAMPLER_SLOTS];
-            for (int i = 0; i < count; i++)
-            {
-                views[i] = GetSrv(bindings[i].Texture);
-                samplers[i] = GetHandle(bindings[i].Sampler);
-            }
+            GetSamplerBindings(bindings, count, views, samplers);
 
             Context->CSSetShaderResources(firstSlot, count, views);
             Context->CSSetSamplers(firstSlot, count, samplers);
@@ -801,8 +802,7 @@ namespace TEN::Renderer::RHI::DirectX11
         void BindStorageBuffers(int firstSlot, IBuffer* const* buffers, int count) override
         {
             ID3D11ShaderResourceView* views[MAX_STORAGE_SLOTS];
-            for (int i = 0; i < count; i++)
-                views[i] = GetSrv(buffers[i]);
+            GetStorageBufferViews(buffers, count, views);
 
             int base = (Pipeline != nullptr) ? Pipeline->StorageBufferBase : 0;
             Context->CSSetShaderResources(base + firstSlot, count, views);
@@ -815,34 +815,33 @@ namespace TEN::Renderer::RHI::DirectX11
         }
     };
 
-    class DX11Device;
+    class D3D11Device;
 
     // The only command buffer of the device: commands go straight to the immediate context.
     // Hazard rule: a resource cannot be bound as SRV and as RTV or UAV at once, so passes clear their SRV slots when they begin or end.
-    class DX11CommandBuffer : public ICommandBuffer
+    class D3D11CommandBuffer : public ICommandBuffer
     {
     public:
-        DX11Device*                          Owner      = nullptr;
+        D3D11Device*                          Owner      = nullptr;
         ID3D11Device*                        Device     = nullptr;
         ID3D11DeviceContext*                 Context    = nullptr;
         ComPtr<ID3DUserDefinedAnnotation>    Annotation = nullptr;
-        // The stage index of the uniform arrays is the ShaderStage value: vertex, pixel, compute.
-        ComPtr<ID3D11Buffer>                 UniformBuffers[3][MAX_UNIFORM_SLOTS] = {}; // Per stage and slot, path without D3D11.1.
+        ComPtr<ID3D11Buffer>                UniformBuffers[SHADER_STAGE_COUNT][MAX_UNIFORM_SLOTS] = {}; // Per stage and slot, path without D3D11.1.
 
         // D3D11.1 path, when the driver supports it: one ring of all uniform pushes, bound by range. The last data
         // of every slot is kept, so the slots in use are written again when the ring wraps.
         ComPtr<ID3D11DeviceContext1>         Context1          = nullptr;
         ComPtr<ID3D11Buffer>                 UniformRing       = nullptr;
         int                                  UniformRingOffset = 0;
-        std::vector<unsigned char>           LastUniforms[3][MAX_UNIFORM_SLOTS] = {};
-        DX11RenderPass                       RenderPass  = {};
-        DX11CopyPass                         CopyPass    = {};
-        DX11ComputePass                      ComputePass = {};
+        std::vector<unsigned char>           LastUniforms[SHADER_STAGE_COUNT][MAX_UNIFORM_SLOTS] = {};
+        D3D11RenderPass                       RenderPass  = {};
+        D3D11CopyPass                         CopyPass    = {};
+        D3D11ComputePass                      ComputePass = {};
         bool                                 HasSwapchainTexture = false;
         bool                                 IsRenderPassOpen    = false; // SDL GPU rules: no copy or compute pass inside a render pass.
         int                                  NumComputeUavs = 0;
         int                                  DebugGroupDepth = 0;
-        DX11GpuProfiler                      Profiler = {};
+        D3D11GpuProfiler                      Profiler = {};
 
         ITexture* AcquireSwapchainTexture() override;
         void      Submit() override;
@@ -863,7 +862,7 @@ namespace TEN::Renderer::RHI::DirectX11
             for (int i = 0; i < colorTargetCount; i++)
             {
                 const auto& target = colorTargets[i];
-                rtvs[i] = GetRenderTargetView((DX11Texture*)target.Texture, target.MipLevel, target.Layer);
+                rtvs[i] = GetRenderTargetView((D3D11Texture*)target.Texture, target.MipLevel, target.Layer);
 
                 if (target.Load == LoadOp::Clear)
                     Context->ClearRenderTargetView(rtvs[i], target.ClearColor);
@@ -876,7 +875,7 @@ namespace TEN::Renderer::RHI::DirectX11
             ID3D11DepthStencilView* dsv = nullptr;
             if (depthTarget != nullptr)
             {
-                dsv = GetDepthStencilView((DX11Texture*)depthTarget->Texture, depthTarget->Layer);
+                dsv = GetDepthStencilView((D3D11Texture*)depthTarget->Texture, depthTarget->Layer);
                 if (depthTarget->Load == LoadOp::Clear)
                     Context->ClearDepthStencilView(dsv, D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, depthTarget->ClearDepth, depthTarget->ClearStencil);
 
@@ -915,7 +914,7 @@ namespace TEN::Renderer::RHI::DirectX11
         ICopyPass* BeginCopyPass() override
         {
             if (IsRenderPassOpen)
-                TENLog("DX11: copy pass begun inside a render pass.", LogLevel::Error);
+                TENLog("D3D11: copy pass begun inside a render pass.", LogLevel::Error);
 
             CopyPass.Device = Device;
             CopyPass.Context = Context;
@@ -930,17 +929,17 @@ namespace TEN::Renderer::RHI::DirectX11
         IComputePass* BeginComputePass(const ComputePassDesc& desc) override
         {
             if (IsRenderPassOpen)
-                TENLog("DX11: compute pass begun inside a render pass.", LogLevel::Error);
+                TENLog("D3D11: compute pass begun inside a render pass.", LogLevel::Error);
 
             // Read-write textures take u0 onwards and read-write buffers follow them.
             ID3D11UnorderedAccessView* uavs[MAX_STORAGE_SLOTS * 2] = {};
             int count = 0;
 
             for (int i = 0; i < desc.NumRWTextures; i++)
-                uavs[count++] = ((DX11Texture*)desc.RWTextures[i])->Uav.Get();
+                uavs[count++] = ((D3D11Texture*)desc.RWTextures[i])->Uav.Get();
 
             for (int i = 0; i < desc.NumRWBuffers; i++)
-                uavs[count++] = ((DX11Buffer*)desc.RWBuffers[i])->Uav.Get();
+                uavs[count++] = ((D3D11Buffer*)desc.RWBuffers[i])->Uav.Get();
 
             Context->CSSetUnorderedAccessViews(0, count, uavs, nullptr);
             NumComputeUavs = count;
@@ -970,7 +969,7 @@ namespace TEN::Renderer::RHI::DirectX11
             Counters.UniformBytes += size;
             if (size > UNIFORM_BUFFER_SIZE)
             {
-                TENLog("DX11: uniform push of " + std::to_string(size) + " bytes exceeds the uniform buffer size.", LogLevel::Error);
+                TENLog("D3D11: uniform push of " + std::to_string(size) + " bytes exceeds the uniform buffer size.", LogLevel::Error);
                 return;
             }
 
@@ -1018,8 +1017,8 @@ namespace TEN::Renderer::RHI::DirectX11
                 return;
 
             UniformRingOffset = 0;
-            int offsets[3][MAX_UNIFORM_SLOTS] = {};
-            for (int stage = 0; stage < 3; stage++)
+            int offsets[SHADER_STAGE_COUNT][MAX_UNIFORM_SLOTS] = {};
+            for (int stage = 0; stage < SHADER_STAGE_COUNT; stage++)
             {
                 for (int slot = 0; slot < MAX_UNIFORM_SLOTS; slot++)
                 {
@@ -1031,7 +1030,7 @@ namespace TEN::Renderer::RHI::DirectX11
 
             Context->Unmap(UniformRing.Get(), 0);
 
-            for (int stage = 0; stage < 3; stage++)
+            for (int stage = 0; stage < SHADER_STAGE_COUNT; stage++)
             {
                 for (int slot = 0; slot < MAX_UNIFORM_SLOTS; slot++)
                 {
@@ -1110,7 +1109,7 @@ namespace TEN::Renderer::RHI::DirectX11
             if (sourceDesc.Width != destinationDesc.Width || sourceDesc.Height != destinationDesc.Height)
                 return;
 
-            Context->CopySubresourceRegion(((DX11Texture*)destination)->Handle.Get(), 0, 0, 0, 0, ((DX11Texture*)source)->Handle.Get(), 0, nullptr);
+            Context->CopySubresourceRegion(((D3D11Texture*)destination)->Handle.Get(), 0, 0, 0, 0, ((D3D11Texture*)source)->Handle.Get(), 0, nullptr);
             Counters.Blits++;
         }
 
@@ -1146,7 +1145,7 @@ namespace TEN::Renderer::RHI::DirectX11
         }
 
         // Returns the cached view of one mip and layer, creating it on first use. For 3D textures the layer selects a depth slice.
-        ID3D11RenderTargetView* GetRenderTargetView(DX11Texture* texture, int mipLevel, int layer)
+        ID3D11RenderTargetView* GetRenderTargetView(D3D11Texture* texture, int mipLevel, int layer)
         {
             int key = GetViewKey(mipLevel, layer);
             auto it = texture->Rtvs.find(key);
@@ -1184,7 +1183,7 @@ namespace TEN::Renderer::RHI::DirectX11
         }
 
         // The view uses the depth format even when the resource is typeless for sampling. Depth targets are always mip 0.
-        ID3D11DepthStencilView* GetDepthStencilView(DX11Texture* texture, int layer)
+        ID3D11DepthStencilView* GetDepthStencilView(D3D11Texture* texture, int layer)
         {
             int key = GetViewKey(0, layer);
             auto it = texture->Dsvs.find(key);
@@ -1214,7 +1213,7 @@ namespace TEN::Renderer::RHI::DirectX11
     };
 
     // Owns the device, the immediate context and the flip model swapchain of the window.
-    class DX11Device : public IDevice
+    class D3D11Device : public IDevice
     {
     private:
         ComPtr<ID3D11Device>        _device    = nullptr;
@@ -1225,21 +1224,21 @@ namespace TEN::Renderer::RHI::DirectX11
         bool                        _isTearingSupported = false; // Lets presents without vertical sync exceed the refresh rate in a window.
         std::string                 _adapterName  = {};
 
-        DX11Texture       _swapchainTexture = {};
-        DX11CommandBuffer _commandBuffer    = {};
+        D3D11Texture       _swapchainTexture = {};
+        D3D11CommandBuffer _commandBuffer    = {};
 
         // Debug layer messages, forwarded to the log once per message ID.
         ComPtr<ID3D11InfoQueue>  _infoQueue      = nullptr;
         std::unordered_set<int>  _loggedMessages = {};
 
     public:
-        DX11Device(ComPtr<ID3D11Device> device, ComPtr<ID3D11DeviceContext> context, ComPtr<IDXGISwapChain1> swapChain, SDL_Window* window, const std::string& adapterName, bool isTearingSupported) :
+        D3D11Device(ComPtr<ID3D11Device> device, ComPtr<ID3D11DeviceContext> context, ComPtr<IDXGISwapChain1> swapChain, SDL_Window* window, const std::string& adapterName, bool isTearingSupported) :
             _device(device),
             _context(context),
             _swapChain(swapChain),
             _window(window),
-            _adapterName(adapterName),
-            _isTearingSupported(isTearingSupported)
+            _isTearingSupported(isTearingSupported),
+            _adapterName(adapterName)
         {
             _commandBuffer.Owner = this;
             _commandBuffer.Device = device.Get();
@@ -1254,7 +1253,7 @@ namespace TEN::Renderer::RHI::DirectX11
             uniformDesc.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
             uniformDesc.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
 
-            for (int stage = 0; stage < 3; stage++)
+            for (int stage = 0; stage < SHADER_STAGE_COUNT; stage++)
             {
                 for (int slot = 0; slot < MAX_UNIFORM_SLOTS; slot++)
                     device->CreateBuffer(&uniformDesc, nullptr, _commandBuffer.UniformBuffers[stage][slot].GetAddressOf());
@@ -1265,14 +1264,14 @@ namespace TEN::Renderer::RHI::DirectX11
         }
 
         // Clearing the state releases the bindings so the resources can be destroyed.
-        ~DX11Device() override
+        ~D3D11Device() override
         {
             _context->ClearState();
             _context->Flush();
         }
 
         // Constant buffer offsets and no-overwrite maps of dynamic constant buffers are D3D11.1 driver options, also
-        // available on feature level 11_0 hardware. The environment variable TEN_DX11_SLOT_UNIFORMS forces the path
+        // available on feature level 11_0 hardware. The environment variable TEN_D3D11_SLOT_UNIFORMS forces the path
         // with one buffer per slot, to compare both.
         void CreateUniformRing(ID3D11Device* device, const ComPtr<ID3D11DeviceContext>& context)
         {
@@ -1280,7 +1279,7 @@ namespace TEN::Renderer::RHI::DirectX11
             bool isSupported = SUCCEEDED(device->CheckFeatureSupport(D3D11_FEATURE_D3D11_OPTIONS, &options, sizeof(options))) &&
                                options.ConstantBufferOffsetting && options.MapNoOverwriteOnDynamicConstantBuffer &&
                                SUCCEEDED(context.As(&_commandBuffer.Context1));
-            bool isForcedOff = (SDL_getenv("TEN_DX11_SLOT_UNIFORMS") != nullptr);
+            bool isForcedOff = (SDL_getenv("TEN_D3D11_SLOT_UNIFORMS") != nullptr);
 
             if (isSupported && !isForcedOff)
             {
@@ -1296,11 +1295,11 @@ namespace TEN::Renderer::RHI::DirectX11
             }
 
             if (_commandBuffer.UniformRing != nullptr)
-                TENLog("DX11: uniform data in a ring bound by offset (D3D11.1).", LogLevel::Info);
+                TENLog("D3D11: uniform data in a ring bound by offset (D3D11.1).", LogLevel::Info);
             else if (isSupported)
-                TENLog("DX11: uniform data in one buffer per slot (forced).", LogLevel::Info);
+                TENLog("D3D11: uniform data in one buffer per slot (forced).", LogLevel::Info);
             else
-                TENLog("DX11: uniform data in one buffer per slot, the D3D11.1 options are not available.", LogLevel::Info);
+                TENLog("D3D11: uniform data in one buffer per slot, the D3D11.1 options are not available.", LogLevel::Info);
         }
 
         // Wraps the current back buffer; with the flip model, buffer 0 is always the one to render into.
@@ -1363,7 +1362,7 @@ namespace TEN::Renderer::RHI::DirectX11
                     continue;
 
                 auto level = (message->Severity == D3D11_MESSAGE_SEVERITY_WARNING) ? LogLevel::Warning : LogLevel::Error;
-                TENLog("DX11 debug layer: " + std::string(message->pDescription), level);
+                TENLog("D3D11 debug layer: " + std::string(message->pDescription), level);
             }
 
             _infoQueue->ClearStoredMessages();
@@ -1371,7 +1370,7 @@ namespace TEN::Renderer::RHI::DirectX11
 
         GraphicsApi GetBackend() const override
         {
-            return GraphicsApi::DirectX11;
+            return GraphicsApi::Direct3D11;
         }
 
         ShaderFormat GetShaderFormat() const override
@@ -1416,10 +1415,10 @@ namespace TEN::Renderer::RHI::DirectX11
             if (desc.Usage & BufferUsage::Indirect)
                 bufferDesc.MiscFlags |= D3D11_RESOURCE_MISC_DRAWINDIRECT_ARGS;
 
-            auto buffer = std::make_unique<DX11Buffer>();
+            auto buffer = std::make_unique<D3D11Buffer>();
             if (FAILED(_device->CreateBuffer(&bufferDesc, nullptr, buffer->Handle.GetAddressOf())))
             {
-                TENLog("DX11: cannot create buffer " + desc.Name, LogLevel::Error);
+                TENLog("D3D11: cannot create buffer " + desc.Name, LogLevel::Error);
                 return nullptr;
             }
 
@@ -1460,7 +1459,7 @@ namespace TEN::Renderer::RHI::DirectX11
             unsigned int miscFlags = (isTarget && isSampled && desc.MipLevels > 1) ? D3D11_RESOURCE_MISC_GENERATE_MIPS : 0;
             auto format = ToDXGIResourceFormat(desc.Format, isDepth && isSampled);
 
-            auto texture = std::make_unique<DX11Texture>();
+            auto texture = std::make_unique<D3D11Texture>();
             texture->Desc = desc;
 
             // Create the resource and describe its shader resource view by texture type.
@@ -1526,7 +1525,7 @@ namespace TEN::Renderer::RHI::DirectX11
 
             if (FAILED(result))
             {
-                TENLog("DX11: cannot create texture " + desc.Name, LogLevel::Error);
+                TENLog("D3D11: cannot create texture " + desc.Name, LogLevel::Error);
                 return nullptr;
             }
 
@@ -1555,10 +1554,10 @@ namespace TEN::Renderer::RHI::DirectX11
             samplerDesc.MinLOD = desc.MinLod;
             samplerDesc.MaxLOD = desc.MaxLod;
 
-            auto sampler = std::make_unique<DX11Sampler>();
+            auto sampler = std::make_unique<D3D11Sampler>();
             if (FAILED(_device->CreateSamplerState(&samplerDesc, sampler->Handle.GetAddressOf())))
             {
-                TENLog("DX11: cannot create sampler " + desc.Name, LogLevel::Error);
+                TENLog("D3D11: cannot create sampler " + desc.Name, LogLevel::Error);
                 return nullptr;
             }
 
@@ -1569,7 +1568,7 @@ namespace TEN::Renderer::RHI::DirectX11
         // The code is copied, so the caller can free its buffer.
         std::unique_ptr<IShader> CreateShader(const ShaderDesc& desc) override
         {
-            auto shader = std::make_unique<DX11Shader>();
+            auto shader = std::make_unique<D3D11Shader>();
             shader->Desc = desc;
             shader->Bytecode.assign(desc.Code, desc.Code + desc.CodeSize);
             shader->Desc.Code = shader->Bytecode.data();
@@ -1595,7 +1594,7 @@ namespace TEN::Renderer::RHI::DirectX11
 
             if (FAILED(result))
             {
-                TENLog("DX11: cannot create shader " + desc.Name, LogLevel::Error);
+                TENLog("D3D11: cannot create shader " + desc.Name, LogLevel::Error);
                 return nullptr;
             }
 
@@ -1605,10 +1604,10 @@ namespace TEN::Renderer::RHI::DirectX11
         // Builds all state objects once; binding a pipeline later is just a set of context calls.
         std::unique_ptr<IGraphicsPipeline> CreateGraphicsPipeline(const GraphicsPipelineDesc& desc) override
         {
-            auto* vertexShader = (DX11Shader*)desc.VertexShader;
-            auto* pixelShader = (DX11Shader*)desc.PixelShader;
+            auto* vertexShader = (D3D11Shader*)desc.VertexShader;
+            auto* pixelShader = (D3D11Shader*)desc.PixelShader;
 
-            auto pipeline = std::make_unique<DX11GraphicsPipeline>();
+            auto pipeline = std::make_unique<D3D11GraphicsPipeline>();
             pipeline->VertexShader = vertexShader->VertexShader;
             pipeline->PixelShader = pixelShader->PixelShader;
             pipeline->Topology = ToD3D11(desc.Primitive);
@@ -1627,7 +1626,7 @@ namespace TEN::Renderer::RHI::DirectX11
                 for (int i = 0; i < desc.Layout.NumAttributes; i++)
                 {
                     const auto& attribute = desc.Layout.Attributes[i];
-                    VertexInputRate rate = VertexInputRate::Vertex;
+                    auto rate = VertexInputRate::Vertex;
                     for (int j = 0; j < desc.Layout.NumBuffers; j++)
                     {
                         if (desc.Layout.Buffers[j].Slot == attribute.BufferSlot)
@@ -1645,7 +1644,7 @@ namespace TEN::Renderer::RHI::DirectX11
 
                 if (FAILED(_device->CreateInputLayout(elements, desc.Layout.NumAttributes, vertexShader->Bytecode.data(), vertexShader->Bytecode.size(), pipeline->InputLayout.GetAddressOf())))
                 {
-                    TENLog("DX11: cannot create input layout for pipeline " + desc.Name, LogLevel::Error);
+                    TENLog("D3D11: cannot create input layout for pipeline " + desc.Name, LogLevel::Error);
                     return nullptr;
                 }
             }
@@ -1704,9 +1703,9 @@ namespace TEN::Renderer::RHI::DirectX11
 
         std::unique_ptr<IComputePipeline> CreateComputePipeline(const ComputePipelineDesc& desc) override
         {
-            auto* shader = (DX11Shader*)desc.Shader;
+            auto* shader = (D3D11Shader*)desc.Shader;
 
-            auto pipeline = std::make_unique<DX11ComputePipeline>();
+            auto pipeline = std::make_unique<D3D11ComputePipeline>();
             pipeline->Shader = shader->ComputeShader;
             pipeline->StorageBufferBase = shader->Desc.NumSamplers + shader->Desc.NumStorageTextures;
             return pipeline;
@@ -1714,17 +1713,17 @@ namespace TEN::Renderer::RHI::DirectX11
 
         std::unique_ptr<ITransferBuffer> CreateTransferBuffer(TransferBufferUsage usage, int size) override
         {
-            auto buffer = std::make_unique<DX11TransferBuffer>();
+            auto buffer = std::make_unique<D3D11TransferBuffer>();
             buffer->Data.resize(size);
             buffer->Allocation = MemoryAllocation(MemoryCategory::TransferBuffer, size);
             return buffer;
         }
 
-        // Transfer buffers are system memory, so cycle is not needed; a pending download is read back first.
-        // A pending readback is resolved here, which may block until the GPU copy finished.
+        // Transfer buffers are system memory, so cycle is not needed. A pending download is read back first, which
+        // may block until the GPU copy has finished.
         void* MapTransferBuffer(ITransferBuffer* buffer, bool cycle) override
         {
-            auto* transferBuffer = (DX11TransferBuffer*)buffer;
+            auto* transferBuffer = (D3D11TransferBuffer*)buffer;
             if (transferBuffer->Staging != nullptr)
                 ReadStaging(*transferBuffer);
 
@@ -1732,7 +1731,7 @@ namespace TEN::Renderer::RHI::DirectX11
         }
 
         // Waits for the download only if it has not completed yet.
-        void ReadStaging(DX11TransferBuffer& transferBuffer)
+        void ReadStaging(D3D11TransferBuffer& transferBuffer)
         {
             auto mapped = D3D11_MAPPED_SUBRESOURCE{};
             if (SUCCEEDED(_context->Map(transferBuffer.Staging.Get(), 0, D3D11_MAP_READ, 0, &mapped)))
@@ -1759,7 +1758,7 @@ namespace TEN::Renderer::RHI::DirectX11
         // Requires a texture created with the generate-mips flag (sampled render target with several mips).
         void GenerateMipmaps(ICommandBuffer* commandBuffer, ITexture* texture) override
         {
-            auto* srv = ((DX11Texture*)texture)->Srv.Get();
+            auto* srv = ((D3D11Texture*)texture)->Srv.Get();
             if (srv != nullptr)
                 _context->GenerateMips(srv);
         }
@@ -1790,7 +1789,7 @@ namespace TEN::Renderer::RHI::DirectX11
             _swapchainTexture.Rtvs.clear();
 
             if (FAILED(_swapChain->ResizeBuffers(0, width, height, DXGI_FORMAT_UNKNOWN, _isTearingSupported ? DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING : 0)))
-                TENLog("DX11: swapchain resize failed.", LogLevel::Error);
+                TENLog("D3D11: swapchain resize failed.", LogLevel::Error);
 
             UpdateSwapchainTexture();
         }
@@ -1804,7 +1803,7 @@ namespace TEN::Renderer::RHI::DirectX11
         // A null fence counts as signaled. GetData runs without the do-not-flush flag, so polling also pushes the commands to the GPU.
         bool IsFenceSignaled(IFence* fence) override
         {
-            return (fence == nullptr) || (_context->GetData(((DX11Fence*)fence)->Query.Get(), nullptr, 0, 0) == S_OK);
+            return (fence == nullptr) || (_context->GetData(((D3D11Fence*)fence)->Query.Get(), nullptr, 0, 0) == S_OK);
         }
 
         // D3D11 has no blocking wait on queries, so the thread polls and yields.
@@ -1840,15 +1839,15 @@ namespace TEN::Renderer::RHI::DirectX11
         }
     };
 
-    // Defined out of line because the command buffer methods need the complete DX11Device type.
-    ITexture* DX11CommandBuffer::AcquireSwapchainTexture()
+    // Defined out of line because the command buffer methods need the complete D3D11Device type.
+    ITexture* D3D11CommandBuffer::AcquireSwapchainTexture()
     {
         HasSwapchainTexture = true;
         return Owner->GetSwapchainTexture();
     }
 
     // Commands already went to the context, so submission only presents, which may wait for vertical sync.
-    void DX11CommandBuffer::Submit()
+    void D3D11CommandBuffer::Submit()
     {
         Owner->FlushDebugMessages();
 
@@ -1859,11 +1858,11 @@ namespace TEN::Renderer::RHI::DirectX11
     }
 
     // The event query is ended after the present, so it signals when the GPU consumed all earlier commands.
-    std::unique_ptr<IFence> DX11CommandBuffer::SubmitWithFence()
+    std::unique_ptr<IFence> D3D11CommandBuffer::SubmitWithFence()
     {
         Submit();
 
-        auto fence = std::make_unique<DX11Fence>();
+        auto fence = std::make_unique<D3D11Fence>();
         auto desc = D3D11_QUERY_DESC{ D3D11_QUERY_EVENT, 0 };
         if (FAILED(Device->CreateQuery(&desc, fence->Query.GetAddressOf())))
             return nullptr;
@@ -1889,7 +1888,7 @@ namespace TEN::Renderer::RHI::DirectX11
     }
 
     // Creates the device on the preferred adapter (feature level 11_1 or 11_0) and a flip model swapchain on the window.
-    std::unique_ptr<IDevice> CreateDX11Device(SDL_Window* window, bool debugMode, bool preferLowPower)
+    std::unique_ptr<IDevice> CreateD3D11Device(SDL_Window* window, bool debugMode, bool preferLowPower)
     {
         auto props = SDL_GetWindowProperties(window);
         auto hwnd = (HWND)SDL_GetPointerProperty(props, SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr);
@@ -1913,7 +1912,7 @@ namespace TEN::Renderer::RHI::DirectX11
 
         if (FAILED(result))
         {
-            TENLog("DX11: cannot create device.", LogLevel::Error);
+            TENLog("D3D11: cannot create device.", LogLevel::Error);
             return nullptr;
         }
 
@@ -1940,8 +1939,9 @@ namespace TEN::Renderer::RHI::DirectX11
         swapChainDesc.SampleDesc.Count = 1;
         swapChainDesc.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
         swapChainDesc.BufferCount = SWAPCHAIN_BUFFER_COUNT;
+
         // The flip model needs tearing support to present faster than the refresh rate in a window.
-        auto isTearingSupported = false;
+        bool isTearingSupported = false;
         ComPtr<IDXGIFactory5> factory5;
         if (SUCCEEDED(factory.As(&factory5)))
         {
@@ -1955,24 +1955,24 @@ namespace TEN::Renderer::RHI::DirectX11
         ComPtr<IDXGISwapChain1> swapChain;
         if (FAILED(factory->CreateSwapChainForHwnd(device.Get(), hwnd, &swapChainDesc, nullptr, nullptr, swapChain.GetAddressOf())))
         {
-            TENLog("DX11: cannot create swapchain.", LogLevel::Error);
+            TENLog("D3D11: cannot create swapchain.", LogLevel::Error);
             return nullptr;
         }
 
         // Disables the default Alt+Enter fullscreen toggle of DXGI.
         factory->MakeWindowAssociation(hwnd, DXGI_MWA_NO_ALT_ENTER);
 
-        auto result2 = std::make_unique<DX11Device>(device, context, swapChain, window, adapterName, isTearingSupported);
-        TENLog("DX11 RHI device created: " + result2->GetDeviceName(), LogLevel::Info);
-        return result2;
+        auto rhiDevice = std::make_unique<D3D11Device>(device, context, swapChain, window, adapterName, isTearingSupported);
+        TENLog("D3D11 RHI device created: " + rhiDevice->GetDeviceName(), LogLevel::Info);
+        return rhiDevice;
     }
 }
 
 #else
 
-namespace TEN::Renderer::RHI::DirectX11
+namespace TEN::Renderer::RHI::Direct3D11
 {
-    std::unique_ptr<IDevice> CreateDX11Device(SDL_Window* window, bool debugMode, bool preferLowPower)
+    std::unique_ptr<IDevice> CreateD3D11Device(SDL_Window* window, bool debugMode, bool preferLowPower)
     {
         return nullptr;
     }

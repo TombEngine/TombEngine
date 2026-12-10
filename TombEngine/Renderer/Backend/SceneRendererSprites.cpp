@@ -7,10 +7,10 @@
 #include "Renderer/Backend/SceneRenderer.h"
 
 #include "Game/camera.h"
-#include "Renderer/ConstantBuffers/AtmosphericSkyBuffer.h"
 #include "Renderer/Backend/GpuTypes.h"
-#include "Renderer/Scene/RenderView.h"
+#include "Renderer/ConstantBuffers/AtmosphericSkyBuffer.h"
 #include "Renderer/RHI/ShaderLibrary.h"
+#include "Renderer/Scene/RenderView.h"
 #include "Renderer/Structures/RendererSprite.h"
 #include "Renderer/Structures/RendererSpriteToDraw.h"
 #include "Specific/level.h"
@@ -23,10 +23,10 @@ namespace TEN::Renderer::Backend
     // Same layout as SpriteUniforms in Sprites.hlsl.
     struct SpriteUniforms
     {
-        unsigned int IsSoftParticle = 0;
-        unsigned int RenderType     = 0;
-        float        NearPlane      = 1.0f;
-        float        FarPlane       = 1.0f;
+        unsigned int IsSoftParticle    = 0;
+        unsigned int RenderType        = 0;
+        float        NearPlane         = 1.0f;
+        float        FarPlane          = 1.0f;
         float        Time              = 0.0f;
         float        MoonDiskCosRadius = 2.0f; // Above 1: no moon disc hides the sky sprites.
         float        Padding0          = 0.0f;

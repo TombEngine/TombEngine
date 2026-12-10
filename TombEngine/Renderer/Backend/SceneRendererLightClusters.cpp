@@ -103,7 +103,6 @@ namespace TEN::Renderer::Backend
             return;
 
         // The light sphere is treated as a view space axis aligned box of half extent Out, a conservative bound.
-
         auto center = Vector4::Transform(Vector4(light.Position.x, light.Position.y, light.Position.z, 1.0f), _view);
         float radius = light.Out;
         float centerDepth = (center.z * _projection._34) + _projection._44;

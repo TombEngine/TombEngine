@@ -727,7 +727,7 @@
     <ClInclude Include="Renderer\Structures\RendererSortableObject.h" />
     <ClInclude Include="Renderer\RHI\RHITypes.h" />
     <ClInclude Include="Renderer\RHI\RHIDevice.h" />
-    <ClInclude Include="Renderer\RHI\DirectX11\DX11Device.h" />
+    <ClInclude Include="Renderer\RHI\Direct3D11\D3D11Device.h" />
     <ClInclude Include="Renderer\RHI\OpenGL\GLDevice.h" />
     <ClInclude Include="Renderer\RHI\SDLGPU\SDLGPUDevice.h" />
     <ClInclude Include="Renderer\RHI\ShaderLibrary.h" />
@@ -885,7 +885,6 @@
     <ClInclude Include="Specific\Screenshot.h" />
     <ClInclude Include="Specific\Structures\fast_vector.h" />
     <ClInclude Include="Specific\level.h" />
-    <ClInclude Include="Specific\memory\LinearArrayBuffer.h" />
     <ClInclude Include="Specific\memory\Vector.h" />
     <ClInclude Include="Specific\Structures\newtypes.h" />
     <ClInclude Include="Specific\Serialization\flatbuffers\ten_common_generated.h" />
@@ -1311,7 +1310,7 @@
     <ClCompile Include="Renderer\Sky\RendererSkyEffects.cpp" />
     <ClCompile Include="Renderer\Scene\RendererSorted.cpp" />
     <ClCompile Include="Renderer\RHI\RHIDevice.cpp" />
-    <ClCompile Include="Renderer\RHI\DirectX11\DX11Device.cpp" />
+    <ClCompile Include="Renderer\RHI\Direct3D11\D3D11Device.cpp" />
     <ClCompile Include="Renderer\RHI\OpenGL\GLDevice.cpp" />
     <ClCompile Include="Renderer\RHI\SDLGPU\SDLGPUDevice.cpp" />
     <ClCompile Include="Renderer\RHI\ShaderLibrary.cpp" />

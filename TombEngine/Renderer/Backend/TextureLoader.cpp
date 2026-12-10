@@ -231,9 +231,7 @@ namespace TEN::Renderer::Backend
         constexpr auto PNG_HEADER_SIZE  = 24;
 
         if (IsDDS(encodedData))
-        {
             return (ReadDDSHeader(encodedData, info) != NO_VALUE);
-        }
 
         if (IsJPEG(encodedData))
         {

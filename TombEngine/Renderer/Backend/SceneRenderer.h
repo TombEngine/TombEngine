@@ -4,22 +4,22 @@
 #include <mutex>
 
 #include "Objects/game_object_ids.h"
-#include "Renderer/UI/Font.h"
-#include "Renderer/Scene/Frustum.h"
-#include "Renderer/Structures/Vertex.h"
 #include "Renderer/Backend/DrawSort.h"
 #include "Renderer/Backend/GpuTypes.h"
 #include "Renderer/Backend/OverlayTypes.h"
 #include "Renderer/Backend/SkyTypes.h"
-#include "Renderer/RHI/RHIDevice.h"
 #include "Renderer/RHI/RenderTargetPool.h"
+#include "Renderer/RHI/RHIDevice.h"
 #include "Renderer/RHI/TextureCapture.h"
 #include "Renderer/RHI/UploadRing.h"
+#include "Renderer/Scene/Frustum.h"
+#include "Renderer/Structures/Vertex.h"
+#include "Renderer/UI/Font.h"
 
 // Backend of the renderer (g_SceneRenderer). At level load it uploads the geometry prepared by the frontend into shared
 // vertex and index buffers and the level pages into texture arrays. Each frame it receives a RenderView and a
 // FrameEnvironment (RenderFrame) and a UiFrame (FinishFrame), collects instances, lights and materials into storage
-// buffers through an upload ring, and records the fixed FRAME_PASSES list through the RHI device (DX11, SDL GPU for
+// buffers through an upload ring, and records the fixed FRAME_PASSES list through the RHI device (Direct3D 11, SDL GPU for
 // Vulkan and Direct3D 12, or OpenGL 4.5). The implementation is split over the SceneRenderer*.cpp files.
 
 struct TEXTURE;
@@ -576,7 +576,7 @@ namespace TEN::Renderer::Backend
             RHI::ITexture* AntialiasingSource = nullptr;
         };
 
-        OverlayTargets _overlayTargets = {};
+        OverlayTargets                          _overlayTargets          = {};
         bool                                    _hasEmissiveMaps         = false;
         bool                                    _hasVisibleEmissive      = false; // A draw of the frame has an emissive material.
         std::unique_ptr<RHI::ITexture>          _reflectionTarget        = nullptr; // Half resolution scene of the previous frame.
@@ -611,10 +611,10 @@ namespace TEN::Renderer::Backend
         };
 
         SmaaPreset                              _smaaPresets[SMAA_PRESET_COUNT] = {};
-        RHI::ITexture*                         _deferredSmaaWeights = nullptr; // Held from the pool until the scene is replaced or resolved.
-        RHI::ITexture*                         _deferredSmaaSource = nullptr;
-        int                                    _deferredSmaaMode    = 0;
-        bool                                   _deferredSmaaOpaque  = false;
+        RHI::ITexture*                          _deferredSmaaWeights            = nullptr; // Held from the pool until the scene is replaced or resolved.
+        RHI::ITexture*                          _deferredSmaaSource             = nullptr;
+        int                                     _deferredSmaaMode               = 0;
+        bool                                    _deferredSmaaOpaque             = false;
         RHI::PixelFormat                        _smaaMaskFormat                 = RHI::PixelFormat::Unknown; // Unknown without a depth or stencil mask.
         std::unique_ptr<RHI::ITexture>          _smaaAreaTexture                = nullptr;
         std::unique_ptr<RHI::ITexture>          _smaaSearchTexture              = nullptr;
@@ -660,7 +660,8 @@ namespace TEN::Renderer::Backend
         std::unique_ptr<RHI::IGraphicsPipeline> _auroraPipeline             = nullptr;
         std::unique_ptr<RHI::IGraphicsPipeline> _auroraHalfPipeline         = nullptr;
         std::unique_ptr<RHI::IGraphicsPipeline> _auroraUpscalePipeline      = nullptr;
-        const void*                             _atmosphericSkyUniforms     = nullptr;
+        const void*                             _atmosphericSkyUniforms     = nullptr; // Frontend uniform block of the frame.
+        int                                     _atmosphericSkyUniformsSize = 0;
 
         // Glyphs of the game font and their texture.
         struct FontData
@@ -676,6 +677,7 @@ namespace TEN::Renderer::Backend
             unsigned int Color    = 0;
         };
 
+        // Vertex of the 2D layer quads.
         struct OverlayVertex
         {
             Vector2      Position = Vector2::Zero; // Pixels from the top left corner of the target.
@@ -708,23 +710,27 @@ namespace TEN::Renderer::Backend
             bool               IsSharpened = false; // Upscaled scene, sharpened by RCAS while drawn.
         };
 
+        // Independent present (Vulkan, windows of about 4K and more, without vertical sync): FinishFrame hands the scene,
+        // its deferred SMAA weights and the 2D layer draws to the window thread, which resolves and draws them straight
+        // into the swapchain image, skipping the composition into _finalTarget and its blit to the swapchain.
         struct PresentFrame
         {
-            std::unique_ptr<RHI::ITexture> Scene;
-            RHI::ITexture* Weights = nullptr;
-            int SmaaMode = 0;
-            FrameStorageBuffer Vertices;
-            std::vector<OverlayDraw> Draws;
+            std::unique_ptr<RHI::ITexture> Scene    = nullptr; // Swapped with _sceneTarget when the frame is queued.
+            RHI::ITexture*                 Weights  = nullptr; // Pooled SMAA weights of the scene.
+            int                            SmaaMode = 0;
+            FrameStorageBuffer             Vertices = {};
+            std::vector<OverlayDraw>       Draws    = {};
         };
 
-        PresentFrame _presentFrame;
-        unsigned int _independentPresentEvent = 0;
-        std::atomic<bool> _independentPresentPending = false;
-        std::atomic<bool> _independentPresentStopped = false;
-        std::mutex _independentPresentMutex;
-        std::condition_variable _independentPresentCondition;
-        int _independentPresentDraws = 0;
+        PresentFrame            _presentFrame                = {};
+        unsigned int            _independentPresentEvent     = 0; // SDL event that wakes the window thread; 0 when unsupported.
+        std::atomic<bool>       _independentPresentPending   = false;
+        std::atomic<bool>       _independentPresentStopped   = false;
+        std::mutex              _independentPresentMutex     = {};
+        std::condition_variable _independentPresentCondition = {};
+        int                     _independentPresentDraws     = 0; // Frames drawn straight into the swapchain, for the exit log.
 
+        // Independent present (SceneRenderer.cpp).
         bool QueueIndependentPresent(RHI::ICommandBuffer& commandBuffer, const UiFrame& ui,
                                      std::chrono::steady_clock::time_point startTime);
         void PresentIndependentFrame();
@@ -733,6 +739,7 @@ namespace TEN::Renderer::Backend
         void RestoreIndependentBackground();
         void ReleaseIndependentBackground();
 
+        // Bucket of a 2D layer object (UiFrame::Objects), drawn in an object pass with depth.
         struct OverlayObjectDraw
         {
             const Structures::RendererBucket* Bucket        = nullptr;
@@ -759,9 +766,6 @@ namespace TEN::Renderer::Backend
         std::unique_ptr<RHI::IShader>           _inventoryVertexShader      = nullptr;
         std::unique_ptr<RHI::IShader>           _inventoryPixelShader       = nullptr;
         std::unordered_map<std::string, std::unique_ptr<RHI::ITexture>> _overlayImages = {}; // By file path, null when not decodable.
-
-        // Size of the frontend atmospheric sky uniform block, beside _atmosphericSkyUniforms.
-        int                                     _atmosphericSkyUniformsSize = 0;
 
         // Shadow map (SceneRendererShadows.cpp).
         std::unique_ptr<RHI::IShader>           _objectsShadowPixelShader = nullptr;
@@ -821,7 +825,7 @@ namespace TEN::Renderer::Backend
         RHI::TextureReadback              _readback      = {}; // Screenshots, written when the GPU has rendered them.
 
         // Fences of the last finished frames: a new frame waits for the oldest one, so the game thread cannot queue frames
-        // faster than the GPU renders them. Without it, DX11 queued frames until the driver blocked a present, and slow GPUs
+        // faster than the GPU renders them. Without it, D3D11 queued frames until the driver blocked a present, and slow GPUs
         // alternated very short and very long frames.
         static constexpr auto FRAMES_IN_FLIGHT_MAX = 2;
 
@@ -964,26 +968,26 @@ namespace TEN::Renderer::Backend
         int                           _roomLightCount      = 0;
 
         // Statistics, GPU timings and presentation settings.
-        SceneFrameStats                _frameStats          = {};
+        SceneFrameStats             _frameStats                  = {};
         std::vector<RHI::GpuTiming> _gpuTimings                  = {};
         std::vector<RHI::GpuTiming> _gpuTimingTotals             = {}; // Sum of the sampled milliseconds of the run, for the exit log.
         int                         _gpuTimingFrames             = 0;
         bool                        _isGpuTimingRequested        = false;
         bool                        _isVsyncEnabled              = true;
         bool                        _isBenchmarkGpuTimingEnabled = true; // Off to benchmark SDL GPU without split command buffers.
-        bool                          _isLevelLoaded    = false;
+        bool                        _isLevelLoaded               = false;
 
-        // Scene frame in _colorTarget; with the 2D layer in _finalTarget, handed from the render thread to the window thread.
+        // Scene frame in _colorTarget; with the 2D layer in _finalTarget, handed from the game thread to the window thread.
         std::unique_ptr<RHI::ITexture> _colorTarget  = nullptr;
         std::unique_ptr<RHI::ITexture> _finalTarget  = nullptr;
-        // True once a scene frame is available as the background for the 2D layer.
-        // Cleared when the frame targets are recreated.
+        // True once a scene frame is available as the background for the 2D layer. Cleared when the frame targets are recreated.
         bool                           _hasScene     = false;
         bool                           _isFramePending = false; // Scene rendered and not yet finished: stats add up.
         std::unique_ptr<RHI::ITexture> _depthTarget  = nullptr;
-        bool _isNativeDepthPrepassSupported = false;
-        bool _isNativeDepthPrepass = false;
-        bool _drawSkyWithScene = false;
+        // Native depth prepass: the prepass writes only normals and SSAO samples _depthTarget instead of its R32 copy.
+        bool                           _isNativeDepthPrepassSupported = false;
+        bool                           _isNativeDepthPrepass          = false;
+        bool                           _isSkyDrawnWithScene              = false; // Set by RenderSkyPass: the scene pass clears the target and draws the sky itself.
         std::mutex                     _frameMutex   = {};
         // Set by FinishFrame when a finished frame waits to be blitted by PresentOnWindowThread; cleared after the blit.
         // Only used on devices that must present on the window thread.
@@ -1013,6 +1017,8 @@ namespace TEN::Renderer::Backend
 
         // Materials, decals, bucket draw state, animated textures and scene pipelines (SceneRenderer.cpp).
         void CollectMaterials(float interpolationFactor);
+        const TexturePage* GetBucketPage(const Structures::RendererBucket& bucket, const std::vector<TexturePage>& pages) const;
+        RHI::ITexture* GetPageMap(const TexturePage* page, MaterialMap map) const;
         void BindPageColorMap(RHI::ICommandBuffer& commandBuffer, RHI::IRenderPass& renderPass, const TexturePage* page);
         void BindTexturePage(RHI::IRenderPass& renderPass, const TexturePage* page, RHI::ITexture* colorOverride = nullptr, RHI::ITexture* emissiveOverride = nullptr);
         static float GetAlphaThreshold(const Structures::RendererBucket& bucket, const BucketDrawInfo& info);
@@ -1020,6 +1026,7 @@ namespace TEN::Renderer::Backend
                         BlendMode blendMode, unsigned int lightCount, const BucketDrawInfo& room, BucketBindState& state);
         BucketDrawInfo GetBucketDrawInfo(int roomNumber, bool hasDecals);
         void CollectDecals(const RenderView& view);
+        bool HasVisibleEmissiveDraws(const RenderView& view) const;
         bool IsCausticsRoom(int roomNumber) const;
         void AppendInstance(const GpuObjectInstance& instance, const InstanceOrigin& origin);
         void PrepareCaustics(FramePixelUniforms& uniforms);
@@ -1223,7 +1230,6 @@ namespace TEN::Renderer::Backend
         bool CreatePostProcessResources();
         void RenderPostProcess(RHI::ICommandBuffer& commandBuffer);
         bool HasDistortionDraws(const RenderView& view) const;
-        bool HasVisibleEmissiveDraws(const RenderView& view) const;
         void RenderDistortion(RHI::ICommandBuffer& commandBuffer);
 
         // Shadow map (SceneRendererShadows.cpp).
@@ -1279,7 +1285,7 @@ namespace TEN::Renderer::Backend
         bool  CreateSMAAResources();
         void  RenderAntialiasing(RHI::ICommandBuffer& commandBuffer, int antialiasingMode, RHI::ITexture* source, RHI::ITexture* target, bool deferSmaa = false, bool forceOpaque = false);
         void DrawSmaaBlend(RHI::ICommandBuffer& commandBuffer, RHI::IRenderPass& renderPass, RHI::ITexture* source,
-                           RHI::ITexture* weights, int mode, bool opaque);
+                           RHI::ITexture* weights, int mode, bool isOpaque);
         void DrawDeferredSmaa(RHI::ICommandBuffer& commandBuffer, RHI::IRenderPass& renderPass);
         void ResolveDeferredSmaa(RHI::ICommandBuffer& commandBuffer);
         void ReleaseDeferredSmaa();
@@ -1338,7 +1344,9 @@ namespace TEN::Renderer::Backend
         void FinishFrame(const UiFrame& ui);
         void ResizeSwapchainToWindow(int width, int height);
         void PresentOnWindowThread();
+        // Called before the window thread stops presenting; queued frames are no longer handed to it.
         void StopIndependentPresent();
+        // True when the device and the window size allow the independent present of PresentFrame.
         bool HasIndependentPresent() const;
         // Deferred: the file is written once the GPU has rendered the next finished frame.
         void RequestScreenshot(const std::string& path);
@@ -1348,7 +1356,7 @@ namespace TEN::Renderer::Backend
         // Returns true once per completed readback of the layer; used by the lens flares to attenuate the sun.
         bool ReadCloudTransmittance(int layer, float& transmittance);
         // Development builds only: recompiles the shaders and rebuilds every pipeline after waiting for the GPU.
-// The previous shaders are kept if compilation fails.
+        // The previous shaders are kept if compilation fails.
         void ReloadShaders();
         // Rewrites the moveable vertex region in place, for player skin and hair changes; the count must match the loaded level.
         void UpdateMoveableVertices(const std::vector<Structures::Vertex>& vertices);

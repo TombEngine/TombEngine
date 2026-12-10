@@ -1,5 +1,7 @@
 #pragma once
+
 #include <vector>
+
 #include "Math/SimpleMath.h"
 
 namespace TEN::Renderer::Structures
@@ -22,15 +24,9 @@ namespace TEN::Renderer::Structures
 		RendererBone*			   Parent	= nullptr;
 		std::vector<RendererBone*> Children = {};
 
-		// Extra rotation flags read from the level bone data (opcode bits 2-4).
-		unsigned char ExtraRotationFlags = 0;
-
-		RendererBone(int index)
+		RendererBone(int index) :
+			Index(index)
 		{
-			Index = index;
-			Translation = Vector3::Zero;
-			ExtraRotation = Quaternion::Identity;
-			ExtraRotationFlags = 0;
 		}
 	};
 }

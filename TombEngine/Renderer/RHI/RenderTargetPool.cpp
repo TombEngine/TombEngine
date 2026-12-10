@@ -16,7 +16,6 @@ namespace TEN::Renderer::RHI
         _device = &device;
     }
 
-    // Called when the frame size changes; every target must be released.
     void RenderTargetPool::Clear()
     {
         _entries.clear();
@@ -58,6 +57,7 @@ namespace TEN::Renderer::RHI
     void RenderTargetPool::CollectUnused()
     {
         constexpr auto MAX_UNUSED_FRAMES = 300;
+
         for (auto entry = _entries.begin(); entry != _entries.end();)
         {
             if (entry->IsInUse || ++entry->UnusedFrames < MAX_UNUSED_FRAMES)
@@ -70,7 +70,8 @@ namespace TEN::Renderer::RHI
         }
     }
 
-    // Promote an acquired texture and make the former target available for reuse.
+    // Moves an acquired pool texture into target and puts the former target in the pool, free for reuse.
+    // Does nothing if replacement is not an acquired pool texture.
     void RenderTargetPool::Exchange(ITexture* replacement, std::unique_ptr<ITexture>& target)
     {
         for (auto& entry : _entries)

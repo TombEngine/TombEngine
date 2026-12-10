@@ -16,8 +16,9 @@ using namespace TEN::Utils;
 namespace TEN::Renderer::Backend
 {
     // Textures decoded and uploaded together. Chunks bound the memory of decoded pixels and transfer buffers.
-    // Map indices follow SceneRenderer::MaterialMap: color, normal, ORSH and emissive.
     constexpr auto TEXTURE_CHUNK_SIZE = 8;
+
+    // Map indices follow SceneRenderer::MaterialMap: color, normal, ORSH and emissive.
     constexpr auto MATERIAL_MAP_COUNT = 4;
 
     // Size, format and final mip count of one map of a level page; absent maps have zero width.
@@ -131,7 +132,7 @@ namespace TEN::Renderer::Backend
     }
 
     // Level textures larger than the free video memory of a discrete GPU are placed by Vulkan in system memory, and
-    // paged by DX11, both costly to sample. Top mips are left out instead, emissive maps first, then ORSH, normal and
+    // paged by D3D11, both costly to sample. Top mips are left out instead, emissive maps first, then ORSH, normal and
     // color maps, one level per map type in turn. Integrated GPUs share system memory and keep every mip.
     static void FitArrayGroupsToBudget(std::vector<ArrayGroupKey>& groupKeys, const std::vector<int>& layerCounts, const MemoryStats& stats)
     {
@@ -441,7 +442,8 @@ namespace TEN::Renderer::Backend
                 const auto& page = pages[upload.Page];
                 auto* texture = page.Target->Group->Maps[upload.Map].get();
                 const auto& key = pageKeys[upload.Page].Maps[upload.Map];
-                // A page that no longer matches the header it was grouped by cannot be stored in the array; its layer stays unwritten.
+                // A page that no longer matches the header it was grouped by cannot be stored in the array; its layer
+                // stays unwritten.
                 if (!isDecoded[i] || images[i].Width != key.Width || images[i].Height != key.Height || images[i].Format != key.Format)
                 {
                     TENLog("Scene renderer: texture page " + std::to_string(upload.Page) + " does not match its header.", LogLevel::Warning);
@@ -471,8 +473,8 @@ namespace TEN::Renderer::Backend
         _device->WaitIdle();
     }
 
-    // Animated texture pages and the sky use their color map only. Sprite pages stay
-    // single textures: the 2D layer samples them too.
+    // Animated texture pages and the sky use their color map only. Sprite pages stay single textures: the 2D layer
+    // samples them too.
     void SceneRenderer::LoadLevelTextures()
     {
         auto pages = std::vector<ArrayPageSource>{};

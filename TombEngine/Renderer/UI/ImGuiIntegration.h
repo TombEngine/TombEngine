@@ -14,8 +14,6 @@ namespace TEN::Renderer
 	void ImGuiShutdown();
 	void ImGuiNewFrame();
 	void ImGuiRenderFrame();
-
-	// Returns true if ImGui consumed the event (engine should ignore it).
 	bool ImGuiProcessEvent(const SDL_Event& event);
 
 	void ImGuiSetOverlayVisible(bool isVisible);

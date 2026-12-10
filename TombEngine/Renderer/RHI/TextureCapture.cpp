@@ -65,8 +65,8 @@ namespace TEN::Renderer::RHI
             expanded.resize(desc.Width * desc.Height * 4);
             for (int i = 0; i < desc.Width * desc.Height; i++)
             {
-                // Depth values crowd near 1, so R32 float is stretched with a power curve.
-                unsigned char value = data[i];
+                // Depth values crowd near 1, so R32 float (depth copies) is stretched with a power curve.
+                auto value = data[i];
                 if (desc.Format == PixelFormat::R16Float)
                     value = (unsigned char)(std::clamp(GetHalfValue(((const unsigned short*)data)[i]), 0.0f, 1.0f) * 255.0f);
                 else if (desc.Format == PixelFormat::R32Float)
@@ -119,19 +119,22 @@ namespace TEN::Renderer::RHI
     void TextureReadback::Record(IDevice& device, ICopyPass& copyPass, ITexture* texture, const std::string& path)
     {
         auto request = Request{};
-        request.Buffer = RecordDownload(device, copyPass, texture, 0);
-        request.Desc = texture->GetDesc();
         request.Path = path;
-        if (request.Buffer != nullptr)
-            _requests.push_back(std::move(request));
+        AddRequest(device, copyPass, texture, request);
     }
 
     void TextureReadback::Record(IDevice& device, ICopyPass& copyPass, ITexture* texture, ReadCallback callback)
     {
         auto request = Request{};
+        request.Callback = std::move(callback);
+        AddRequest(device, copyPass, texture, request);
+    }
+
+    // Records the download of the request and keeps it, unless the transfer buffer cannot be created.
+    void TextureReadback::AddRequest(IDevice& device, ICopyPass& copyPass, ITexture* texture, Request& request)
+    {
         request.Buffer = RecordDownload(device, copyPass, texture, 0);
         request.Desc = texture->GetDesc();
-        request.Callback = std::move(callback);
         if (request.Buffer != nullptr)
             _requests.push_back(std::move(request));
     }

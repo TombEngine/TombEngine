@@ -66,7 +66,7 @@ PixelInput VS(VertexInput input)
         // Hemisphere selects the hemisphere drawn: -1 front, 1 back.
         position.z *= Hemisphere;
 
-        // Denominators are clamped: infinite or NaN positions, harmless on DX11, can lose the Vulkan device.
+        // Denominators are clamped: infinite or NaN positions, harmless on D3D11, can lose the Vulkan device.
         float distance = max(length(position.xyz), 1e-4f);
         position.xyz /= distance;
         output.ClipDepth = position.z;

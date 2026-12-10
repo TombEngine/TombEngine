@@ -11,8 +11,8 @@
 #include "Game/Lara/lara_helpers.h"
 #include "Game/Sky/SkyCloudDebug.h"
 #include "Game/Sky/SkyCloudSystem.h"
-#include "Renderer/UI/ImGuiIntegration.h"
 #include "Renderer/Backend/SceneRenderer.h"
+#include "Renderer/UI/ImGuiIntegration.h"
 #include "Specific/clock.h"
 #include "Specific/configuration.h"
 #include "Specific/Input/Input.h"
@@ -77,6 +77,11 @@ namespace TEN::Renderer
 	// Frame time history of the last seconds, with average and worst frame.
 	void Renderer::DrawGraphicsStatsOverview()
 	{
+		constexpr const char* ANTIALIASING_NAMES[] = { "none", "low (FXAA)", "medium (SMAA)", "high (SMAA)" };
+		constexpr const char* SHADOW_NAMES[] = { "none", "player", "all" };
+		constexpr const char* QUALITY_NAMES[] = { "low", "medium", "high" };
+		constexpr const char* RENDER_SCALE_NAMES[] = { "native", "ultra quality (FSR 1)", "quality (FSR 1)", "balanced (FSR 1)", "performance (FSR 1)" };
+
 		float frameTime = ImGui::GetIO().DeltaTime * 1000.0f;
 
 		float averageTime = 0.0f;
@@ -116,11 +121,7 @@ namespace TEN::Renderer
 		AddStatRow("Frontend frame time", "%d ms", _timeFrame);
 		AddStatRow("Screen resolution", "%d x %d", g_Configuration.ScreenWidth, g_Configuration.ScreenHeight);
 		AddStatRow("Windowed", YesNo(g_Configuration.EnableWindowedMode));
-		constexpr const char* ANTIALIASING_NAMES[] = { "none", "low (FXAA)", "medium (SMAA)", "high (SMAA)" };
-		constexpr const char* SHADOW_NAMES[] = { "none", "player", "all" };
-		constexpr const char* QUALITY_NAMES[] = { "low", "medium", "high" };
 		AddStatRow("Antialiasing", "%s", ANTIALIASING_NAMES[std::clamp((int)g_Configuration.AntialiasingMode, 0, 3)]);
-		constexpr const char* RENDER_SCALE_NAMES[] = { "native", "ultra quality (FSR 1)", "quality (FSR 1)", "balanced (FSR 1)", "performance (FSR 1)" };
 		AddStatRow("Render scale", "%s", RENDER_SCALE_NAMES[std::clamp((int)g_Configuration.RenderScale, 0, (int)RenderScaleMode::Count - 1)]);
 		AddStatRow("Shadows", "%s", SHADOW_NAMES[std::clamp((int)g_Configuration.ShadowType, 0, 2)]);
 		AddStatRow("Shadow map size", "%d", g_Configuration.ShadowMapSize);
@@ -434,6 +435,7 @@ namespace TEN::Renderer
 		AddStatRow("Water status", "%d", (int)player.Control.WaterStatus);
 		AddStatRow("Can climb ladder", "%s", YesNo(player.Control.CanClimbLadder));
 		AddStatRow("Can monkey swing", "%s", YesNo(player.Control.CanMonkeySwing));
+
 		AddStatSection("Health");
 		AddStatRow("Hit points", "%d", playerItem.HitPoints);
 		AddStatRow("Target hit points", "%d", (player.TargetEntity != nullptr) ? player.TargetEntity->HitPoints : 0);
@@ -574,7 +576,6 @@ namespace TEN::Renderer
 		TEN::Sky::DrawSkyDebugContents(rendererState);
 	}
 
-	// Lines printed by the game code for the current page during the last game update.
 	// Panels of the debug overlay sit along the screen edges with translucent backgrounds, so the scene stays visible.
 	static bool BeginOverlayPanel(const char* name, const ImVec2& position, const ImVec2& pivot, const ImVec2& minSize, const ImVec2& maxSize, bool* isOpen = nullptr)
 	{

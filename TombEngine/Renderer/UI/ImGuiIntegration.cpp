@@ -1,6 +1,3 @@
-// ImGui bridge: SDL3 handles input and the window, and the scene renderer draws the draw data through the RHI, so
-// ImGui has no rendering backend of its own.
-
 #include "framework.h"
 #include "Renderer/UI/ImGuiIntegration.h"
 
@@ -8,13 +5,16 @@
 #include <imgui.h>
 #include <mutex>
 
+// ImGui bridge: SDL3 handles input and the window, and the scene renderer draws the draw data through the RHI, so
+// ImGui has no rendering backend of its own.
+
 namespace TEN::Renderer
 {
-	static bool       s_Initialized    = false;
+	static bool              s_Initialized    = false;
 	static std::atomic<bool> s_OverlayVisible = false;
-	static float      s_UiScale        = 0.0f;
-	static int        s_FontGeneration = 0;
-	static ImGuiStyle s_BaseStyle      = {};
+	static float             s_UiScale        = 0.0f;
+	static int               s_FontGeneration = 0;
+	static ImGuiStyle        s_BaseStyle      = {};
 
 	// SDL events arrive on the window thread, while ImGui runs on the game thread: events are queued here and fed
 	// to ImGui by ImGuiNewFrame, and the capture flags of the last frame are published for the window thread.
@@ -184,8 +184,8 @@ namespace TEN::Renderer
 			}
 		}
 
-		// Only consume the event when the overlay has focus, otherwise gameplay keeps receiving input as before. The
-		// capture flags come from the last ImGui frame.
+		// Only consume the event when the overlay has focus, otherwise gameplay keeps receiving it. The capture flags
+		// come from the last ImGui frame.
 		if (!s_OverlayVisible)
 			return false;
 

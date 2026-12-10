@@ -1,3 +1,6 @@
+// CPU side of the sky effects: advances the cloud, atmosphere, god ray and dust storm state once per frame, fills
+// their uniforms and records the draws the scene renderer replays. The backend sky passes only read these records.
+
 #include "framework.h"
 #include "Game/Sky/SkySettings.h"
 #include "Renderer/Renderer.h"
@@ -12,14 +15,21 @@
 #include "Specific/clock.h"
 #include "Specific/level.h"
 
-// CPU side of the sky effects: advances the cloud, atmosphere, god ray and dust storm state once per frame, fills
-// their uniforms and records the draws the scene renderer replays. The backend sky passes only read these records.
-
 using namespace TEN::Renderer::VolumetricCloud;
 using namespace TEN::Sky;
 
 namespace TEN::Renderer
 {
+	static bool IsCloudLayerActive(int layer)
+	{
+		return ((layer == 0) ? g_SkyCloudSystem.IsCloudAActive() : g_SkyCloudSystem.IsCloudBActive());
+	}
+
+	static CloudRenderSettings GetCloudLayerSettings(int layer)
+	{
+		return ((layer == 0) ? g_SkyCloudSystem.GetCloudARenderSettings() : g_SkyCloudSystem.GetCloudBRenderSettings());
+	}
+
 	// The sky is visible when any room of the view has the skybox flag.
 	bool Renderer::IsSkyboxVisible(const RenderView& view) const
 	{
@@ -94,7 +104,7 @@ namespace TEN::Renderer
 		for (int layer = 0; layer < 2; layer++)
 		{
 			auto& state = (layer == 0) ? _cloudState : _cloudStateB;
-			bool isActive = (layer == 0) ? g_SkyCloudSystem.IsCloudAActive() : g_SkyCloudSystem.IsCloudBActive();
+			bool isActive = IsCloudLayerActive(layer);
 
 			// An inactive layer restarts with fresh history when it becomes active again.
 			if (!isActive)
@@ -106,7 +116,7 @@ namespace TEN::Renderer
 				continue;
 			}
 
-			auto settings = (layer == 0) ? g_SkyCloudSystem.GetCloudARenderSettings() : g_SkyCloudSystem.GetCloudBRenderSettings();
+			auto settings = GetCloudLayerSettings(layer);
 			if (!PrepareCloudLayer(settings, state, layer, view, false))
 			{
 				g_SkyCloudSystem.SetLayerTransmittance(layer, 1.0f);
@@ -153,7 +163,6 @@ namespace TEN::Renderer
 		if (!isBleed)
 		{
 			state.PrevCameraForward = view.Camera.WorldDirection;
-			state.PrevAccumulatedTime = state.AccumulatedTime;
 			state.PrevWindAccumOffset = state.WindAccumOffset;
 			state.PrevEvoAccumOffset = state.EvoAccumOffset;
 			state.PrevDissolvePhase = settings.DissolvePhase;
@@ -171,19 +180,12 @@ namespace TEN::Renderer
 		float deltaTime = 1.0f / g_FrameClock.GetFrameRate();
 		float fbmScale = std::max(settings.AltoFbmScale, 0.001f);
 
-		if (!state.FreezeEvolution)
-		{
-			state.AccumulatedTime += deltaTime;
-			state.EvoAccumOffset += settings.EvolutionSpeed * deltaTime * 0.05f;
-			state.FlowAccumOffset += settings.EvolutionSpeed * deltaTime * 0.16f;
-			state.EvoAccumOffsetScaled += settings.EvolutionSpeed * fbmScale * deltaTime * 0.05f;
-		}
-
-		if (!state.FreezeWind)
-		{
-			state.WindAccumOffset += settings.WindSpeed * deltaTime;
-			state.WindAccumOffsetScaled += settings.WindSpeed * fbmScale * deltaTime;
-		}
+		state.AccumulatedTime += deltaTime;
+		state.EvoAccumOffset += settings.EvolutionSpeed * deltaTime * 0.05f;
+		state.FlowAccumOffset += settings.EvolutionSpeed * deltaTime * 0.16f;
+		state.EvoAccumOffsetScaled += settings.EvolutionSpeed * fbmScale * deltaTime * 0.05f;
+		state.WindAccumOffset += settings.WindSpeed * deltaTime;
+		state.WindAccumOffsetScaled += settings.WindSpeed * fbmScale * deltaTime;
 
 		state.FrameCounter++;
 
@@ -194,17 +196,14 @@ namespace TEN::Renderer
 	// Smooths the sun transmittance the scene renderer reads back and asks for a new reading every few frames.
 	void Renderer::UpdateCloudOcclusion(int layer, CloudRuntimeState& state, Backend::CloudLayerDraw& draw)
 	{
-		constexpr auto SMOOTH_FACTOR			 = 0.6f;
+		constexpr auto SMOOTH_FACTOR             = 0.6f;
 		constexpr auto OCCLUSION_UPDATE_INTERVAL = 3;
 
 		auto& occlusion = state.FlareOcclusion;
 
 		float transmittance = 1.0f;
 		if (Backend::g_SceneRenderer.ReadCloudTransmittance(layer, transmittance))
-		{
-			occlusion.CloudTransmittance = transmittance;
 			occlusion.SmoothedTransmittance += (transmittance - occlusion.SmoothedTransmittance) * SMOOTH_FACTOR;
-		}
 
 		occlusion.CacheValidFrames++;
 		if (occlusion.CacheValidFrames < OCCLUSION_UPDATE_INTERVAL)
@@ -279,11 +278,11 @@ namespace TEN::Renderer
 		const auto& cloudState = g_SkyCloudSystem.GetCurrentState();
 		for (int layer = 0; layer < 2; layer++)
 		{
-			bool isActive = (layer == 0) ? g_SkyCloudSystem.IsCloudAActive() : g_SkyCloudSystem.IsCloudBActive();
+			bool isActive = IsCloudLayerActive(layer);
 			if (!isActive)
 				continue;
 
-			auto settings = (layer == 0) ? g_SkyCloudSystem.GetCloudARenderSettings() : g_SkyCloudSystem.GetCloudBRenderSettings();
+			auto settings = GetCloudLayerSettings(layer);
 			float meshBleed = (layer == 0) ? cloudState.CloudA.HorizonMeshBleed : cloudState.CloudB.HorizonMeshBleed;
 			if (!settings.Enabled || settings.CloudType != (int)CloudCategory::AltocumulusMid)
 				continue;

@@ -4,7 +4,6 @@
 #include <execution>
 #include <numeric>
 #include <stack>
-#include <tuple>
 
 #include "Game/control/control.h"
 #include "Game/effects/Decal.h"
@@ -90,6 +89,27 @@ namespace TEN::Renderer
 		return chunks;
 	}
 
+	// Writes the indices of one polygon at baseIndex: quads (shape 0) become the two triangles (0, 1, 3) and (2, 3, 1),
+	// triangles keep their three vertices. Returns the number of indices written.
+	static int WritePolygonIndices(std::vector<int>& indices, int baseIndex, int baseVertex, int shape)
+	{
+		if (shape == 0)
+		{
+			indices[baseIndex + 0] = baseVertex + 0;
+			indices[baseIndex + 1] = baseVertex + 1;
+			indices[baseIndex + 2] = baseVertex + 3;
+			indices[baseIndex + 3] = baseVertex + 2;
+			indices[baseIndex + 4] = baseVertex + 3;
+			indices[baseIndex + 5] = baseVertex + 1;
+			return 6;
+		}
+
+		indices[baseIndex + 0] = baseVertex + 0;
+		indices[baseIndex + 1] = baseVertex + 1;
+		indices[baseIndex + 2] = baseVertex + 2;
+		return 3;
+	}
+
 	// Builds all renderer data of the loaded level and uploads it through Backend::g_SceneRenderer.LoadLevel().
 	bool Renderer::PrepareDataForTheRenderer()
 	{
@@ -111,15 +131,14 @@ namespace TEN::Renderer
 		// (pointers to their elements are kept in room draw lists).
 		int allocatedItemSize = (int)g_Level.Items.size() + MAX_SPAWNED_ITEM_COUNT;
 
-		auto item = RendererItem();
-		_items = std::vector<RendererItem>(allocatedItemSize, item);
+		_items = std::vector<RendererItem>(allocatedItemSize, RendererItem());
 		_effects = std::vector<RendererEffect>(allocatedItemSize, RendererEffect());
 
 		TENLog("Allocated renderer object memory.", LogLevel::Info);
 
 		// Animated texture sets; NormalizedUV maps each frame corner to 0 or 1 within the frame bounds.
 		std::transform(g_Level.AnimatedTexturesSequences.begin(), g_Level.AnimatedTexturesSequences.end(), std::back_inserter(_animatedTextureSets), [](ANIMATED_TEXTURES_SEQUENCE& sequence)
-		{  
+		{
 			RendererAnimatedTextureSet set{};
 
 			set.Type = (AnimatedTextureType)sequence.Type;
@@ -164,11 +183,13 @@ namespace TEN::Renderer
 		int totalVertices = 0;
 		int totalIndices = 0;
 		for (auto& room : g_Level.Rooms)
+		{
 			for (auto& bucket : room.buckets)
-			{ 
+			{
 				totalVertices += bucket.numQuads * 4 + bucket.numTriangles * 3;
 				totalIndices += bucket.numQuads * 6 + bucket.numTriangles * 3;
 			}
+		}
 
 		if (!totalVertices || !totalIndices)
 			throw std::runtime_error("Level has no textured room geometry.");
@@ -312,10 +333,9 @@ namespace TEN::Renderer
 
 							// Per vertex hash from the position, packed with the animation frame offset and the original vertex index.
 							const unsigned long long primes[]{ 73856093ULL, 19349663ULL, 83492791ULL };
-							unsigned int hash = (unsigned int)std::hash<float>{}
-							((vertex->Position.x) * primes[0]) ^
-								((unsigned int)std::hash<float>{}(vertex->Position.y)* primes[1]) ^
-								(unsigned int)std::hash<float>{}(vertex->Position.z)* primes[2];
+							unsigned int hash = (unsigned int)std::hash<float>{}(vertex->Position.x * primes[0]) ^
+								((unsigned int)std::hash<float>{}(vertex->Position.y) * primes[1]) ^
+								(unsigned int)std::hash<float>{}(vertex->Position.z) * primes[2];
 
 							vertex->AnimationFrameOffsetIndexHash = PackAnimationFrameOffsetIndexHash(poly.animatedFrame, index, hash);
 							vertex->Effects = PackEffectsAndIndexInPoly(room.effects[index], poly.shineStrength, k);
@@ -323,30 +343,8 @@ namespace TEN::Renderer
 							lastVertex++;
 						}
 
-						// Quads (shape 0) become two triangles, (0, 1, 3) and (2, 3, 1); triangles keep their three vertices.
-						if (poly.shape == 0)
-						{
-							newPoly.BaseIndex = lastIndex;
-
-							_roomsIndices[lastIndex + 0] = baseVertices + 0;
-							_roomsIndices[lastIndex + 1] = baseVertices + 1;
-							_roomsIndices[lastIndex + 2] = baseVertices + 3;
-							_roomsIndices[lastIndex + 3] = baseVertices + 2;
-							_roomsIndices[lastIndex + 4] = baseVertices + 3;
-							_roomsIndices[lastIndex + 5] = baseVertices + 1;
-
-							lastIndex += 6;
-						}
-						else
-						{
-							newPoly.BaseIndex = lastIndex;
-
-							_roomsIndices[lastIndex + 0] = baseVertices + 0;
-							_roomsIndices[lastIndex + 1] = baseVertices + 1;
-							_roomsIndices[lastIndex + 2] = baseVertices + 2;
-
-							lastIndex += 3;
-						}
+						newPoly.BaseIndex = lastIndex;
+						lastIndex += WritePolygonIndices(_roomsIndices, lastIndex, baseVertices, poly.shape);
 
 						bucket.Polygons.push_back(newPoly);
 					}
@@ -402,7 +400,7 @@ namespace TEN::Renderer
 						light->Color = Vector3(oldLight->r, oldLight->g, oldLight->b) * oldLight->intensity;
 						light->Intensity = oldLight->intensity;
 						light->Direction = Vector3(oldLight->dx, oldLight->dy, oldLight->dz);
-						light->In = oldLight->length;     
+						light->In = oldLight->length;
 						light->Out = oldLight->cutoff;
 						light->InRange = oldLight->in;
 						light->OutRange = oldLight->out;
@@ -411,7 +409,7 @@ namespace TEN::Renderer
 						light->Luma = Luma(light->Color);
 					}
 					else if (oldLight->type == 4)
-					{  
+					{
 						light->Position = Vector3(oldLight->x, oldLight->y, oldLight->z);
 						light->Color = Vector3(oldLight->r, oldLight->g, oldLight->b);
 						light->Intensity = oldLight->intensity;
@@ -419,19 +417,16 @@ namespace TEN::Renderer
 						light->Out = oldLight->out;
 						light->Type = LightType::FogBulb;
 						light->Luma = Luma(light->Color);
-					} 
+					}
 
 					light->RoomNumber = i;
 					light->AffectNeighbourRooms = light->Type != LightType::Sun;
-
-					oldLight++;
 				}
 			}
 		}
 
-		// Each room is independent, so the buckets are sorted in parallel. Sorting only affects the draw order of the buckets,
-		// the vertex and index ranges stay valid.
-		// Sort room buckets by blend mode, then texture.
+		// Sort room buckets by blend mode, then texture. Rooms are independent, so they are sorted in parallel;
+		// sorting only changes the draw order of the buckets, their vertex and index ranges stay valid.
 		std::for_each(std::execution::par_unseq,
 			_rooms.begin(),
 			_rooms.end(),
@@ -485,26 +480,19 @@ namespace TEN::Renderer
 		for (int i = 0; i < MoveablesIds.size(); i++)
 		{
 			int objNum = MoveablesIds[i];
-			ObjectInfo *obj = &Objects[objNum];
+			auto* obj = &Objects[objNum];
 
 			if (obj->nmeshes > 0)
 			{
-				_moveableObjects[MoveablesIds[i]] = RendererObject();
-				RendererObject& moveable = *_moveableObjects[MoveablesIds[i]];
-				moveable.Id = MoveablesIds[i];
+				_moveableObjects[objNum] = RendererObject();
+				auto& moveable = *_moveableObjects[objNum];
+				moveable.Id = objNum;
 				moveable.Hidden = obj->Hidden;
 				moveable.ShadowType = obj->shadowType;
 
 				for (int j = 0; j < obj->nmeshes; j++)
 				{
-					// HACK: mesh pointer 0 is the placeholder for Lara's body parts and is right hand with pistols
-					// We need to override the bone index because the engine will take mesh 0 while drawing pistols anim,
-					// and vertices have bone index 0 and not 10.
-					auto* mesh = GetRendererMeshFromTrMesh(
-						&moveable,
-						&g_Level.Meshes[obj->meshIndex + j],
-						j, MoveablesIds[i] == ID_LARA_SKIN_JOINTS,
-						MoveablesIds[i] == ID_HAIR_PRIMARY || MoveablesIds[i] == ID_HAIR_SECONDARY, &lastVertex, &lastIndex);
+					auto* mesh = GetRendererMeshFromTrMesh(&moveable, &g_Level.Meshes[obj->meshIndex + j], &lastVertex, &lastIndex);
 
 					moveable.ObjectMeshes.push_back(mesh);
 					_meshes.push_back(mesh);
@@ -513,7 +501,7 @@ namespace TEN::Renderer
 				if (obj->skinIndex != NO_VALUE)
 				{
 					// The skin mesh is not part of ObjectMeshes: it is reached through the skin index of the object.
-					auto* mesh = GetRendererMeshFromTrMesh(&moveable, &g_Level.Meshes[obj->skinIndex], 0, false, false, &lastVertex, &lastIndex);
+					auto* mesh = GetRendererMeshFromTrMesh(&moveable, &g_Level.Meshes[obj->skinIndex], &lastVertex, &lastIndex);
 					_meshes.push_back(mesh);
 				}
 
@@ -526,7 +514,7 @@ namespace TEN::Renderer
 
 				// Build the bone tree from the level bone list: each entry holds an opcode and a link offset.
 				// Opcode bits 0-1: 0 = link to the previous bone, 1 = pop parent, 2 = push parent, 3 = read parent from the
-				// stack without popping it. Bits 2-4 are the extra rotation flags.
+				// stack without popping it.
 				if (obj->nmeshes > 1)
 				{
 					int* bone = &g_Level.Bones[obj->boneIndex];
@@ -544,10 +532,6 @@ namespace TEN::Renderer
 						int linkX = *(bone++);
 						int linkY = *(bone++);
 						int linkZ = *(bone++);
-
-						unsigned char flags = opcode & 0x1C;
-
-						moveable.LinearizedBones[j]->ExtraRotationFlags = flags;
 
 						switch (opcode & 0x03)
 						{
@@ -610,22 +594,21 @@ namespace TEN::Renderer
 				BuildHierarchy(&moveable);
 
 				// Fix player skin joints and hair units.
-				if (MoveablesIds[i] == ID_LARA_SKIN_JOINTS)
+				if (objNum == ID_LARA_SKIN_JOINTS)
 				{
 					BackupObjectVertices(ID_LARA_SKIN_JOINTS);
 					isSkinPresent = true;
 
-					auto& jointsMoveable = moveable;
 					auto& skinMoveable = GetRendererObject(GAME_OBJECT_ID::ID_LARA_SKIN);
-					ProcessSkinJoints(jointsMoveable, const_cast<RendererObject&>(skinMoveable), *obj);
+					ProcessSkinJoints(moveable, skinMoveable, *obj);
 				}
-				else if ((MoveablesIds[i] == ID_HAIR_PRIMARY || MoveablesIds[i] == ID_HAIR_SECONDARY) && isSkinPresent)
+				else if ((objNum == ID_HAIR_PRIMARY || objNum == ID_HAIR_SECONDARY) && isSkinPresent)
 				{
-					BackupObjectVertices((GAME_OBJECT_ID)MoveablesIds[i]);
+					BackupObjectVertices((GAME_OBJECT_ID)objNum);
 					bool isYoung = (g_GameFlow->GetLevel(CurrentLevel)->GetLaraType() == LaraType::Young);
-					bool isSecond = isYoung && MoveablesIds[i] == ID_HAIR_SECONDARY;
+					bool isSecond = isYoung && objNum == ID_HAIR_SECONDARY;
 					auto& skinMoveable = GetRendererObject(GAME_OBJECT_ID::ID_LARA_SKIN);
-					ProcessHair((GAME_OBJECT_ID)MoveablesIds[i], const_cast<RendererObject&>(skinMoveable), isSecond);
+					ProcessHair((GAME_OBJECT_ID)objNum, skinMoveable, isSecond);
 				}
 			}
 		}
@@ -645,7 +628,6 @@ namespace TEN::Renderer
 			bodyPart.AnimationTransforms.push_back(Matrix::Identity);
 			bodyPart.BindPoseTransforms.push_back(Matrix::Identity);
 		}
-
 
 		TENLog("Preparing static mesh data...", LogLevel::Info);
 
@@ -674,14 +656,13 @@ namespace TEN::Renderer
 			newStaticObj.Type = 1;
 			newStaticObj.Id = staticObj.ObjectNumber;
 
-			auto& mesh = *GetRendererMeshFromTrMesh(&newStaticObj, &g_Level.Meshes[staticObj.meshNumber], 0, false, false, &lastVertex, &lastIndex);
+			auto& mesh = *GetRendererMeshFromTrMesh(&newStaticObj, &g_Level.Meshes[staticObj.meshNumber], &lastVertex, &lastIndex);
 
 			newStaticObj.ObjectMeshes.push_back(&mesh);
 			_meshes.push_back(&mesh);
 
 			_staticObjects.push_back(newStaticObj);
 		}
-
 
 		TENLog("Preparing sprite data...", LogLevel::Info);
 
@@ -690,9 +671,9 @@ namespace TEN::Renderer
 
 		for (int i = 0; i < g_Level.Sprites.size(); i++)
 		{
-			SPRITE *oldSprite = &g_Level.Sprites[i];
+			const auto* oldSprite = &g_Level.Sprites[i];
 			_sprites[i] = RendererSprite();
-			RendererSprite &sprite = _sprites[i];
+			auto& sprite = _sprites[i];
 
 			sprite.UV[0] = Vector2(oldSprite->x1, oldSprite->y1);
 			sprite.UV[1] = Vector2(oldSprite->x2, oldSprite->y2);
@@ -725,7 +706,7 @@ namespace TEN::Renderer
 
 	// Converts a level mesh into a RendererMesh, appending its vertices and indices to the moveable arrays
 	// (obj->Type == 0) or the static arrays, and advancing lastVertex and lastIndex.
-	RendererMesh* Renderer::GetRendererMeshFromTrMesh(RendererObject* obj, MESH* meshPtr, short boneIndex, int isJoints, int isHairs, int* lastVertex, int* lastIndex)
+	RendererMesh* Renderer::GetRendererMeshFromTrMesh(RendererObject* obj, MESH* meshPtr, int* lastVertex, int* lastIndex)
 	{
 		RendererMesh* mesh = new RendererMesh();
 
@@ -738,6 +719,9 @@ namespace TEN::Renderer
 		mesh->Positions.resize(meshPtr->positions.size());
 		for (int i = 0; i < meshPtr->positions.size(); i++)
 			mesh->Positions[i] = meshPtr->positions[i];
+
+		auto& vertices = (obj->Type == 0) ? _moveablesVertices : _staticsVertices;
+		auto& indices = (obj->Type == 0) ? _moveablesIndices : _staticsIndices;
 
 		for (int n = 0; n < meshPtr->buckets.size(); n++)
 		{
@@ -791,66 +775,19 @@ namespace TEN::Renderer
 					vertex.BoneIndex  = meshPtr->boneIndices[v];
 					vertex.BoneWeight = meshPtr->boneWeights[v];
 
-					unsigned int hash = (unsigned int)std::hash<float>{}
-						(vertex.Position.x) ^
+					unsigned int hash = (unsigned int)std::hash<float>{}(vertex.Position.x) ^
 						(unsigned int)std::hash<float>{}(vertex.Position.y) ^
 						(unsigned int)std::hash<float>{}(vertex.Position.z);
 
-					vertex.AnimationFrameOffsetIndexHash = PackAnimationFrameOffsetIndexHash(poly->animatedFrame, v, hash);	
+					vertex.AnimationFrameOffsetIndexHash = PackAnimationFrameOffsetIndexHash(poly->animatedFrame, v, hash);
 					vertex.Effects = PackEffectsAndIndexInPoly(meshPtr->effects[v], poly->shineStrength, k);
 
-					if (obj->Type == 0)
-						_moveablesVertices[*lastVertex] = vertex;
-					else
-						_staticsVertices[*lastVertex] = vertex;
-
-					*lastVertex = *lastVertex + 1;
+					vertices[*lastVertex] = vertex;
+					(*lastVertex)++;
 				}
 
-				if (poly->shape == 0)
-				{
-					newPoly.BaseIndex = *lastIndex;
-
-					if (obj->Type == 0)
-					{
-						_moveablesIndices[newPoly.BaseIndex + 0] = baseVertices + 0;
-						_moveablesIndices[newPoly.BaseIndex + 1] = baseVertices + 1;
-						_moveablesIndices[newPoly.BaseIndex + 2] = baseVertices + 3;
-						_moveablesIndices[newPoly.BaseIndex + 3] = baseVertices + 2;
-						_moveablesIndices[newPoly.BaseIndex + 4] = baseVertices + 3;
-						_moveablesIndices[newPoly.BaseIndex + 5] = baseVertices + 1;
-					}
-					else
-					{
-						_staticsIndices[newPoly.BaseIndex + 0] = baseVertices + 0;
-						_staticsIndices[newPoly.BaseIndex + 1] = baseVertices + 1;
-						_staticsIndices[newPoly.BaseIndex + 2] = baseVertices + 3;
-						_staticsIndices[newPoly.BaseIndex + 3] = baseVertices + 2;
-						_staticsIndices[newPoly.BaseIndex + 4] = baseVertices + 3;
-						_staticsIndices[newPoly.BaseIndex + 5] = baseVertices + 1;
-					}
-
-					*lastIndex = *lastIndex + 6;
-				}
-				else
-				{
-					newPoly.BaseIndex = *lastIndex;
-
-					if (obj->Type == 0)
-					{
-						_moveablesIndices[newPoly.BaseIndex + 0] = baseVertices + 0;
-						_moveablesIndices[newPoly.BaseIndex + 1] = baseVertices + 1;
-						_moveablesIndices[newPoly.BaseIndex + 2] = baseVertices + 2;
-					}
-					else
-					{
-						_staticsIndices[newPoly.BaseIndex + 0] = baseVertices + 0;
-						_staticsIndices[newPoly.BaseIndex + 1] = baseVertices + 1;
-						_staticsIndices[newPoly.BaseIndex + 2] = baseVertices + 2;
-					}
-
-					*lastIndex = *lastIndex + 3;
-				}
+				newPoly.BaseIndex = *lastIndex;
+				*lastIndex += WritePolygonIndices(indices, *lastIndex, baseVertices, poly->shape);
 
 				bucket.Polygons.push_back(newPoly);
 			}
@@ -879,6 +816,7 @@ namespace TEN::Renderer
 				for (int v1 = 0; v1 < jointBucket->NumVertices; v1++)
 				{
 					auto* jointVertex = &_moveablesVertices[jointBucket->StartVertex + v1];
+
 					// A joint vertex is welded to the first skin vertex found within 1 unit, in world space of the bind pose, on its bone or
 					// on the parent bone.
 					bool isDone = false;
@@ -914,10 +852,12 @@ namespace TEN::Renderer
 								}
 							}
 
-							if (isDone) break;
+							if (isDone)
+								break;
 						}
 
-						if (isDone) break;
+						if (isDone)
+							break;
 					}
 
 					if (!isDone)
@@ -934,7 +874,7 @@ namespace TEN::Renderer
 
 	// Welds hair unit vertices: the first segment attaches to the vertices of the skin root mesh listed in the hair
 	// settings, the other segments to coincident vertices of the previous segment.
-	void Renderer::ProcessHair(GAME_OBJECT_ID hairID, RendererObject& skinMoveable,	bool isSecond)
+	void Renderer::ProcessHair(GAME_OBJECT_ID hairID, RendererObject& skinMoveable, bool isSecond)
 	{
 		if (!_moveableObjects[hairID].has_value())
 			return;
@@ -1043,7 +983,7 @@ namespace TEN::Renderer
 								int y2 = _moveablesVertices[parentBucket->StartVertex + v2].Position.y + parentBone->GlobalTranslation.y;
 								int z2 = _moveablesVertices[parentBucket->StartVertex + v2].Position.z + parentBone->GlobalTranslation.z;
 
-								if (abs(x1 - x2) == 0 && abs(y1 - y2) == 0 && abs(z1 - z2) == 0)
+								if (x1 == x2 && y1 == y2 && z1 == z2)
 								{
 									currentVertex->BoneIndex[0] = j;
 									currentVertex->Position = parentVertex->Position;

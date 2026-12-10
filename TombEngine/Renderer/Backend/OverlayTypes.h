@@ -24,8 +24,8 @@ namespace TEN::Renderer::Backend
         float       Scale    = 1.0f;
     };
 
-    // Status bar of the HUD, in the 800x600 display space with its vertical layout position.
-    // Positions and sizes are in the 800x600 display space; Border and Inner are sprites unless the paths are set.
+    // Status bar of the HUD. Positions and sizes are in the 800x600 display space; Border and Inner are sprites unless
+    // the paths are set.
     struct OverlayBar
     {
         Vector2                           Position         = Vector2::Zero;
@@ -64,8 +64,8 @@ namespace TEN::Renderer::Backend
         BlendMode   BlendMode = BlendMode::Opaque;
     };
 
-    // Moveable mesh of an overlay object; skin meshes use bind pose corrected bones from UiFrame::ObjectBones.
-    // Bones are the range [FirstBone, FirstBone + BoneCount) of UiFrame::ObjectBones.
+    // Moveable mesh of an overlay object. Skin meshes use the bind pose corrected bones in the range
+    // [FirstBone, FirstBone + BoneCount) of UiFrame::ObjectBones.
     struct OverlayObjectMesh
     {
         const Structures::RendererMesh* Mesh      = nullptr;

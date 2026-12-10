@@ -1,18 +1,13 @@
 #include "framework.h"
 #include "Renderer/Renderer.h"
 
-#include "Renderer/UI/ImGuiIntegration.h"
 #include "Renderer/RendererUtils.h"
-#include "Scripting/Include/Flow/ScriptInterfaceFlowHandler.h"
+#include "Renderer/UI/ImGuiIntegration.h"
 #include "Specific/configuration.h"
-#include "Specific/memory/Vector.h"
-#include "Specific/trutils.h"
-#include "Specific/Video/Video.h"
 #include "Specific/EngineMain.h"
+#include "Specific/memory/Vector.h"
+#include "Specific/Video/Video.h"
 
-extern GameConfiguration g_Configuration;
-
-using namespace TEN::Renderer::Utils;
 using namespace TEN::Video;
 
 // Startup of the frontend: view sizes, font and common images, preallocated per-frame lists,
@@ -28,7 +23,6 @@ namespace TEN::Renderer
 		UpdateViewSizes();
 		InitializeCommonTextures();
 
-		// Preallocate lists.
 		// Debug primitives and dynamic lights live in preallocated vectors so that no allocation happens per frame.
 		_lines3DToDraw = createVector<RendererLine3D>(MAX_LINES_3D);
 		_triangles3DToDraw = createVector<RendererTriangle3D>(MAX_TRIANGLES_3D);
@@ -41,7 +35,6 @@ namespace TEN::Renderer
 
 		g_VideoPlayer.Initialize(gameDir);
 
-		// Initialize ImGui debug overlay.
 		ImGuiInit(g_Platform->GetSDL3Window());
 	}
 

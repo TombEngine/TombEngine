@@ -14,7 +14,7 @@ namespace TEN::Renderer::Structures
 		int RoomNumber;
 
 		// PrevPose and Pose are the poses of the previous and current game tick; Update blends them into World.
-		Pose 	PrevPose;
+		Pose		PrevPose;
 		Pose	Pose;
 		Matrix	World;
 		Vector4 Color;
@@ -41,11 +41,11 @@ namespace TEN::Renderer::Structures
 
 			auto pos = Vector3::Lerp(PrevPose.Position.ToVector3(), Pose.Position.ToVector3(), interpolationFactor);
 			auto scale = Vector3::Lerp(PrevPose.Scale, Pose.Scale, interpolationFactor);
-			
+
 			auto translationMatrix = Matrix::CreateTranslation(pos);
 			auto scaleMatrix = Matrix::CreateScale(scale);
 			auto rotMatrix = Matrix::Lerp(PrevPose.Orientation.ToRotationMatrix(), Pose.Orientation.ToRotationMatrix(), interpolationFactor);
-			
+
 			auto worldMatrix = rotMatrix * scaleMatrix * translationMatrix;
 
 			auto sphereCenter = Vector3::Transform(OriginalSphere.Center, worldMatrix);
@@ -54,7 +54,7 @@ namespace TEN::Renderer::Structures
 
 			World = worldMatrix;
 			Sphere = BoundingSphere(sphereCenter, sphereRadius);
-			
+
 			CacheLights = true;
 		}
 	};

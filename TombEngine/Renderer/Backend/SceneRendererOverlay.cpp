@@ -18,6 +18,10 @@ using namespace TEN::Renderer::Structures;
 
 namespace TEN::Renderer::Backend
 {
+    // Display space of the frontend HUD sprites and bars.
+    constexpr auto DISPLAY_WIDTH  = 800.0f;
+    constexpr auto DISPLAY_HEIGHT = 600.0f;
+
     // 2D and 3D space object draws blend alpha tested buckets, and every bucket of a fading object.
     static BlendMode GetOverlayObjectBlendMode(BlendMode blendMode, float alpha)
     {
@@ -80,8 +84,8 @@ namespace TEN::Renderer::Backend
         return true;
     }
 
-    // Text, bar and RCAS pipelines over the overlay vertex layout, and the game font.
-    // Must run after CreateUpscaleResources, which loads the RCAS shader.
+    // Text, bar and RCAS pipelines over the overlay vertex layout, and the game font. Must run after
+    // CreateUpscaleResources, which loads the RCAS shader.
     bool SceneRenderer::CreateOverlayResources(const std::string& fontPath)
     {
         _overlayVertexShader = LoadShader(*_device, _shaderDirectory, "Overlay", "VS");
@@ -183,9 +187,6 @@ namespace TEN::Renderer::Backend
     // Display sprite recorded by the frontend DrawDisplaySprites, from the 800x600 display space.
     void SceneRenderer::AddOverlaySprite(const OverlaySprite& sprite)
     {
-        constexpr auto DISPLAY_WIDTH = 800.0f;
-        constexpr auto DISPLAY_HEIGHT = 600.0f;
-
         auto* texture = GetSpriteTexture(sprite.Sprite);
         if (texture == nullptr)
             return;
@@ -199,28 +200,28 @@ namespace TEN::Renderer::Backend
         AddOverlayCorners(texture, corners, sprite.Sprite->UV, sprite.Color, sprite.BlendMode);
     }
 
-    // Screen overlays: additive lightning flash, then the binocular or laser sight sprite fitted to the screen
-    // with the red aiming point of the laser sight.
-    void SceneRenderer::AddScreenOverlays(const UiFrame& environment)
+    // Screen overlays: additive lightning flash, then the binocular or laser sight sprite fitted to the screen with the
+    // red aiming point of the laser sight.
+    void SceneRenderer::AddScreenOverlays(const UiFrame& ui)
     {
         const auto& desc = _finalTarget->GetDesc();
         auto targetSize = Vector2((float)desc.Width, (float)desc.Height);
 
-        if (environment.FlashColor != Vector3::Zero)
+        if (ui.FlashColor != Vector3::Zero)
         {
-            auto color = Vector4(environment.FlashColor.x, environment.FlashColor.y, environment.FlashColor.z, 1.0f);
+            auto color = Vector4(ui.FlashColor.x, ui.FlashColor.y, ui.FlashColor.z, 1.0f);
             AddOverlayQuad(_whiteTexture.get(), Vector2::Zero, targetSize, Vector2::Zero, Vector2::One, color, BlendMode::Additive);
         }
 
-        auto* opticTexture = GetSpriteTexture(environment.OpticSprite);
+        auto* opticTexture = GetSpriteTexture(ui.OpticSprite);
         if (opticTexture == nullptr)
             return;
 
         // The laser sight sprite is fitted to the screen aspect; the binocular one is stretched.
-        const auto& sprite = *environment.OpticSprite;
+        const auto& sprite = *ui.OpticSprite;
         auto uvStart = Vector2::Zero;
         auto uvEnd = Vector2::One;
-        if (environment.IsLaserSight)
+        if (ui.IsLaserSight)
         {
             float screenAspect = targetSize.x / targetSize.y;
             float imageAspect = sprite.Width / (float)sprite.Height;
@@ -235,7 +236,7 @@ namespace TEN::Renderer::Backend
         AddOverlayQuad(opticTexture, Vector2::Zero, targetSize, uvStart * scale + sprite.UV[0], uvEnd * scale + sprite.UV[0], Vector4::One, BlendMode::AlphaBlend);
 
         // Aiming point: 4 by 4 pixels at the screen center.
-        if (environment.IsLaserSight)
+        if (ui.IsLaserSight)
             AddOverlayQuad(_whiteTexture.get(), targetSize / 2.0f - Vector2(2.0f), Vector2(4.0f), Vector2::Zero, Vector2::One, Vector4(1.0f, 0.0f, 0.0f, 1.0f), BlendMode::Opaque);
     }
 
@@ -291,10 +292,8 @@ namespace TEN::Renderer::Backend
     // display space layout of RendererHudBar and GetHudBarTransform is rebuilt here for this target's aspect.
     void SceneRenderer::AddOverlayBar(const OverlayBar& bar)
     {
-        constexpr auto DISPLAY_WIDTH = 800.0f;
-        constexpr auto DISPLAY_HEIGHT = 600.0f;
         constexpr auto DISPLAY_ASPECT = DISPLAY_WIDTH / DISPLAY_HEIGHT;
-        constexpr auto BORDER_SIZE = 1.0f;
+        constexpr auto BORDER_SIZE    = 1.0f;
 
         auto* borderTexture = (bar.Border != nullptr) ? GetSpriteTexture(bar.Border) : GetOverlayImageTexture(bar.BorderPath);
         auto* innerTexture = (bar.Inner != nullptr) ? GetSpriteTexture(bar.Inner) : GetOverlayImageTexture(bar.InnerPath);
@@ -572,6 +571,7 @@ namespace TEN::Renderer::Backend
             UploadFrameStorage(_lightClusterBuffer, noData, (int)sizeof(unsigned int) * 2, BufferUsage::GraphicsStorageRead, "Frame.LightClusters");
     }
 
+    // One quad run inside an open pass. Bars push their own uniforms, the sharpened scene background the RCAS constants.
     void SceneRenderer::DrawOverlayQuad(ICommandBuffer& commandBuffer, IRenderPass& renderPass, const OverlayDraw& draw,
                                         const BufferBinding& vertices, IGraphicsPipeline*& lastPipeline)
     {
@@ -593,7 +593,9 @@ namespace TEN::Renderer::Backend
         renderPass.Draw(draw.VertexCount, 1, draw.FirstVertex, 0);
     }
 
-    // The scene and overlay data belong to this submitted frame, even when the game is recording the next scene.
+    // Overlay of a frame presented independently of the game thread: the SMAA resolve draws the scene background in
+    // place of the first quad run. The scene and overlay data belong to this submitted frame, even when the game is
+    // recording the next scene.
     void SceneRenderer::DrawIndependentOverlay(ICommandBuffer& commandBuffer, ITexture* target)
     {
         const auto& desc = _presentFrame.Scene->GetDesc();
@@ -770,8 +772,8 @@ namespace TEN::Renderer::Backend
         commandBuffer.PopDebugGroup();
     }
 
-    // Menus apply glow and antialiasing to the whole menu image. The glow comes from the object emissive
-    // only, so menus without objects skip it.
+    // Menus apply glow and antialiasing to the whole menu image. The glow comes from the object emissive only, so menus
+    // without objects skip it.
     void SceneRenderer::RenderMenuPostProcess(ICommandBuffer& commandBuffer, const UiFrame& ui)
     {
         bool isGlowActive = (_hasEmissiveMaps && !_overlayObjectDraws.empty());

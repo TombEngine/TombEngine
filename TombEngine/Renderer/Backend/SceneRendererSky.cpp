@@ -5,10 +5,10 @@
 // drawn later inside the scene pass, also lives here.
 
 #include "framework.h"
+#include "Renderer/Backend/SceneRenderer.h"
 
 #include <glm/gtc/packing.hpp>
 
-#include "Renderer/Backend/SceneRenderer.h"
 #include "Renderer/RHI/ShaderLibrary.h"
 #include "Renderer/Scene/RenderView.h"
 
@@ -113,8 +113,8 @@ namespace TEN::Renderer::Backend
         return texture;
     }
 
-    // At wrapped Y=0, linear sampling blends the first and last Y slices equally.
-    // Store their byte sums, which half floats represent exactly, for bilinear sampling in XZ.
+    // Fixed height clouds sample the 3D noise at wrapped Y=0, where linear sampling blends the first and last Y slices
+    // equally. The plane stores their byte sums, which half floats represent exactly, for bilinear sampling in XZ.
     static std::vector<unsigned int> BuildCloudNoisePlane(const CloudNoiseData& noise)
     {
         int size = noise.Noise3DSize;
@@ -130,9 +130,12 @@ namespace TEN::Renderer::Backend
                 plane[index + 1] = glm::packHalf2x16(glm::vec2(first[2] + last[2], first[3] + last[3]));
             }
         }
+
         return plane;
     }
 
+    // Uploads the frontend cloud noise once: the two used channels of the 3D noise as separate R8 volumes, the Y=0
+    // plane and the 2D Worley noise.
     void SceneRenderer::EnsureCloudNoise(const CloudNoiseData& noise)
     {
         if (_device == nullptr || _cloudNoisePerlin != nullptr || noise.Noise3D == nullptr || noise.Worley2D == nullptr)
@@ -221,16 +224,19 @@ namespace TEN::Renderer::Backend
         return false;
     }
 
-    // A transparent ray result can still inherit opacity from reprojected clouds.
+    // True when the raymarch of a layer would produce nothing: no density, lightning or debug view. A transparent ray
+    // result can still inherit opacity from reprojected clouds, so the history must be empty too.
     bool SceneRenderer::SkipCloudLayer(const CloudLayerDraw& draw) const
     {
         const auto& uniforms = draw.Uniforms;
-        bool historyIsEmpty = uniforms.TemporalEnabled != 2 || (draw.IsHistoryUsed && _isCloudTargetEmpty[draw.Layer]);
+        bool isHistoryEmpty = uniforms.TemporalEnabled != 2 || (draw.IsHistoryUsed && _isCloudTargetEmpty[draw.Layer]);
         return draw.IsRaymarched && uniforms.IsDensityEmpty != 0 &&
-               uniforms.LightningEnabled == 0 && uniforms.DebugView == 0 && historyIsEmpty;
+               uniforms.LightningEnabled == 0 && uniforms.DebugView == 0 && isHistoryEmpty;
     }
 
-    // Cloud target clears and occlusion queries can run before the sky draws. Only composites read the scene color.
+    // True when the sky can be drawn at the start of the scene pass instead of in a pass of its own, which is possible
+    // when nothing reads the sky as a texture: no cloud composite, discs, aurora or god rays. Cloud target clears and
+    // occlusion queries can still run before it, as they do not read the scene color.
     bool SceneRenderer::CanDrawSkyWithScene(const RenderView& view) const
     {
         if (!IsSkyVisible(view))
@@ -284,13 +290,14 @@ namespace TEN::Renderer::Backend
             commandBuffer.PushUniforms(RHI::ShaderStage::Pixel, 2, &draw.Uniforms, sizeof(draw.Uniforms));
             commandBuffer.PushUniforms(RHI::ShaderStage::Pixel, 3, &cameraUniforms, sizeof(cameraUniforms));
 
-            // Per layer order: optional history reset, raymarch, optional sun occlusion query, then composite over the scene.
+            // Per layer order: optional history reset, raymarch, optional sun occlusion query, then composite over the
+            // scene.
             if (draw.IsHistoryReset)
                 ClearColorTarget(commandBuffer, _cloudHistoryTargets[draw.Layer].get());
 
             bool& isTargetEmpty = _isCloudTargetEmpty[draw.Layer];
-            bool skipLayer = SkipCloudLayer(draw);
-            if (skipLayer)
+            bool isLayerSkipped = SkipCloudLayer(draw);
+            if (isLayerSkipped)
             {
                 if (!isTargetEmpty)
                     ClearColorTarget(commandBuffer, _cloudTargets[draw.Layer].get());
@@ -306,14 +313,15 @@ namespace TEN::Renderer::Backend
             if (draw.IsOcclusionQueried)
                 QueryCloudOcclusion(commandBuffer, draw);
 
-            if (!skipLayer)
+            if (!isLayerSkipped)
                 CompositeCloudLayer(commandBuffer, draw.Layer);
         }
 
         commandBuffer.PopDebugGroup();
     }
 
-    // Raymarch shader variant of a layer: features its uniforms switch off are compiled out, see VolumetricCloudsCore.hlsli.
+    // Raymarch shader variant of a layer: features its uniforms switch off are compiled out (see
+    // VolumetricCloudsCore.hlsli).
     static int GetCloudRaymarchVariant(const ConstantBuffers::CVolumetricCloudBuffer& uniforms)
     {
         constexpr auto VARIANT_LOW_QUALITY  = 1 << 0;
@@ -555,8 +563,8 @@ namespace TEN::Renderer::Backend
         return (_dustStormPipeline != nullptr);
     }
 
-    // Dust storm: a fullscreen raymarch over the transparent geometry, clamped by the prepass depth and
-    // limited to outdoor rooms by the outdoor mask in the alpha of the prepass normals.
+    // Dust storm: a fullscreen raymarch over the transparent geometry, clamped by the prepass depth and limited to
+    // outdoor rooms by the outdoor mask in the alpha of the prepass normals.
     void SceneRenderer::DrawDustStorm(ICommandBuffer& commandBuffer, IRenderPass& renderPass)
     {
         const auto& dustStorm = _frameEnvironment->DustStorm;
@@ -603,14 +611,15 @@ namespace TEN::Renderer::Backend
         return commandBuffer.BeginRenderPass(&colorTarget, 1, &depthTarget);
     }
 
-    // Sky of the view before the scene pass, which loads the result.
-    // Cloud layers composite over the sky background and, for the bleed overlay, over the horizon meshes.
+    // Sky of the view before the scene pass, which loads the result. Cloud layers composite over the sky background
+    // and, for the bleed overlay, over the horizon meshes. When CanDrawSkyWithScene allows it, only the cloud work
+    // that does not read the scene runs here and the scene pass draws the sky itself.
     void SceneRenderer::RenderSkyPass(ICommandBuffer& commandBuffer)
     {
         const auto& view = *_frameView;
 
-        _drawSkyWithScene = CanDrawSkyWithScene(view);
-        if (_drawSkyWithScene)
+        _isSkyDrawnWithScene = CanDrawSkyWithScene(view);
+        if (_isSkyDrawnWithScene)
         {
             if (IsSkyVisible(view))
             {
@@ -620,6 +629,7 @@ namespace TEN::Renderer::Backend
                 if (HasCloudDraws(true))
                     DrawCloudLayers(commandBuffer, true);
             }
+
             return;
         }
 
@@ -631,7 +641,9 @@ namespace TEN::Renderer::Backend
         }
 
         DrawSkyBackground(commandBuffer, *renderPass, view, 0);
-        // Cloud, disc and aurora draws start render passes of their own, so the sky pass is closed around them and resumed with a load.
+
+        // Cloud, disc and aurora draws start render passes of their own, so the sky pass is closed around them and
+        // resumed with a load.
         if (HasCloudDraws(false) || HasSkyDiscsOrAurora())
         {
             commandBuffer.EndRenderPass();

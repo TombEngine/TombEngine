@@ -1,15 +1,13 @@
-// ============================================================================
-// RendererAtmosphericSky.cpp - Atmospheric sky dome CPU preparation.
+// Atmospheric sky dome CPU preparation.
 //
 // Fills the atmospheric sky uniform block (CAtmosphericSkyBuffer) once per frame:
-//   - Sun direction and color from the level lens flare
-//   - Day/night blend, starfield and moon visibility, moon phase
-//   - Aurora and underwater sky parameters and preset fades
+//   - Sun direction and color from the level lens flare.
+//   - Day/night blend, starfield and moon visibility, moon phase.
+//   - Aurora and underwater sky parameters and preset fades.
 //
 // Called from PrepareAtmosphericSky() in RendererSkyEffects.cpp; the scene
 // renderer pushes the block as pixel uniforms of the dome, aurora and
 // sun/moon disc passes.
-// ============================================================================
 
 #include "framework.h"
 #include "Game/Sky/SkySettings.h"
@@ -38,9 +36,8 @@ namespace TEN::Renderer
 	{
 		const auto& settings = GetAtmosphericSkySettings();
 
-		// --- Compute sun direction and color from lens flare system ---
-		// TEN uses Y-down: negative Y = up. Default sun direction points upward.
-		Vector3 sunDir(0.0f, -1.0f, 0.0f);  // Default: high sun (pointing up in Y-down space).
+		// Sun from the level lens flare; without one, a sun at the zenith (negative Y is up).
+		Vector3 sunDir(0.0f, -1.0f, 0.0f);
 		Vector3 sunColor(1.0f, 0.95f, 0.85f);
 		float   sunElevation = 1.0f;
 
@@ -48,19 +45,11 @@ namespace TEN::Renderer
 		if (levelPtr->GetLensFlareEnabled())
 		{
 			// GetLensFlarePitch/Yaw return TEN short angles (65536 = 360 degrees).
-			constexpr float SHORT_TO_RAD = (PI_MUL_2 / 65536.0f);
+			constexpr auto SHORT_TO_RAD = PI_MUL_2 / 65536.0f;
 			float pitch = (float)levelPtr->GetLensFlarePitch() * SHORT_TO_RAD;
 			float yaw   = (float)levelPtr->GetLensFlareYaw()   * SHORT_TO_RAD;
 
-			// Build direction in TEN Y-down space: negate Y so that a sun
-			// above the horizon (positive pitch) has negative Y (= up in TEN).
-			sunDir = Vector3(
-				std::cos(pitch) * std::sin(yaw),
-				-std::sin(pitch),
-				std::cos(pitch) * std::cos(yaw));
-			sunDir.Normalize();
-
-			// Sun elevation: positive = above horizon (used for day/night blend).
+			sunDir = GetSkyDirection(pitch, yaw);
 			sunElevation = std::sin(pitch);
 
 			auto flareColor = levelPtr->GetLensFlareEvaluatedColor();
@@ -70,29 +59,21 @@ namespace TEN::Renderer
 		float dayNightBlend = ComputeDayNightBlend(sunElevation);
 		float starfieldVis  = ComputeStarfieldVisibility(sunElevation);
 
-		// --- Pre-compute moon data ---
-		// Done before the uniform fill so phaseBrightness is available to modulate NightSkyBrightness.
-		const auto& moon  = GetMoonSettings();
-		float moonPitchRad    = moon.Pitch * (PI / 180.0f);
-		float moonYawRad      = moon.Yaw   * (PI / 180.0f);
-		Vector3 moonDir(
-			std::cos(moonPitchRad) * std::sin(moonYawRad),
-			-std::sin(moonPitchRad),
-			std::cos(moonPitchRad) * std::cos(moonYawRad));
-		moonDir.Normalize();
-		float moonElevation   = std::sin(moonPitchRad);
+		// The moon phase also modulates the night sky brightness below.
+		const auto& moon = GetMoonSettings();
+		auto moonDir = Moon::GetMoonDirection(moon);
+		float moonElevation   = std::sin(moon.Pitch * (PI / 180.0f));
 		float moonPhase       = ComputeMoonPhase(sunDir, moonDir);
-		// Phase brightness: full moon (phase~1) = 1, new moon (phase~0) = 0 (smoothstep).
-		float phaseBrightness = moonPhase * moonPhase * (3.0f - 2.0f * moonPhase);
+		float phaseBrightness = Moon::GetMoonPhaseBrightness(moonPhase);
 		float moonVisibility  = moon.Enabled ? ComputeMoonVisibility(sunElevation) : 0.0f;
-		// Moon color: base color tinted slightly by sun warmth on the lit side.
+
+		// Base color, tinted slightly by the sun color on the lit side.
 		float sunTint = 0.15f * phaseBrightness;
 		Vector3 moonColor(
 			moon.BaseColorR + sunColor.x * sunTint,
 			moon.BaseColorG + sunColor.y * sunTint,
 			moon.BaseColorB + sunColor.z * sunTint);
 
-		// --- Fill uniform block ---
 		_stAtmosphericSky.SkyQualityLevel = (float)GetCurrentSkyQuality();
 		_stAtmosphericSky.SunDirection    = sunDir;
 		_stAtmosphericSky.SunElevation    = sunElevation;
@@ -113,9 +94,7 @@ namespace TEN::Renderer
 		_stAtmosphericSky.HorizonDarkeningStr   = settings.HorizonDarkeningStr;
 		_stAtmosphericSky.ExposureMultiplier    = settings.ExposureMultiplier;
 
-		// NightSkyBrightness scales with moon phase:
-		//   full moon  (phaseBrightness = 1) -> settings.NightSkyBrightness     (max)
-		//   new moon   (phaseBrightness = 0) -> 5% of settings value           (minimal ambient)
+		// The night sky dims with the moon phase, down to 5% at new moon.
 		float nightBrightness = moon.Enabled
 			? settings.NightSkyBrightness * (0.05f + 0.95f * phaseBrightness)
 			: settings.NightSkyBrightness;
@@ -131,12 +110,10 @@ namespace TEN::Renderer
 		_stAtmosphericSky.SunElevationRampSpeed = settings.SunElevationRampSpeed;
 		_stAtmosphericSky.SunWarmInfluence      = settings.SunWarmInfluence;
 
-		// Pre-compute cos(half_angle) on CPU to avoid a cos() call per pixel in the shader.
+		// Cosine of the disk half-angle, so the shader compares dot products without a cos() per pixel.
 		_stAtmosphericSky.SunDiskCosRadius  = std::cos(settings.SunDiskSize * (PI / 180.0f));
 		_stAtmosphericSky.SunDiskIntensity  = settings.SunDiskIntensity;
 
-		// --- Moon uniforms ---
-		// Direction, phase, visibility and color are all pre-computed above.
 		_stAtmosphericSky.MoonDirection      = moonDir;
 		_stAtmosphericSky.MoonElevation      = moonElevation;
 		_stAtmosphericSky.MoonColor          = moonColor;
@@ -150,25 +127,21 @@ namespace TEN::Renderer
 		_stAtmosphericSky.MoonVisibility     = moonVisibility;
 		_stAtmosphericSky.AtmoSkyEnabled     = settings.Enabled ? 1.0f : 0.0f;
 
-		// --- Aurora uniforms ---
-		// The preset fade, the enabled state and the animation time advance with the game ticks (SkySettings.cpp).
+		// The aurora preset fade, the enabled state and the animation time advance with the game ticks (SkySettings.cpp).
 		const auto& aurora = GetAuroraSettings();
 		const auto& animation = GetSkyAnimationState();
 		float interpolationFactor = g_FrameClock.GetInterpolationFactor(true);
 
-		// Aurora visibility: computed from sun elevation, similar to starfield.
-		// Fully visible at night, fades out during twilight, invisible during day.
+		// Like the starfield, the aurora is fully visible at night and fades out during twilight.
 		float auroraVisibility = 0.0f;
 		if (aurora.Enabled)
 		{
 			float auroraFade = std::clamp((-sunElevation + aurora.NightFadeThreshold) * aurora.SunSuppressionStr, 0.0f, 1.0f);
 			auroraVisibility = TEN::Math::Smoothstep(auroraFade);
-
-			// Apply preset fade (smoothstepped) as an additional multiplier.
 			auroraVisibility *= TEN::Math::Smoothstep(animation.AuroraPresetFade);
 		}
 
-		_stAtmosphericSky.AuroraEnabled          = aurora.Enabled ? 1.0f : 0.0f;
+		_stAtmosphericSky.AuroraEnabled           = aurora.Enabled ? 1.0f : 0.0f;
 		_stAtmosphericSky.AuroraIntensity         = aurora.Intensity;
 		_stAtmosphericSky.AuroraBrightness        = aurora.Brightness;
 		_stAtmosphericSky.AuroraHeight            = aurora.Height;
@@ -196,24 +169,20 @@ namespace TEN::Renderer
 		_stAtmosphericSky.AuroraCustomTopG        = aurora.CustomColorTop[1];
 		_stAtmosphericSky.AuroraCustomTopB        = aurora.CustomColorTop[2];
 
-		// Cloud disc occlusion: 1 - transmittance, clamped. Suppresses sun disc in shader
-		// when clouds cover the sun position (prev-frame readback, 1-frame latency is fine).
-		// Use combined dual-layer transmittance (Beer-Lambert product of both layers).
+		// Hides the sun disc behind clouds, from the previous frame readback of the transmittance of both layers.
 		float cloudTransmittance = g_SkyCloudSystem.GetCombinedCloudTransmittance();
 		_stAtmosphericSky.CloudDiscOcclusion = 1.0f - cloudTransmittance;
 
-		// --- Horizon ground color ---
 		_stAtmosphericSky.HorizonColorR = settings.HorizonColorR;
 		_stAtmosphericSky.HorizonColorG = settings.HorizonColorG;
 		_stAtmosphericSky.HorizonColorB = settings.HorizonColorB;
 
-		// --- Underwater sky uniforms ---
+		// Underwater sky.
 		{
 			const auto& uw = GetUnderwaterSkySettings();
 			float visibility = uw.Enabled ? animation.UnderwaterPresetFade : 0.0f;
 
-			// Reuse existing global wind from the cloud system so underwater wave
-			// drift follows the same direction users already configure in the wind tab.
+			// Underwater waves drift with the wind of the cloud layers.
 			auto windA = g_SkyCloudSystem.GetCloudARenderSettings();
 			auto windB = g_SkyCloudSystem.GetCloudBRenderSettings();
 			Vector2 windDir = windA.WindDirection;
@@ -247,7 +216,5 @@ namespace TEN::Renderer
 			_stAtmosphericSky.UnderwaterShaftStrength   = uw.ShaftStrength;
 			_stAtmosphericSky.UnderwaterShaftSharpness  = uw.ShaftSharpness;
 		}
-
 	}
-
 }

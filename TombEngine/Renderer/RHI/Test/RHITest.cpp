@@ -60,12 +60,12 @@ namespace TEN::Renderer::RHI
     {
         switch (backend)
         {
-        case GraphicsApi::DirectX11:  return "DirectX11";
+        case GraphicsApi::Direct3D11:  return "Direct3D11";
         case GraphicsApi::Vulkan:     return "Vulkan";
         case GraphicsApi::Direct3D12: return "Direct3D12";
         case GraphicsApi::OpenGL:     return "OpenGL";
         case GraphicsApi::Metal:      return "Metal";
-        default:                  return "None";
+        default:                      return "None";
         }
     }
 
@@ -107,7 +107,7 @@ namespace TEN::Renderer::RHI
         return resources.Pipeline != nullptr;
     }
 
-    // The tint buffer sets a stride because DX11 builds a structured buffer from it. Returns false if any
+    // The tint buffer sets a stride because D3D11 builds a structured buffer from it. Returns false if any
     // resource could not be created.
     static bool CreateTestResources(IDevice& device, TestResources& resources, int width, int height)
     {
@@ -213,8 +213,7 @@ namespace TEN::Renderer::RHI
         device.WaitIdle();
     }
 
-    // Uniforms are pushed before the pass opens; they apply to the draws recorded afterwards. The depth contents
-    // are not needed after the pass, hence StoreOp::DontCare.
+    // Uniforms are pushed before the pass opens; they apply to the draws recorded afterwards.
     static void DrawTestScene(ICommandBuffer& commandBuffer, TestResources& resources, ITexture* target, float time, float aspect)
     {
         auto colorTarget = ColorTargetInfo{};
@@ -224,6 +223,7 @@ namespace TEN::Renderer::RHI
         colorTarget.ClearColor[2] = 0.18f;
         colorTarget.ClearColor[3] = 1.0f;
 
+        // Depth is not needed after the pass.
         auto depthTarget = DepthTargetInfo{};
         depthTarget.Texture = resources.DepthTarget.get();
         depthTarget.Store = StoreOp::DontCare;

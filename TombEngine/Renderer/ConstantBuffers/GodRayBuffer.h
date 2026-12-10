@@ -2,13 +2,11 @@
 
 #include "Math/SimpleMath.h"
 
-// ============================================================================
-// GodRayBuffer.h - Uniform block for the god ray shader pass.
+// Uniform block for the god ray shader pass.
 //
 // Filled by UpdateGodRayBuffer, copied into Backend::GodRayDraw and pushed by
 // the scene renderer as pixel uniforms of the god ray pass.
 // Must match CBGodRay.hlsli layout exactly.
-// ============================================================================
 
 namespace TEN::Renderer::ConstantBuffers
 {
@@ -17,18 +15,18 @@ namespace TEN::Renderer::ConstantBuffers
 	struct alignas(16) CGodRayBuffer
 	{
 		// Row 0 - Sun position and ray parameters
-		Vector2 SunScreenPos;     // Projected sun UV in [0,1] x [0,1].
+		Vector2 SunScreenPos;     // Projected ray source UV; may lie off screen.
 		float   RayLength;        // Max radial reach in UV space.
 		float   Intensity;        // Overall brightness multiplier.
 		//--
 		// Row 1 - Sampling and automatic strength
 		float   Decay;            // Per-sample exponential decay.
 		int     SampleCount;      // Number of radial samples.
-		float   SunElevation;     // sin(pitch): +1 = zenith, 0 = horizon, -1 = nadir.
+		float   SunElevation;     // Of the ray source, sin(pitch): +1 = zenith, 0 = horizon, -1 = nadir.
 		float   AutoStrength;     // Computed per-frame automatic strength [0,1].
 		//--
 		// Row 2 - Sun color and softness
-		Vector3 SunColor;         // Sun color for tinting rays.
+		Vector3 SunColor;         // Ray source color, sun or moon.
 		float   Softness;         // Sun-glow source falloff multiplier.
 		//--
 		// Row 3 - View info
@@ -49,6 +47,7 @@ namespace TEN::Renderer::ConstantBuffers
 		//--
 		// Row 6 - Underwater ray appearance
 		float   UnderwaterRayIntensity;    // Final brightness multiplier for underwater god rays.
+		// Unused, mirrors the HLSL layout.
 		float   _pad5;
 		float   _pad6;
 		int     UnderwaterSampleCount;     // Radial sample count for the underwater march.

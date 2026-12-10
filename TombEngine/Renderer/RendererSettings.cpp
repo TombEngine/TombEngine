@@ -1,14 +1,11 @@
 #include "framework.h"
 #include "Renderer/Renderer.h"
 
-#include <filesystem>
-
 #include "Renderer/Backend/TextureLoader.h"
-#include "Specific/EngineMain.h"
 
 // Image file metadata loading.
 
-namespace TEN::Renderer 
+namespace TEN::Renderer
 {
 	// Image files are decoded by the scene renderer; only their size is read here, for layouts.
 	RendererImage Renderer::LoadImage(const std::string& path)

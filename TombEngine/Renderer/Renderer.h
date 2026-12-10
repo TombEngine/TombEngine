@@ -1,54 +1,55 @@
 #pragma once
-#include "Math/SimpleMath.h"
-#include "Math/Math.h"
-#include "Game/control/box.h"
-#include "Game/items.h"
+
 #include "Game/Animation/Animation.h"
+#include "Game/control/box.h"
+#include "Game/effects/effects.h"
+#include "Game/effects/Electricity.h"
 #include "Game/gui.h"
 #include "Game/Hud/DrawItems/DrawItems.h"
 #include "Game/Hud/Hud.h"
 #include "Game/Hud/PickupSummary.h"
-#include "Game/effects/effects.h"
-#include "Game/effects/Electricity.h"
+#include "Game/items.h"
 #include "Game/Setup.h"
-#include "Renderer/ConstantBuffers/VolumetricCloudBuffer.h"
-#include "Renderer/ConstantBuffers/AtmosphericSkyBuffer.h"
-#include "Renderer/ConstantBuffers/GodRayBuffer.h"
-#include "Renderer/ConstantBuffers/DustStormBuffer.h"
-#include "Renderer/Sky/AtmosphericSkySettings.h"
-#include "Renderer/Sky/AuroraSettings.h"
-#include "Renderer/Sky/UnderwaterSkySettings.h"
-#include "Renderer/Sky/DustStormSettings.h"
-#include "Renderer/Sky/GodRaySettings.h"
-#include "Renderer/Sky/MoonSettings.h"
-#include "Renderer/Sky/VolumetricCloud.h"
-#include "Renderer/Sky/CloudNoiseTexture.h"
-#include "Renderer/UI/Font.h"
-#include "Renderer/Scene/Frustum.h"
-#include "Renderer/Structures/Vertex.h"
+#include "Math/Math.h"
+#include "Math/SimpleMath.h"
 #include "Renderer/Backend/OverlayTypes.h"
 #include "Renderer/Backend/SkyTypes.h"
+#include "Renderer/ConstantBuffers/AtmosphericSkyBuffer.h"
+#include "Renderer/ConstantBuffers/DustStormBuffer.h"
+#include "Renderer/ConstantBuffers/GodRayBuffer.h"
+#include "Renderer/ConstantBuffers/VolumetricCloudBuffer.h"
 #include "Renderer/RendererEnums.h"
 #include "Renderer/RendererUtils.h"
 #include "Renderer/RHI/MemoryTracker.h"
+#include "Renderer/Scene/Frustum.h"
 #include "Renderer/Scene/RenderView.h"
-#include "Renderer/Structures/RendererBone.h"
-#include "Renderer/Structures/RendererDoor.h"
-#include "Renderer/Structures/RendererDofMode.h"
-#include "Renderer/Structures/RendererStringToDraw.h"
-#include "Renderer/Structures/RendererRoom.h"
-#include "Renderer/Structures/RendererSprite.h"
+#include "Renderer/Sky/AtmosphericSkySettings.h"
+#include "Renderer/Sky/AuroraSettings.h"
+#include "Renderer/Sky/CloudNoiseTexture.h"
+#include "Renderer/Sky/DustStormSettings.h"
+#include "Renderer/Sky/GodRaySettings.h"
+#include "Renderer/Sky/MoonSettings.h"
+#include "Renderer/Sky/UnderwaterSkySettings.h"
+#include "Renderer/Sky/VolumetricCloud.h"
 #include "Renderer/Structures/RendererAnimatedTexture.h"
 #include "Renderer/Structures/RendererAnimatedTextureSet.h"
-#include "Renderer/Structures/RendererItem.h"
+#include "Renderer/Structures/RendererBone.h"
+#include "Renderer/Structures/RendererDofMode.h"
+#include "Renderer/Structures/RendererDoor.h"
 #include "Renderer/Structures/RendererEffect.h"
-#include "Renderer/Structures/RendererLine3D.h"
-#include "Renderer/Structures/RendererTriangle3D.h"
-#include "Renderer/Structures/RendererMesh.h"
-#include "Renderer/Structures/RendererLight.h"
 #include "Renderer/Structures/RendererHudBar.h"
 #include "Renderer/Structures/RendererImage.h"
+#include "Renderer/Structures/RendererItem.h"
+#include "Renderer/Structures/RendererLight.h"
+#include "Renderer/Structures/RendererLine3D.h"
+#include "Renderer/Structures/RendererMesh.h"
 #include "Renderer/Structures/RendererObject.h"
+#include "Renderer/Structures/RendererRoom.h"
+#include "Renderer/Structures/RendererSprite.h"
+#include "Renderer/Structures/RendererStringToDraw.h"
+#include "Renderer/Structures/RendererTriangle3D.h"
+#include "Renderer/Structures/Vertex.h"
+#include "Renderer/UI/Font.h"
 #include "Specific/Benchmark.h"
 #include "Specific/level.h"
 #include "Specific/Structures/fast_vector.h"
@@ -96,33 +97,25 @@ namespace TEN::Renderer
 		std::vector<BoundingSphere> _blobShadowSpheres = {}; // Nearest blob shadow casters of the frame.
 
 		// Sky effects state. The C*Buffer members are uniform blocks filled on the CPU and pushed by the scene renderer.
-
-		// Volumetric clouds
+		// Volumetric cloud layer A uses _cloudState and layer B _cloudStateB; both share the noise textures.
 		ConstantBuffers::CVolumetricCloudBuffer _stVolumetricCloud;
-		VolumetricCloud::CloudNoiseTextures _cloudNoiseTextures;
+		VolumetricCloud::CloudNoiseTextures		_cloudNoiseTextures;
+		VolumetricCloud::CloudRuntimeState		_cloudState;
+		VolumetricCloud::CloudRuntimeState		_cloudStateB;
+		ConstantBuffers::CAtmosphericSkyBuffer	_stAtmosphericSky;
+		ConstantBuffers::CGodRayBuffer			_stGodRay;
+		ConstantBuffers::CDustStormBuffer		_stDustStorm;
 
-		// Atmospheric sky dome
-		ConstantBuffers::CAtmosphericSkyBuffer _stAtmosphericSky;
-		VolumetricCloud::CloudRuntimeState _cloudState;
-
-		// God rays
-		ConstantBuffers::CGodRayBuffer _stGodRay;
-
-		// Volumetric dust storm
-		ConstantBuffers::CDustStormBuffer _stDustStorm;
-
-		// Dual volumetric cloud layer B (layer A reuses the members above).
-		VolumetricCloud::CloudRuntimeState _cloudStateB;
-
-		// Text
-
+		// Text queued for the 2D layer, and the color of blinking strings.
 		Font _gameFont = {};
 		std::vector<RendererStringToDraw> _stringsToDraw;
 		Vector4 _blinkColorValue = Vector4::Zero;
 		float _blinkTime = 0.0f;
 
-		// Graphics resources
+		// 2D layer recorded for the scene renderer until the frame is presented.
+		Backend::UiFrame _uiFrame = {};
 
+		// Images of the 2D layer and the white sprite of colored quads.
 		RendererImage _logo = {};
 		RendererSprite _whiteSprite;
 		RendererImage _loadingBarBorder = {};
@@ -138,16 +131,12 @@ namespace TEN::Renderer
 		std::vector<Vertex> _staticsVertices;
 		std::vector<int> _staticsIndices;
 
-		// Rooms and collector
-
 		// Parallel to g_Level.Rooms and indexed by room number; rebuilt on level load and swapped by FlipRooms.
 		std::vector<RendererRoom> _rooms;
 		// Cache invalidation forces statics to refresh their cached data on the next collection; the visited rooms
 		// stack holds the rooms on the current portal traversal path, to detect cycles.
 		bool _invalidateCache;
 		std::vector<short> _visitedRoomsStack;
-
-		// Lights
 
 		// Dynamic lights are double buffered: this is the index of the list filled this frame, while the other list holds the
 		// previous frame, from which lights with the same hash take their previous position for interpolation.
@@ -156,22 +145,18 @@ namespace TEN::Renderer
 		// Shadow casting light chosen by CollectLightsForCamera for this frame, or null; points into the room or dynamic lists.
 		RendererLight* _shadowLight;
 
-		// Lines
-
 		// Debug primitives of the frame, cleared by PrepareScene.
 		std::vector<RendererLine3D>		_lines3DToDraw = {};
 		std::vector<RendererTriangle3D> _triangles3DToDraw = {};
 
-		// Textures, objects and sprites
-
-		// Indexed by object ID; an empty slot means the object is not loaded.
+		// Objects are indexed by object ID (statics by Statics.GetIndex of the static ID); an empty slot means the object is not loaded.
 		std::vector<std::optional<RendererObject>>			   _moveableObjects;
-		std::vector<std::optional<RendererObject>>			   _staticObjects; // Key = static ID, value = renderer object.
+		std::vector<std::optional<RendererObject>>			   _staticObjects;
 		std::vector<RendererSprite>							   _sprites;
 		std::vector<RendererAnimatedTextureSet>				   _animatedTextureSets;
 		// Global mesh list owned by the renderer (freed in FreeRendererData); items refer to meshes by index into it.
 		std::vector<RendererMesh*>							   _meshes;
-		RendererSprite										   _videoSprite; // Video texture is an unique case
+		RendererSprite										   _videoSprite; // Sprite of the video texture, sized by UpdateVideoSprite.
 
 		// Sky draws of the frame, prepared by the frontend and replayed by the scene renderer.
 		std::vector<RendererSpriteToDraw>        _skySprites    = {};
@@ -182,36 +167,29 @@ namespace TEN::Renderer
 		std::array<Backend::HorizonLayerDraw, 2> _horizonLayers = {};
 		Backend::DustStormDraw                   _dustStormDraw = {};
 
-		// Preallocated pools of objects for avoiding new/delete.
-		// Items and effects are safe (can't be more than 1024 items in TR), 
-		// lights should be oversized.
-
-		// Both pools are indexed by item number, so the Prev* state of a slot persists across frames.
+		// Preallocated per-item pools, indexed by item number, so the Prev* state of a slot persists across frames.
 		std::vector<RendererItem> _items;
 		std::vector<RendererEffect> _effects;
 
-		// Debug variables
-
-		// Per-frame counters of the portal traversal, cleared by ResetDebugVariables.
+		// Per-frame counters of the portal traversal and the sorted faces, cleared by ResetDebugVariables.
 		int _numDotProducts = 0;
 		int _numCheckPortalCalls = 0;
 		int _numGetVisibleRoomsCalls = 0;
-
 		int _numInterleavedSortedGroups = 0;
 
-		// Times for debug
-
+		// Frontend timings of the last frame for the debug window, in whole milliseconds (sorted face times are fractional).
 		int _timeUpdate;
 		int _timeRoomsCollector;
 		int _timeFrame;
 		float _timeSortedCollect = 0.0f;
 		float _timeSortedSort = 0.0f;
 
-		TEN::Benchmark::BenchmarkFrameStats _frameStats = {};
+		// Benchmark statistics, frame pacing and frame rate.
+		TEN::Benchmark::BenchmarkFrameStats   _frameStats      = {};
 		std::chrono::steady_clock::time_point _lastPresentTime = {};
-		const char* _benchmarkPassNames[TEN::Benchmark::BENCHMARK_GPU_PASSES_MAX] = {};
-		unsigned long long                    _framePaceTime   = 0;    // Start of the paced frame, in SDL nanosecond ticks.
-		float _fps;
+		const char*                           _benchmarkPassNames[TEN::Benchmark::BENCHMARK_GPU_PASSES_MAX] = {};
+		unsigned long long                    _framePaceTime   = 0; // Start of the paced frame, in SDL nanosecond ticks.
+		float                                 _fps;
 
 		// ImGui debug window (RendererDebugWindow.cpp). Debug messages of the game code are kept for the window.
 
@@ -235,17 +213,18 @@ namespace TEN::Renderer
 			void (Renderer::* Draw)(const RenderView& view) = nullptr;
 		};
 
-		std::vector<std::string> _debugMessages            = {};
-		int                      _debugPageSelectionFrames = 0;
+		std::vector<std::string> _debugMessages               = {};
+		int                      _debugPageSelectionFrames    = 0; // Frames until a page picked with the debug keys is the selected tab.
 		bool                     _isPerformanceOverlayVisible = true; // Shown in debug mode, toggled with F8.
 		RHI::MemoryStats         _memoryStats                 = {}; // Video memory, sampled by the performance panel.
 		int                      _memoryStatsFrames           = 0;
 
+		// Ring buffers of the last frame times for the performance graphs.
 		static constexpr auto GRAPHICS_STATS_HISTORY = 240;
 
-		std::array<float, GRAPHICS_STATS_HISTORY> _statsFrameTimes   = {};
+		std::array<float, GRAPHICS_STATS_HISTORY> _statsFrameTimes      = {};
 		std::array<float, GRAPHICS_STATS_HISTORY> _statsBackendCpuTimes = {};
-		int                                       _statsHistoryIndex = 0;
+		int                                       _statsHistoryIndex    = 0;
 
 		void DrawDebugOverlay(const RenderView& view);
 		void RecordDebugOverlay();
@@ -274,16 +253,13 @@ namespace TEN::Renderer
 		Vector2i _viewSize = Vector2i::Zero;
 
 		// Set by Lock() to block debug primitives, debug messages and dynamic lights until the next PrepareScene.
-
 		bool _isLocked = false;
 
 		// Depth of field of the scene dumped behind menus, used instead of the game one while set.
 		std::optional<DOFState> _dofOverride = std::nullopt;
 
-		// Transparency
+		// Scratch buffer of the radix sort of the transparent faces, kept to avoid per-frame allocations.
 		std::vector<RendererSortKey> _sortKeysScratch;
-
-		// High framerate: the interpolation factor and the frame rate are read from g_FrameClock.
 
 		// Graphics settings revision of the game the scene behind menus was last rendered for.
 		unsigned int _graphicsSettingsRevision = 0;
@@ -314,7 +290,6 @@ namespace TEN::Renderer
 		void DrawAllStrings();
 		void GetResolvedStrings(std::vector<Backend::OverlayText>& texts);
 		const RendererSprite* GetOpticOverlaySprite() const;
-		Backend::UiFrame _uiFrame = {}; // 2D layer recorded for the scene renderer until the frame is presented.
 		void AddUiLayer(Backend::OverlayLayerType type, int first);
 		void AddUiImage(const std::string& path, const Vector2& min, const Vector2& max, const Vector2& uvMin, const Vector2& uvMax, const Vector4& color, BlendMode blendMode);
 		void BeginUiObject(const Matrix& viewProjection, const Vector4& color, const Vector4& ambientLight, unsigned int frame, float interpolatedFrame, bool isAlphaTested);
@@ -330,16 +305,10 @@ namespace TEN::Renderer
 		RendererSpriteToDraw GetMeteorSprite(const TEN::Effects::Environment::MeteorParticle& meteor, const RenderView& renderView, float alphaScale);
 		bool GetSunSprite(const RenderView& renderView, RendererSpriteToDraw& sprite);
 
-		// Atmospheric sky dome
+		// Sky effect uniform blocks, filled once per frame for the scene renderer, and volumetric cloud setup.
 		void UpdateAtmosphericSkyBuffer(RenderView& renderView);
-
-		// God rays
 		void UpdateGodRayBuffer(RenderView& renderView);
-
-		// Volumetric dust storm
 		void UpdateDustStormBuffer(RenderView& view);
-
-		// Volumetric clouds
 		void InitializeVolumetricClouds();
 		void UpdateVolumetricCloudBuffer(const VolumetricCloud::CloudRenderSettings& settings,
 		                                 const VolumetricCloud::CloudRuntimeState& runtimeState,
@@ -410,9 +379,9 @@ namespace TEN::Renderer
 		void PrepareSmokeParticles(RenderView& view);
 		void PrepareSparkParticles(RenderView& view);
 		void PrepareExplosionParticles(RenderView& view);
-		void CollectSortedPlayerHolsterFaces(RendererItem* itemToDraw, RendererRoom* room, RenderView& view);
-		void CollectSortedPlayerJointFaces(RendererItem* itemToDraw, RendererRoom* room, RenderView& view);
-		void CollectSortedPlayerHairFaces(RendererItem* itemToDraw, RendererRoom* room, RenderView& view);
+		void CollectSortedPlayerHolsterFaces(RendererItem* itemToDraw, RenderView& view);
+		void CollectSortedPlayerJointFaces(RendererItem* itemToDraw, RenderView& view);
+		void CollectSortedPlayerHairFaces(RendererItem* itemToDraw, RenderView& view);
 		void CollectSortedMeshFaces(RendererItem* itemToDraw, RendererMesh* mesh, RendererObjectType type, int boneIndex, bool skinned, RenderView& view);
 		void PrepareSimpleParticles(RenderView& view);
 		void PrepareParticleGroups(RenderView& view);
@@ -427,6 +396,8 @@ namespace TEN::Renderer
 		void RenderLoadSaveMenu();
 		void RenderSelectLevel();
 		void RenderOptionsMenu(Menu menu, int initialY);
+		void RenderActionBindingsMenu(const char* titleStringKey, const std::vector<std::string>& actionStrings, TEN::Input::ActionID baseActionID,
+									  bool hasPrevPage, bool hasNextPage);
 		void RenderNewInventory();
 		void RenderBlobShadows(RenderView& renderView);
 		void SortAndPrepareSprites(RenderView& view);
@@ -504,10 +475,10 @@ namespace TEN::Renderer
 			return _staticObjects[Statics.GetIndex(objectNumber)].value();
 		}
 
+		// Vertex packing helpers used when building level geometry (bit layouts in Vertex.h and RendererEnums.h).
+		// Effect values are scaled to 254 (UCHAR_MAX - 1) to avoid overflow during back conversion in shaders.
 		static inline unsigned int PackEffectsAndIndexInPoly(Vector3 effects, float sheen, int indexInPoly)
 		{
-			// Clamp values to 254 (UCHAR_MAX - 1) to avoid overflow during back conversion in shaders.
-
 			int packed =
 				((int)floor(effects.x * (UCHAR_MAX - 1)) << GLOW_VERTEX_SHIFT) |
 				((int)floor(effects.y * (UCHAR_MAX - 1)) << MOVE_VERTEX_SHIFT) |
@@ -518,39 +489,41 @@ namespace TEN::Renderer
 			return packed;
 		}
 
-		// Vertex packing helpers used when building level geometry.
+		// Normalizes a vector and packs it as four signed bytes, in little-endian byte order X, Y, Z, W, read by the GPU
+		// as an RGBA8 signed normalized attribute.
 		static inline unsigned int PackVector3(Vector3 n)
 		{
 			if (n.Length() > EPSILON)
 				n.Normalize();
 
-			auto ToS8 = [](float v) -> unsigned int
+			auto toSignedByte = [](float value) -> unsigned int
 			{
-				float x = std::clamp(v, -1.0f, 1.0f) * CHAR_MAX;
-				return (char)(std::lround(x));
+				float scaled = std::clamp(value, -1.0f, 1.0f) * CHAR_MAX;
+				return (char)std::lround(scaled);
 			};
 
-			const unsigned char X = (unsigned char)(ToS8(n.x));
-			const unsigned char Y = (unsigned char)(ToS8(n.y));
-			const unsigned char Z = (unsigned char)(ToS8(n.z));
-			const unsigned char W = (unsigned char)(ToS8(0.0f));
+			auto x = (unsigned char)toSignedByte(n.x);
+			auto y = (unsigned char)toSignedByte(n.y);
+			auto z = (unsigned char)toSignedByte(n.z);
+			auto w = (unsigned char)toSignedByte(0.0f);
 
-			// Little-endian byte order X, Y, Z, W, read by the GPU as an RGBA8 signed normalized attribute.
-			return (unsigned int)X | ((unsigned int)Y << 8) | ((unsigned int)Z << 16) | ((unsigned int)W << 24);
+			return (unsigned int)x | ((unsigned int)y << 8) | ((unsigned int)z << 16) | ((unsigned int)w << 24);
 		}
 
 		static inline unsigned int PackAnimationFrameOffsetIndexHash(int frameOffset, int meshIndex, int hash)
 		{
 			int packed =
 				((hash & 0xFF) << 0) |
-				((meshIndex & 0xFFFF) << 8) | 
+				((meshIndex & 0xFFFF) << 8) |
 				((frameOffset & 0xFF) << 24);
+
 			return packed;
 		}
 
-		static inline int GetOriginalIndex(unsigned int v)
+		// Original vertex index stored by PackAnimationFrameOffsetIndexHash.
+		static inline int GetOriginalIndex(unsigned int value)
 		{
-			return ((v >> 8) & 0xFFFF);
+			return ((value >> 8) & 0xFFFF);
 		}
 
 	public:
@@ -558,8 +531,8 @@ namespace TEN::Renderer
 		Renderer();
 		~Renderer();
 
-		RendererMesh* GetRendererMeshFromTrMesh(RendererObject* obj, MESH* meshPtr, short boneIndex, int isJoints, int isHairs, int* lastVertex, int* lastIndex);
-		void DrawBar(float percent, const RendererHudBar& bar, GAME_OBJECT_ID textureSlot, int frame, bool poison);
+		RendererMesh* GetRendererMeshFromTrMesh(RendererObject* obj, MESH* meshPtr, int* lastVertex, int* lastIndex);
+		void DrawBar(float percent, const RendererHudBar& bar, GAME_OBJECT_ID textureSlot, int frame, bool isPoisoned);
 		void Initialize(const std::string& gameDir);
 
 		// Frame and scene flow.
@@ -617,24 +590,26 @@ namespace TEN::Renderer
 		void DrawDebugInfo(RenderView& view);
 		void SwitchDebugPage(bool goBack, bool byGroup = false);
 
-		// Screen, animation, bone and display item queries.
+		// Level, animation, bone and 2D layer object helpers.
 		void FlipRooms(short roomNumber1, short roomNumber2);
 		std::vector<BoundingSphere> GetSpheres(int itemNumber);
 		int GetSpheres(int itemNumber, BoundingSphere* spheres, int maxCount);
 		SkinningMode GetSkinningMode(const RendererObject& obj, int skinIndex);
-		void DrawObjectIn2DSpace(int objectNumber, Vector2 pos2D, EulerAngles orient, float scale1, float opacity = 1.0f, int meshBits = NO_JOINT_BITS);
+		void DrawObjectIn2DSpace(int objectNumber, Vector2 pos2D, EulerAngles orient, float scale, float opacity = 1.0f, int meshBits = NO_JOINT_BITS);
 		void DrawObjectIn3DSpace(const DisplayItem& item);
 		void SetLoadingScreen(const std::string& fileName);
 		RendererImage LoadImage(const std::string& path);
 		void RequestScreenshot(const std::string& path);
 		void SaveOldState();
 
+		// Scripted display sprites of the 2D layer.
 		void AddDisplaySprite(const RendererSprite& sprite, const Vector2& pos2D, short orient, const Vector2& size, const Vector4& color,
 			int priority, BlendMode blendMode, const Vector2& aspectCorrection, RenderView& renderView);
 		void CollectDisplaySprites(RenderView& renderView);
 
 		void UpdateDumpScreenRenderTarget();
 
+		// Debug overlay visibility.
 		void TogglePerformanceOverlay();
 		bool IsDebugOverlayVisible() const;
 	};

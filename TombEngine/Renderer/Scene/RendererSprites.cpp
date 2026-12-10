@@ -2,7 +2,6 @@
 #include "Renderer/Renderer.h"
 
 #include "Renderer/Structures/RendererSprite.h"
-#include "Specific/Parallel.h"
 
 using namespace TEN::Renderer::Structures;
 
@@ -13,7 +12,6 @@ namespace TEN::Renderer
 {
 	// Camera facing billboard. A scale of zero or less means no scaling; size is multiplied by the scale and the color is
 	// used for all four corners. The sprite is only queued in the view and drawn later by the scene renderer.
-	// Camera facing billboard.
 	void Renderer::AddSpriteBillboard(RendererSprite* sprite, const Vector3& pos, const Vector4& color, float orient2D, float scale,
 									  Vector2 size, BlendMode blendMode, bool isSoftParticle, RenderView& view, SpriteRenderType renderType)
 	{
@@ -23,7 +21,7 @@ namespace TEN::Renderer
 		size.x *= scale;
 		size.y *= scale;
 
-		RendererSpriteToDraw spr = {};
+		auto spr = RendererSpriteToDraw{};
 
 		spr.Type = SpriteType::Billboard;
 		spr.Sprite = sprite;
@@ -51,7 +49,7 @@ namespace TEN::Renderer
 		size.x *= scale;
 		size.y *= scale;
 
-		RendererSpriteToDraw spr = {};
+		auto spr = RendererSpriteToDraw{};
 
 		spr.Type = SpriteType::CustomBillboard;
 		spr.Sprite = sprite;
@@ -80,7 +78,7 @@ namespace TEN::Renderer
 		size.x *= scale;
 		size.y *= scale;
 
-		RendererSpriteToDraw spr = {};
+		auto spr = RendererSpriteToDraw{};
 
 		spr.Type = SpriteType::LookAtBillboard;
 		spr.Sprite = sprite;
@@ -106,18 +104,18 @@ namespace TEN::Renderer
 		AddQuad(sprite, vertex0, vertex1, vertex2, vertex3, color, color, color, color, orient2D, scale, size, blendMode, softParticles, view, SpriteRenderType::Default);
 	}
 
+	// Textured quad with explicit world space corners and per-corner colors.
 	void Renderer::AddQuad(RendererSprite* sprite, const Vector3& vertex0, const Vector3& vertex1, const Vector3& vertex2, const Vector3& vertex3,
 		const Vector4& color0, const Vector4& color1, const Vector4& color2, const Vector4& color3, float orient2D,
 		float scale, Vector2 size, BlendMode blendMode, bool isSoftParticle, RenderView& view, SpriteRenderType renderType)
 	{
-		// Textured quad with explicit world space corners and per-corner colors.
 		if (scale <= 0.0f)
 			scale = 1.0f;
 
 		size.x *= scale;
 		size.y *= scale;
 
-		RendererSpriteToDraw spr = {};
+		auto spr = RendererSpriteToDraw{};
 
 		spr.Type = SpriteType::ThreeD;
 		spr.Sprite = sprite;
@@ -145,11 +143,11 @@ namespace TEN::Renderer
 	void Renderer::AddQuad(RendererSprite* sprite, const Vector3& pos, const Vector4& color, float orient2D, float scale, float size, BlendMode blendMode, const Vector3& constraintAxis, bool isSoftParticle, RenderView& view, SpriteRenderType renderType)
 	{
 		auto rot = Matrix::CreateFromYawPitchRoll(constraintAxis.y, constraintAxis.x, constraintAxis.z);
-		auto half = size * (float)scale * (float)scale * 0.5f;
+		auto half = size * scale * scale * 0.5f;
 		auto right = Vector3::Transform(Vector3(half, 0.0f, 0.0f), rot);
 		auto up = Vector3::Transform(Vector3(0.0f, half, 0.0f), rot);
 
-		AddQuad(sprite, pos - right + up, pos + right + up,	pos + right - up, pos - right - up, color, orient2D, scale,	Vector2(size, size), blendMode, true, view);
+		AddQuad(sprite, pos - right + up, pos + right + up, pos + right - up, pos - right - up, color, orient2D, scale, Vector2(size, size), blendMode, true, view);
 	}
 
 	// Untextured quad with one color; forwards to the per-corner color version.
@@ -159,11 +157,11 @@ namespace TEN::Renderer
 		AddColoredQuad(vertex0, vertex1, vertex2, vertex3, color, color, color, color, blendMode, view, SpriteRenderType::Default);
 	}
 
+	// Untextured quad with per-corner colors, drawn with the white sprite.
 	void Renderer::AddColoredQuad(const Vector3& vertex0, const Vector3& vertex1, const Vector3& vertex2, const Vector3& vertex3,
 		const Vector4& color0, const Vector4& color1, const Vector4& color2, const Vector4& color3,
 		BlendMode blendMode, RenderView& view, SpriteRenderType renderType)
 	{
-		// Untextured quad drawn with the white sprite.
 		auto sprite = RendererSpriteToDraw{};
 
 		sprite.Type = SpriteType::ThreeD;
@@ -184,17 +182,15 @@ namespace TEN::Renderer
 		view.SpritesToDraw.push_back(sprite);
 	}
 
-	// Sorting only groups sprites sharing the sprite pointer and blend mode into runs; it is not a depth sort. Depth sorting
-	// of blended sprites is done later together with the other transparent faces.
-	// Sorts the view sprites for batching and adds those with sorted blend modes to the sorted faces.
+	// Sorts the view sprites for batching and adds those with sorted blend modes to the sorted faces. Sorting only groups
+	// sprites sharing the sprite pointer and blend mode into runs; it is not a depth sort. Depth sorting of blended sprites
+	// is done later together with the other transparent faces.
 	void Renderer::SortAndPrepareSprites(RenderView& view)
 	{
 		if (view.SpritesToDraw.empty())
-		{
 			return;
-		}
 
-		// Sort sprites by sprite and blend mode for faster batching.
+		// Sort sprites by sprite, blend mode and type for faster batching.
 		std::sort(
 			view.SpritesToDraw.begin(),
 			view.SpritesToDraw.end(),
@@ -224,7 +220,7 @@ namespace TEN::Renderer
 				rDrawSprite.BlendMode != BlendMode::AlphaTest)
 			{
 				// Distance to the camera is the key of the sprite in the transparent sort; for quads pos is the corner average.
-				int distance = (rDrawSprite.pos - view.Camera.WorldPosition).Length();
+				int distance = (int)(rDrawSprite.pos - view.Camera.WorldPosition).Length();
 
 				auto object = RendererSortableObject{};
 				object.ObjectType = RendererObjectType::Sprite;
@@ -234,5 +230,4 @@ namespace TEN::Renderer
 			}
 		}
 	}
-
 }

@@ -1,5 +1,7 @@
 #pragma once
+
 #include <vector>
+
 #include "Renderer/Structures/RendererAnimatedTexture.h"
 
 namespace TEN::Renderer::Structures

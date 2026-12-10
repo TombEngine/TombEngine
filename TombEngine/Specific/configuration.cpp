@@ -334,7 +334,7 @@ bool SaveConfiguration()
 std::vector<GraphicsBackend> GetSupportedGraphicsBackends()
 {
 #if defined(SDL_PLATFORM_WIN32)
-	return { GraphicsBackend::Vulkan, GraphicsBackend::DirectX11, GraphicsBackend::Direct3D12 };
+	return { GraphicsBackend::Vulkan, GraphicsBackend::Direct3D11, GraphicsBackend::Direct3D12 };
 #elif defined(SDL_PLATFORM_MACOS)
 	return { GraphicsBackend::Metal };
 #else

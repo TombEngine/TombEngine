@@ -1,7 +1,7 @@
 #pragma once
 #include "Math/SimpleMath.h"
-#include "Renderer/Structures/RendererBucket.h"
 #include "Renderer/RendererEnums.h"
+#include "Renderer/Structures/RendererBucket.h"
 
 namespace TEN::Renderer::Structures
 {

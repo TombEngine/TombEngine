@@ -69,8 +69,8 @@ bool ArgEquals(const char* incomingArg, const std::string& name)
 
 TEN::Renderer::RHI::GraphicsApi ParseRHIBackend(const std::string& name)
 {
-	if (name == "dx11")
-		return TEN::Renderer::RHI::GraphicsApi::DirectX11;
+	if (name == "d3d11")
+		return TEN::Renderer::RHI::GraphicsApi::Direct3D11;
 
 	if (name == "d3d12")
 		return TEN::Renderer::RHI::GraphicsApi::Direct3D12;
@@ -102,11 +102,10 @@ TEN::Renderer::RHI::GraphicsApi GetConfiguredRHIBackend(GraphicsBackend backend)
 		return TEN::Renderer::RHI::GraphicsApi::Metal;
 
 	default:
-		return TEN::Renderer::RHI::GraphicsApi::DirectX11;
+		return TEN::Renderer::RHI::GraphicsApi::Direct3D11;
 	}
 }
 
-// Starts the scene renderer on the given backend, DirectX 11 unless a benchmark asks otherwise. Returns false when it does not start.
 // Starts the scene renderer on the requested backend, or on the other backends of the platform in the order of the
 // display settings when it fails, for example when the shader binaries of that backend are missing. OpenGL needs its
 // window flag at creation, so it is never a fallback.
@@ -385,7 +384,7 @@ int main(int argc, char* argv[])
 		}
 		else if (ArgEquals(arg.c_str(), "backend") && i + 1 < argc)
 		{
-			// Renderer backend of the main window: dx11, vulkan, d3d12 or opengl.
+			// Renderer backend of the main window: d3d11, d3d12, vulkan or opengl.
 			gameBackendName = argv[++i];
 		}
 		else if (ArgEquals(arg.c_str(), "rhitest") && i + 1 < argc)

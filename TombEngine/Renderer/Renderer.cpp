@@ -1,30 +1,20 @@
 #include "framework.h"
 #include "Renderer/Renderer.h"
-#include "Renderer/UI/ImGuiIntegration.h"
+
 #include "Renderer/Backend/SceneRenderer.h"
-#include "Game/camera.h"
-#include "Game/effects/tomb4fx.h"
-#include "Math/Math.h"
-#include "Renderer/Scene/RenderView.h"
-#include "Renderer/RendererUtils.h"
-#include "Renderer/Structures/RendererHudBar.h"
-#include "Scripting/Include/Flow/ScriptInterfaceFlowHandler.h"
+#include "Renderer/UI/ImGuiIntegration.h"
 #include "Specific/clock.h"
-#include "Specific/trutils.h"
 
 // Global renderer instance and its lifetime: construction, release of level data, video sprite state, frame
 // synchronization and small state accessors. GPU resources are owned by Backend::g_SceneRenderer.
 
 namespace TEN::Renderer
 {
-	using namespace TEN::Renderer::Structures;
-	using namespace TEN::Utils;
-
 	Renderer g_Renderer;
 
 	// Placeholder cameras so the views are valid before the first frame; they are replaced by UpdateCameraMatrices.
 	Renderer::Renderer() :
-		_gameCamera({0, 0, 0}, {0, 0, 1}, {0, 1, 0}, 1, 1, 0, 1, 10, 90),
+		_gameCamera({ 0, 0, 0 }, { 0, 0, 1 }, { 0, 1, 0 }, 1, 1, 0, 1, 10, 90),
 		_oldGameCamera({ 0, 0, 0 }, { 0, 0, 1 }, { 0, 1, 0 }, 1, 1, 0, 1, 10, 90),
 		_currentGameCamera({ 0, 0, 0 }, { 0, 0, 1 }, { 0, 1, 0 }, 1, 1, 0, 1, 10, 90)
 	{
@@ -37,9 +27,9 @@ namespace TEN::Renderer
 	}
 
 	// Releases the renderer data of the current level, including the meshes allocated by PrepareDataForTheRenderer.
+	// GPU resources are not released here, they belong to the scene renderer.
 	void Renderer::FreeRendererData()
 	{
-		// Per-level renderer data: GPU resources are not released here, they belong to the scene renderer.
 		_items.resize(0);
 		_moveableObjects.resize(0);
 		_staticObjects.clear();
@@ -92,24 +82,26 @@ namespace TEN::Renderer
 		Backend::g_SceneRenderer.ReloadShaders();
 	}
 
-	// Waits until at least two game ticks have elapsed and returns the number of elapsed ticks.
+	// Busy waits until at least two game ticks have elapsed, so the game never advances less than two ticks per call,
+	// and returns the number of elapsed ticks.
 	int Renderer::Synchronize()
 	{
-		// Busy waits for ticks of the game clock, so that the game never advances less than two ticks per call.
-		int nf = TimeSync();
-		if (nf < 2)
+		constexpr auto TICK_COUNT_MIN = 2;
+
+		int elapsedTicks = TimeSync();
+		if (elapsedTicks < TICK_COUNT_MIN)
 		{
-			int i = 2 - nf;
-			nf = 2;
-			do
+			for (int i = elapsedTicks; i < TICK_COUNT_MIN; i++)
 			{
-				while (!TimeSync());
-				i--;
+				while (!TimeSync())
+				{
+				}
 			}
-			while (i);
+
+			elapsedTicks = TICK_COUNT_MIN;
 		}
 
-		return nf;
+		return elapsedTicks;
 	}
 
 	void Renderer::UpdateProgress(float value)
@@ -120,25 +112,23 @@ namespace TEN::Renderer
 	// Frame rate averaged over 10 rendered frames.
 	float Renderer::CalculateFrameRate()
 	{
-		static int last_time = clock();
-		static int count = 0;
+		constexpr auto FRAME_COUNT = 10;
+
+		static int lastTime = clock();
+		static int frameCount = 0;
 		static float fps = 0.0f;
 
-		count++;
-		if (count == 10)
+		frameCount++;
+		if (frameCount == FRAME_COUNT)
 		{
-			double t;
-			time_t this_time;
-			this_time = clock();
-			t = (this_time - last_time) / (double)CLOCKS_PER_SEC;
-			last_time = this_time;
-			fps = float(count / t);
-			count = 0;
+			auto currentTime = clock();
+			double elapsedTime = (currentTime - lastTime) / (double)CLOCKS_PER_SEC;
+			lastTime = currentTime;
+			fps = (float)(frameCount / elapsedTime);
+			frameCount = 0;
 		}
 
 		_fps = fps;
-
 		return fps;
 	}
-
 }

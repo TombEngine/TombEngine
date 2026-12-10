@@ -12,11 +12,11 @@ namespace TEN::Renderer::ConstantBuffers
 	struct alignas(16) CAtmosphericSkyBuffer
 	{
 		// Row 0 - Sun direction and elevation
-		Vector3 SunDirection;      // Normalized world-space sun direction (from lens flare system).
+		Vector3 SunDirection;      // Normalized world-space direction toward the sun.
 		float   SunElevation;      // sin(pitch): +1 = zenith, 0 = horizon, -1 = nadir.
 		//--
 		// Row 1 - Sun color from lens flare system
-		Vector3 SunColor;          // Effective sun color (auto-realistic or user-set).
+		Vector3 SunColor;          // Lens flare color.
 		float   DayNightBlend;     // [0,1] 0 = full day, 1 = full night.
 		//--
 		// Row 2 - Sky base color and density
@@ -57,7 +57,7 @@ namespace TEN::Renderer::ConstantBuffers
 		//--
 		// Row 9 - Moon color and phase
 		Vector3 MoonColor;             // Moon surface color (tinted by sun illumination).
-		float   MoonPhase;             // [0,1] 0 = new moon, 0.5 = full moon, 1 = new moon (cycle).
+		float   MoonPhase;             // [0,1] 0 = new moon, 1 = full moon.
 		//--
 		// Row 10 - Moon disk and glow
 		float   MoonDiskCosRadius;     // cos(half_angle): precomputed for moon disk threshold.
@@ -70,7 +70,7 @@ namespace TEN::Renderer::ConstantBuffers
 		float   MoonPhaseBrightness;   // [0,1] computed brightness from phase (full=1, new=0).
 		float   MoonVisibility;        // [0,1] computed visibility (fades in as sky darkens).
 		float   AtmoSkyEnabled;        // 0 = sky dome disabled (suppress sun disc in moon-only pass), 1 = enabled.
-
+		//--
 		// Row 12 - Aurora core parameters
 		float   AuroraEnabled;         // 0 or 1.
 		float   AuroraIntensity;       // Overall brightness multiplier.
@@ -86,11 +86,11 @@ namespace TEN::Renderer::ConstantBuffers
 		// Row 14 - Aurora shape continued
 		float   AuroraVerticalStretch; // Vertical elongation of curtains.
 		float   AuroraDistortionStr;   // Noise distortion / wave warping.
-		float   AuroraLayerCount;      // Number of overlapping bands (float for shader).
+		float   AuroraLayerCount;      // Number of overlapping bands.
 		float   AuroraSoftness;        // Overall softness of effect.
 		//--
 		// Row 15 - Aurora color parameters
-		float   AuroraColorPreset;     // Color preset index (float for interpolation).
+		float   AuroraColorPreset;     // AuroraColorPreset index.
 		float   AuroraColorIntensity;  // Color vibrancy multiplier.
 		float   AuroraSaturation;      // Color saturation.
 		float   AuroraVisibility;      // [0,1] computed night visibility factor.
@@ -109,7 +109,7 @@ namespace TEN::Renderer::ConstantBuffers
 		//--
 		// Row 18 - Underwater sky core
 		float   UnderwaterSkyEnabled;     // 0 or 1.
-		float   UnderwaterSkyVisibility;  // [0,1] computed fade (preset fade x night damping).
+		float   UnderwaterSkyVisibility;  // [0,1] Preset fade.
 		float   UnderwaterTime;           // Accumulated animation time.
 		float   UnderwaterIntensity;      // Overall brightness multiplier.
 		//--

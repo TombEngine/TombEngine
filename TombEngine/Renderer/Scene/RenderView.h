@@ -2,23 +2,22 @@
 
 #include "Game/camera.h"
 #include "Game/CameraProjection.h"
-#include "Renderer/Scene/Frustum.h"
 #include "Renderer/RendererEnums.h"
-#include "Specific/memory/LinearArrayBuffer.h"
-#include "Renderer/Structures/RendererSprite2D.h"
-#include "Renderer/Structures/RendererSprite.h"
-#include "Renderer/Structures/RendererFogBulb.h"
-#include "Renderer/Structures/RendererStatic.h"
-#include "Renderer/Structures/RendererItem.h"
-#include "Renderer/Structures/RendererLight.h"
+#include "Renderer/Scene/Frustum.h"
 #include "Renderer/Structures/RendererEffect.h"
+#include "Renderer/Structures/RendererFogBulb.h"
+#include "Renderer/Structures/RendererItem.h"
+#include "Renderer/Structures/RendererLensFlare.h"
+#include "Renderer/Structures/RendererLight.h"
+#include "Renderer/Structures/RendererMirror.h"
 #include "Renderer/Structures/RendererRoom.h"
 #include "Renderer/Structures/RendererSortableObject.h"
+#include "Renderer/Structures/RendererSprite.h"
+#include "Renderer/Structures/RendererSprite2D.h"
 #include "Renderer/Structures/RendererSpriteToDraw.h"
-#include "Renderer/Structures/RendererLensFlare.h"
-#include "Renderer/Structures/RendererMirror.h"
+#include "Renderer/Structures/RendererStatic.h"
 
-namespace TEN::Renderer 
+namespace TEN::Renderer
 {
 	using namespace TEN::Renderer::Structures;
 
@@ -77,7 +76,7 @@ namespace TEN::Renderer
 		RenderView(CAMERA_INFO* cam, float roll, float fov, float nearPlane, float farPlane, int w, int h);
 		// View from an explicit camera; used by the renderer for its placeholder views.
 		RenderView(const Vector3& pos, const Vector3& dir, const Vector3& up, int w, int h, int room, float nearPlane, float farPlane, float fov);
-		
+
 		// Empties the per-frame lists but keeps the camera.
 		void Clear();
 	};

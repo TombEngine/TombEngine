@@ -77,14 +77,14 @@ namespace TEN::Renderer
 		}
 
 		int texelSize = (format == TEXTURE_FORMAT_BGRA4) ? 2 : 4;
-		if (pitch < (width * texelSize) || data.size() < ((size_t)pitch * height))
+		if (pitch < (width * texelSize) || data.size() < ((unsigned long long)pitch * height))
 			return false;
 
-		auto rgba = std::vector<unsigned char>((size_t)width * height * 4);
+		auto rgba = std::vector<unsigned char>((unsigned long long)width * height * 4);
 		for (int y = 0; y < height; y++)
 		{
 			for (int x = 0; x < width; x++)
-				ConvertTexel(format, &data[(size_t)y * pitch + (size_t)x * texelSize], &rgba[((size_t)y * width + x) * 4]);
+				ConvertTexel(format, &data[(unsigned long long)y * pitch + (unsigned long long)x * texelSize], &rgba[((unsigned long long)y * width + x) * 4]);
 		}
 
 		data = std::move(rgba);
@@ -97,7 +97,7 @@ namespace TEN::Renderer
 	{
 		auto file = std::ifstream(path, std::ios::binary);
 		auto data = std::vector<unsigned char>((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-		auto read = [&](size_t offset, void* destination, size_t size)
+		auto read = [&](unsigned long long offset, void* destination, unsigned long long size)
 		{
 			if (offset + size > data.size())
 				return false;
@@ -114,7 +114,7 @@ namespace TEN::Renderer
 		}
 
 		Glyphs.clear();
-		size_t offset = 12;
+		unsigned long long offset = 12;
 		for (unsigned int i = 0; i < glyphCount; i++, offset += sizeof(FontGlyph))
 		{
 			auto glyph = FontGlyph{};
@@ -135,7 +135,7 @@ namespace TEN::Renderer
 		TextureFormat = header[4];
 		offset += sizeof(header);
 
-		size_t textureSize = (size_t)header[5] * header[6];
+		unsigned long long textureSize = (unsigned long long)header[5] * header[6];
 		if (offset + textureSize > data.size())
 		{
 			TENLog("Font texture is truncated in " + path, LogLevel::Error);

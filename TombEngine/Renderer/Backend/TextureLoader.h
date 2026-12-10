@@ -11,11 +11,11 @@ namespace TEN::Renderer::Backend
     // MipLevels is 1 for PNG and JPEG; the GPU generates the rest (see GetMipLevelCount).
     struct DecodedImage
     {
-        int                        Width  = 0;
-        int                        Height = 0;
-        RHI::PixelFormat           Format = RHI::PixelFormat::RGBA8Unorm;
+        int                        Width     = 0;
+        int                        Height    = 0;
+        RHI::PixelFormat           Format    = RHI::PixelFormat::RGBA8Unorm;
         int                        MipLevels = 1;
-        std::vector<unsigned char> Data   = {}; // All mip levels, tightly packed, largest first.
+        std::vector<unsigned char> Data      = {}; // All mip levels, tightly packed, largest first.
     };
 
     // Size and format of an encoded image, read from its header. PNG images report one level: their mips are generated.

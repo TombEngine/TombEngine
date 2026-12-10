@@ -9,7 +9,7 @@
 
 // Variants of the raymarch pixel shader, chosen by the scene renderer from the uniforms of the layer.
 // Code that a uniform switches off still costs registers across the raymarch loop on Vulkan and
-// D3D12, whose drivers do not specialize the shader on the uniform values as DX11 does, so features
+// D3D12, whose drivers do not specialize the shader on the uniform values as D3D11 does, so features
 // that are off are compiled out: lightning (CLOUD_NO_LIGHTNING), the morph between two presets
 // (CLOUD_NO_MORPH) and the Low quality paths (CLOUD_LOW_QUALITY, QualityLevel 0). The other pixel
 // shaders are compiled without options and test the uniforms.

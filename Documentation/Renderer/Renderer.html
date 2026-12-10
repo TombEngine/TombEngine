@@ -187,16 +187,16 @@ svg #arrowhead path { fill: var(--muted); }
 <!-- ================================================================== -->
 <h2 id="overview">1. Overview</h2>
 
-<p>The renderer is split in three layers. The <b>frontend</b> (<code>Renderer</code>, CPU only) walks the level through portals, collects what is visible, sorts transparent faces and builds a <code>RenderView</code> and a <code>FrameEnvironment</code>. The <b>backend</b> (<code>SceneRenderer</code>) turns them into GPU work: it owns every GPU resource, records the frame passes and composes the 2D layer. The <b>RHI</b> (rendering hardware interface) hides the graphics API: DirectX 11 and OpenGL 4.5 are native backends, Vulkan, Direct3D 12 and Metal go through SDL GPU.</p>
+<p>The renderer is split in three layers. The <b>frontend</b> (<code>Renderer</code>, CPU only) walks the level through portals, collects what is visible, sorts transparent faces and builds a <code>RenderView</code> and a <code>FrameEnvironment</code>. The <b>backend</b> (<code>SceneRenderer</code>) turns them into GPU work: it owns every GPU resource, records the frame passes and composes the 2D layer. The <b>RHI</b> (rendering hardware interface) hides the graphics API: Direct3D 11 and OpenGL 4.5 are native backends, Vulkan, Direct3D 12 and Metal go through SDL GPU.</p>
 
 <div class="cards">
     <div class="card"><div class="k">Default API</div><div class="v">Vulkan</div></div>
-    <div class="card"><div class="k">Selectable on Windows</div><div class="v">VK / DX11 / D3D12</div></div>
+    <div class="card"><div class="k">Selectable on Windows</div><div class="v">VK / D3D11 / D3D12</div></div>
     <div class="card"><div class="k">Frame passes</div><div class="v">12 (6 optional)</div></div>
     <div class="card"><div class="k">Shader sources</div><div class="v">18 .hlsl</div></div>
     <div class="card"><div class="k">Compiled variants per API</div><div class="v">172</div></div>
     <div class="card"><div class="k">Frames in flight</div><div class="v">2</div></div>
-    <div class="card"><div class="k">Frame 1080p, DX11 / D3D12 / Vulkan</div><div class="v">4.1 / 4.3 / 4.9-5.8 ms</div></div>
+    <div class="card"><div class="k">Frame 1080p, D3D11 / D3D12 / Vulkan</div><div class="v">4.1 / 4.3 / 4.9-5.8 ms</div></div>
     <div class="card"><div class="k">Largest pass</div><div class="v">Sky (50-60%)</div></div>
 </div>
 
@@ -217,7 +217,7 @@ svg #arrowhead path { fill: var(--muted); }
     <tr><td><code>Renderer/Sky</code></td><td>CPU side of the dynamic sky: atmosphere, clouds, aurora, god rays, dust storm</td><td class="num">16</td><td class="num">~2.9k</td></tr>
     <tr><td><code>Renderer/UI</code></td><td>Menus, inventory, strings, 2D layer, ImGui debug window</td><td class="num">9</td><td class="num">~3.4k</td></tr>
     <tr><td><code>Renderer/Backend</code></td><td><code>SceneRenderer</code>: passes, pipelines, textures, geometry, overlay, stats (plus the 15k line SMAA lookup table)</td><td class="num">34</td><td class="num">~10.9k</td></tr>
-    <tr><td><code>Renderer/RHI</code></td><td>API abstraction: <code>DirectX11</code>, <code>SDLGPU</code>, <code>OpenGL</code>, upload ring, target pool, texture capture, memory tracker, <code>rhitest</code></td><td class="num">-</td><td class="num">-</td></tr>
+    <tr><td><code>Renderer/RHI</code></td><td>API abstraction: <code>Direct3D11</code>, <code>SDLGPU</code>, <code>OpenGL</code>, upload ring, target pool, texture capture, memory tracker, <code>rhitest</code></td><td class="num">-</td><td class="num">-</td></tr>
     <tr><td><code>Shaders/</code></td><td>HLSL sources, <code>CompileShaders.ps1</code>, FidelityFX FSR 1 and SMAA headers</td><td class="num">18 .hlsl</td><td class="num">-</td></tr>
 </table>
 
@@ -277,7 +277,7 @@ svg #arrowhead path { fill: var(--muted); }
     <path class="arrow" d="M 840 452 L 840 470"></path>
 
     <rect class="box-api" x="40" y="472" width="200" height="36" rx="6"></rect>
-    <text x="56" y="495" class="label">DirectX 11 (native)</text>
+    <text x="56" y="495" class="label">Direct3D 11 (native)</text>
     <rect class="box-api" x="270" y="472" width="220" height="36" rx="6"></rect>
     <text x="282" y="495" class="label">SDL GPU: Vulkan, D3D12</text>
     <rect class="box-api" x="520" y="472" width="200" height="36" rx="6"></rect>
@@ -336,7 +336,7 @@ svg #arrowhead path { fill: var(--muted); }
     <path class="arrow-dash" d="M 940 181 L 952 181 L 952 54 L 944 54"></path>
 
     <text x="20" y="236" class="small">SDL GPU (Vulkan, D3D12, Metal): the window thread blits the last finished frame to the swapchain (dashed arrow on the right).</text>
-    <text x="20" y="254" class="small">DX11 and OpenGL: the game thread acquires and presents the swapchain inside FinishFrame.</text>
+    <text x="20" y="254" class="small">D3D11 and OpenGL: the game thread acquires and presents the swapchain inside FinishFrame.</text>
     <text x="20" y="290" class="small">WaitForFrameInFlight blocks RenderFrame until the oldest of the 2 frames in flight has finished (frame fences).</text>
     <text x="20" y="308" class="small">_frameMutex serializes a frame against LoadLevel, ReloadShaders and the window thread present.</text>
 </svg>
@@ -657,7 +657,7 @@ svg #arrowhead path { fill: var(--muted); }
     <path class="arrow" d="M 442 123 L 520 123"></path>
     <path class="arrow" d="M 442 197 L 520 197"></path>
     <rect class="box-api" x="522" y="24" width="150" height="50" rx="6"></rect>
-    <text x="532" y="54" class="label">DirectX 11</text>
+    <text x="532" y="54" class="label">Direct3D 11</text>
     <rect class="box-api" x="522" y="98" width="150" height="50" rx="6"></rect>
     <text x="532" y="128" class="label">Vulkan</text>
     <rect class="box-api" x="522" y="172" width="150" height="50" rx="6"></rect>
@@ -677,7 +677,7 @@ svg #arrowhead path { fill: var(--muted); }
 <p>Each <code>.hlsl</code> file declares its entry points in header lines such as <code>// TEN_SHADER: Pixel PS samplers=9 storage_buffers=4 uniform_buffers=3 options=NO_ALPHA_TEST,NO_NORMAL_MAP,NO_ORSH_MAP,NO_EMISSIVE_MAP</code>. Options compile one variant per combination; the backend loads them with <code>LoadPixelShaderVariants</code> and picks one per draw (opaque draws use the variant without <code>clip</code>, texture groups without some maps use variants with constants). Debug builds compile shaders without optimization (<code>/Od</code>), which matters for GPU timings.</p>
 
 <h3>Uniform slots</h3>
-<p>At most 4 uniform slots per stage (the SDL GPU limit), 16 KB each on DX11. Every slot a shader declares must hold data of at least its size before the first draw of a command buffer.</p>
+<p>At most 4 uniform slots per stage (the SDL GPU limit), 16 KB each on D3D11. Every slot a shader declares must hold data of at least its size before the first draw of a command buffer.</p>
 <table>
     <tr><th>Stage, slot</th><th>Block</th><th>Pushed</th></tr>
     <tr><td>Vertex 0</td><td><code>FrameVertexUniforms</code> (view projection, frames); <code>OverlayUniforms</code> in the 2D layer</td><td>Per frame, per shadow face</td></tr>
@@ -696,7 +696,7 @@ svg #arrowhead path { fill: var(--muted); }
 <table>
     <tr><th>Interface</th><th>Main methods</th><th>Notes</th></tr>
     <tr><td><code>IDevice</code></td><td><code>CreateBuffer</code>, <code>CreateTexture</code>, <code>CreateSampler</code>, <code>CreateShader</code>, <code>CreateGraphicsPipeline</code>, <code>CreateComputePipeline</code>, <code>CreateTransferBuffer</code>, <code>Map/UnmapTransferBuffer</code>, <code>AcquireCommandBuffer</code>, <code>SetPresentMode</code>, <code>ResizeSwapchain</code>, <code>WaitIdle</code>, fences, <code>SupportsTextureFormat</code>, <code>RequiresWindowThreadPresent</code>, <code>SetGpuTimingEnabled</code>, <code>ConsumeGpuTimings</code></td><td>Created by <code>CreateDevice(api, window, debugMode, preferLowPower)</code>; creation functions return <code>nullptr</code> and log on failure</td></tr>
-    <tr><td><code>ICommandBuffer</code></td><td><code>AcquireSwapchainTexture</code>, <code>Begin/EndRenderPass</code>, <code>Begin/EndCopyPass</code>, <code>Begin/EndComputePass</code>, <code>PushUniforms</code>, <code>BlitTexture</code>, debug groups and labels, <code>Submit</code>, <code>SubmitWithFence</code></td><td>One pass open at a time; DX11 and OpenGL execute as they record</td></tr>
+    <tr><td><code>ICommandBuffer</code></td><td><code>AcquireSwapchainTexture</code>, <code>Begin/EndRenderPass</code>, <code>Begin/EndCopyPass</code>, <code>Begin/EndComputePass</code>, <code>PushUniforms</code>, <code>BlitTexture</code>, debug groups and labels, <code>Submit</code>, <code>SubmitWithFence</code></td><td>One pass open at a time; D3D11 and OpenGL execute as they record</td></tr>
     <tr><td><code>IRenderPass</code></td><td><code>BindPipeline</code>, <code>SetViewport</code>, <code>SetScissor</code>, <code>BindVertexBuffers</code>, <code>BindIndexBuffer</code>, <code>Bind{Vertex,Pixel}Samplers</code>, <code>Bind{Vertex,Pixel}StorageBuffers</code>, <code>Draw</code>, <code>DrawIndexed</code></td><td>Bindings do not outlive the pass</td></tr>
     <tr><td><code>ICopyPass</code></td><td><code>UploadToBuffer</code>, <code>UploadToTexture</code>, <code>CopyTexture</code>, <code>DownloadFromTexture</code></td><td><code>cycle</code> renames a resource still in use (SDL GPU)</td></tr>
     <tr><td><code>IComputePass</code></td><td><code>BindPipeline</code>, <code>BindSamplers</code>, <code>BindStorageBuffers</code>, <code>Dispatch</code></td><td>Read-write resources declared when the pass begins</td></tr>
@@ -704,7 +704,7 @@ svg #arrowhead path { fill: var(--muted); }
 
 <h3>Backend differences that matter</h3>
 <table>
-    <tr><th></th><th>DirectX 11</th><th>Vulkan / D3D12 (SDL GPU)</th><th>OpenGL 4.5</th></tr>
+    <tr><th></th><th>Direct3D 11</th><th>Vulkan / D3D12 (SDL GPU)</th><th>OpenGL 4.5</th></tr>
     <tr><td>Execution</td><td>Immediate context</td><td>Recorded command buffers</td><td>Immediate</td></tr>
     <tr><td>Present</td><td>Game thread</td><td>Window thread</td><td>Game thread (context hand-off)</td></tr>
     <tr><td>GPU timings</td><td>Timestamp queries</td><td>Fences per split command buffer while timing is enabled</td><td>Timer queries</td></tr>
@@ -727,7 +727,7 @@ svg #arrowhead path { fill: var(--muted); }
 <h2 id="config">14. Configuration and command line</h2>
 <table>
     <tr><th>Setting</th><th>Values</th><th>Notes</th></tr>
-    <tr><td>Graphics API</td><td>Default (Vulkan), DirectX 11, Direct3D 12 on Windows; Vulkan, OpenGL on Linux</td><td>Applied at the next start; falls back to the other APIs when the chosen one cannot start</td></tr>
+    <tr><td>Graphics API</td><td>Default (Vulkan), Direct3D 11, Direct3D 12 on Windows; Vulkan, OpenGL on Linux</td><td>Applied at the next start; falls back to the other APIs when the chosen one cannot start</td></tr>
     <tr><td>Render scale</td><td>Native, ultra quality, quality, balanced, performance</td><td>FSR 1 below native</td></tr>
     <tr><td>Antialiasing</td><td>None, low (FXAA), medium, high (SMAA)</td><td>Resolved in the post-process pass</td></tr>
     <tr><td>Ambient occlusion</td><td>On, off</td><td>SSAO, also gated by the level setting</td></tr>
@@ -740,7 +740,7 @@ svg #arrowhead path { fill: var(--muted); }
     <tr><th>Argument</th><th>Effect</th></tr>
     <tr><td><code>debug</code></td><td>Debug mode: debug keys, ImGui, no pause on focus loss, API and adapter in the window title</td></tr>
     <tr><td><code>level &lt;file&gt;</code>, <code>gamedir &lt;dir&gt;</code></td><td>Start a level directly; use another game folder</td></tr>
-    <tr><td><code>backend dx11|vulkan|d3d12|opengl</code></td><td>API of the main window for this run</td></tr>
+    <tr><td><code>backend d3d11|d3d12|vulkan|opengl</code></td><td>API of the main window for this run</td></tr>
     <tr><td><code>benchmark &lt;s&gt;</code></td><td>3 s warm-up, then a CSV row per frame for the given seconds, a summary in the log and a screenshot</td></tr>
     <tr><td><code>novsync</code>, <code>fixedstep</code>, <code>nogputiming</code></td><td>No vertical sync; one tick per frame without interpolation; no GPU timing</td></tr>
     <tr><td><code>renderscale n</code>, <code>ssao 0|1</code>, <code>antialiasing n</code>, <code>shadows n</code>, <code>shadowmapsize n</code>, <code>resolution w h</code></td><td>Override the configuration for this run (resolution also forces windowed mode)</td></tr>
@@ -780,7 +780,7 @@ svg #arrowhead path { fill: var(--muted); }
     <text x="646" y="278" class="small">6</text><text x="726" y="278" class="small">7</text><text x="806" y="278" class="small">8</text>
     <text x="886" y="278" class="small">9</text>
 
-    <text x="20" y="62" class="label">DirectX 11</text>
+    <text x="20" y="62" class="label">Direct3D 11</text>
     <rect class="bpost" x="170" y="44" width="361.6" height="18"></rect><text x="538" y="58" class="small">4.52</text>
     <rect class="bscene" x="170" y="64" width="324" height="18"></rect><text x="501" y="78" class="label">4.05</text>
 
@@ -799,12 +799,12 @@ svg #arrowhead path { fill: var(--muted); }
     <rect class="bpost" x="170" y="290" width="14" height="12"></rect><text x="190" y="301" class="small">Before</text>
     <rect class="bscene" x="260" y="290" width="14" height="12"></rect><text x="280" y="301" class="small">After (commit 95d4ab860)</text>
 </svg>
-<figcaption>Figure 9. Vulkan went from 80% to 22-43% slower than DX11, OpenGL gained 2.4 ms, and D3D12 is within 7% of DX11. Vulkan runs are bimodal (4.9 or 5.8 ms) for reasons not found yet.</figcaption>
+<figcaption>Figure 9. Vulkan went from 80% to 22-43% slower than D3D11, OpenGL gained 2.4 ms, and D3D12 is within 7% of D3D11. Vulkan runs are bimodal (4.9 or 5.8 ms) for reasons not found yet.</figcaption>
 </figure>
 
 <table>
-    <tr><th>API</th><th class="num">1080p before</th><th class="num">1080p after</th><th class="num">vs DX11</th><th class="num">4K before</th><th class="num">4K after</th><th class="num">vs DX11</th></tr>
-    <tr><td>DirectX 11</td><td class="num">4.52</td><td class="num">4.05</td><td class="num">-</td><td class="num">17.11</td><td class="num">16.17</td><td class="num">-</td></tr>
+    <tr><th>API</th><th class="num">1080p before</th><th class="num">1080p after</th><th class="num">vs D3D11</th><th class="num">4K before</th><th class="num">4K after</th><th class="num">vs D3D11</th></tr>
+    <tr><td>Direct3D 11</td><td class="num">4.52</td><td class="num">4.05</td><td class="num">-</td><td class="num">17.11</td><td class="num">16.17</td><td class="num">-</td></tr>
     <tr><td>Direct3D 12</td><td class="num">4.54</td><td class="num">4.34</td><td class="num">+7%</td><td class="num">-</td><td class="num">17.40</td><td class="num">+8%</td></tr>
     <tr><td>Vulkan</td><td class="num">8.14</td><td class="num">4.93 / 5.78</td><td class="num">+22% / +43%</td><td class="num">27.26</td><td class="num">19.22</td><td class="num">+19%</td></tr>
     <tr><td>OpenGL</td><td class="num">8.68</td><td class="num">6.90</td><td class="num">+70%</td><td class="num">-</td><td class="num">-</td><td class="num">-</td></tr>
@@ -828,7 +828,7 @@ svg #arrowhead path { fill: var(--muted); }
     <text x="466" y="212" class="small">3</text><text x="566" y="212" class="small">4</text><text x="666" y="212" class="small">5</text>
     <text x="766" y="212" class="small">6</text><text x="866" y="212" class="small">7</text>
 
-    <text x="20" y="62" class="label">DirectX 11</text>
+    <text x="20" y="62" class="label">Direct3D 11</text>
     <rect class="bsky" x="170" y="44" width="209" height="26"></rect>
     <rect class="bscene" x="379" y="44" width="79" height="26"></rect>
     <rect class="bpost" x="458" y="44" width="45" height="26"></rect>
@@ -862,36 +862,36 @@ svg #arrowhead path { fill: var(--muted); }
     <rect class="bother" x="440" y="226" width="14" height="12"></rect><text x="460" y="237" class="small">Other passes</text>
     <text x="620" y="237" class="small">* inflated by GPU timing: 4.34 ms without it</text>
 </svg>
-<figcaption>Figure 10. Sky is still the largest pass and still where Vulkan and OpenGL lose most of their time; the other passes are within 0.3 ms of DX11.</figcaption>
+<figcaption>Figure 10. Sky is still the largest pass and still where Vulkan and OpenGL lose most of their time; the other passes are within 0.3 ms of D3D11.</figcaption>
 </figure>
 
 <table>
     <tr><th>API, 1080p, GPU timing</th><th class="num">GPU frame</th><th class="num">Sky</th><th class="num">Scene</th><th class="num">Post</th><th class="num">Prepass</th><th class="num">SSAO</th></tr>
-    <tr><td>DirectX 11</td><td class="num">3.96</td><td class="num">2.09</td><td class="num">0.79</td><td class="num">0.45</td><td class="num">0.18</td><td class="num">0.11</td></tr>
+    <tr><td>Direct3D 11</td><td class="num">3.96</td><td class="num">2.09</td><td class="num">0.79</td><td class="num">0.45</td><td class="num">0.18</td><td class="num">0.11</td></tr>
     <tr><td>Vulkan</td><td class="num">5.76</td><td class="num">3.51</td><td class="num">0.88</td><td class="num">0.52</td><td class="num">0.21</td><td class="num">0.24</td></tr>
     <tr><td>Direct3D 12</td><td class="num">5.67</td><td class="num">3.24</td><td class="num">0.97</td><td class="num">0.52</td><td class="num">0.21</td><td class="num">0.15</td></tr>
     <tr><td>OpenGL</td><td class="num">6.78</td><td class="num">4.25</td><td class="num">1.31</td><td class="num">0.52</td><td class="num">0.18</td><td class="num">0.12</td></tr>
-    <tr><td>DirectX 11, 4K</td><td class="num">15.63</td><td class="num">8.77</td><td class="num">2.95</td><td class="num">1.69</td><td class="num">0.58</td><td class="num">0.43</td></tr>
+    <tr><td>Direct3D 11, 4K</td><td class="num">15.63</td><td class="num">8.77</td><td class="num">2.95</td><td class="num">1.69</td><td class="num">0.58</td><td class="num">0.43</td></tr>
     <tr><td>Vulkan, 4K</td><td class="num">19.39</td><td class="num">11.10</td><td class="num">3.17</td><td class="num">1.92</td><td class="num">1.05</td><td class="num">0.72</td></tr>
     <tr><td>Vulkan, 4K, FSR 1 performance</td><td class="num">11.02</td><td class="num">7.34</td><td class="num">0.90</td><td class="num">0.53</td><td class="num">0.48</td><td class="num">0.26</td></tr>
 </table>
 
 <h3>How the Vulkan gap was found</h3>
-<p>The gap between DirectX 11 and Vulkan was almost entirely the Sky pass, and inside it the volumetric cloud raymarch. Each step below was a measurement on the Release build; the ruled out causes are listed so they are not tried again.</p>
+<p>The gap between Direct3D 11 and Vulkan was almost entirely the Sky pass, and inside it the volumetric cloud raymarch. Each step below was a measurement on the Release build; the ruled out causes are listed so they are not tried again.</p>
 <table>
     <tr><th>Experiment</th><th>Result</th><th>Conclusion</th></tr>
-    <tr><td>Disable each part of the Sky pass in turn</td><td>Without the clouds, Vulkan 3.38 ms against DX11 3.20 ms per frame</td><td>The clouds are the whole gap</td></tr>
-    <tr><td>Replace the raymarch shader with an empty one</td><td>Vulkan frame 7.94 to 4.06 ms</td><td>The raymarch draw costs about 3.9 ms on Vulkan, 0.8 ms on DX11</td></tr>
+    <tr><td>Disable each part of the Sky pass in turn</td><td>Without the clouds, Vulkan 3.38 ms against D3D11 3.20 ms per frame</td><td>The clouds are the whole gap</td></tr>
+    <tr><td>Replace the raymarch shader with an empty one</td><td>Vulkan frame 7.94 to 4.06 ms</td><td>The raymarch draw costs about 3.9 ms on Vulkan, 0.8 ms on D3D11</td></tr>
     <tr><td><code>nogputiming</code> on every API</td><td>D3D12 9.47 to 4.54 ms, Vulkan unchanged</td><td>The D3D12 slowness was the timing itself; D3D12 uses the same DXC shaders as Vulkan, so the shader compiler is not the cause</td></tr>
     <tr><td>DXC <code>-O0</code>, <code>-HV 2018</code>, <code>-Gfa</code>, <code>-Gfp</code>; NaN-safe loop exit; lightning code removed</td><td>No change</td><td>Not code generation, not NaN, not register pressure from unused code</td></tr>
-    <tr><td>Disable temporal reprojection</td><td>DX11 +0.1 ms, Vulkan +3.5 ms</td><td>Vulkan pays far more per raymarched pixel</td></tr>
+    <tr><td>Disable temporal reprojection</td><td>D3D11 +0.1 ms, Vulkan +3.5 ms</td><td>Vulkan pays far more per raymarched pixel</td></tr>
     <tr><td>RenderDoc capture of the same frame on all APIs</td><td>Raymarch 4.6 to 5.7 ms on all three, at the same 480x270 target</td><td>Same work and cost when replayed in isolation: the difference only exists in real runs</td></tr>
     <tr><td>GPU clocks, power and utilization</td><td>1680 to 1740 MHz, P0, 69 W, 100% on all APIs</td><td>Not clocks or stalls</td></tr>
     <tr><td>Sample the 3D noise always at the same coordinate</td><td>Vulkan 8.14 to 5.57 ms</td><td>The cost is in the noise fetches</td></tr>
     <tr><td>3D noise as a texture array (manual interpolation between layers)</td><td>No gain</td><td>Not the 3D texture layout that SDL GPU uses (<code>2D_ARRAY_COMPATIBLE</code>)</td></tr>
     <tr><td>Noise created at startup instead of the first frame</td><td>Small gain, within run-to-run noise</td><td>Placement in system memory is not the main cause</td></tr>
-    <tr><td>3D noise at 64<sup>3</sup> instead of 128<sup>3</sup> (1 MB instead of 8 MB)</td><td>Vulkan 8.3 to 5.69 ms, DX11 4.41 to 4.18 ms</td><td>The noise footprint is the cost: when it fits in the 2 MB L2 cache, Vulkan is close to DX11</td></tr>
-    <tr><td><b>Fix:</b> split the RGBA noise into Perlin R8, value R8 and curl RG8 3D textures</td><td>Vulkan 8.1 to 4.9-5.8 ms, OpenGL 8.7 to 6.9 ms, DX11 4.5 to 4.05 ms; frames byte-identical</td><td>Each fetch reads only the bytes it uses, and the Perlin noise read by most octaves (2 MB) mostly stays in the cache</td></tr>
+    <tr><td>3D noise at 64<sup>3</sup> instead of 128<sup>3</sup> (1 MB instead of 8 MB)</td><td>Vulkan 8.3 to 5.69 ms, D3D11 4.41 to 4.18 ms</td><td>The noise footprint is the cost: when it fits in the 2 MB L2 cache, Vulkan is close to D3D11</td></tr>
+    <tr><td><b>Fix:</b> split the RGBA noise into Perlin R8, value R8 and curl RG8 3D textures</td><td>Vulkan 8.1 to 4.9-5.8 ms, OpenGL 8.7 to 6.9 ms, D3D11 4.5 to 4.05 ms; frames byte-identical</td><td>Each fetch reads only the bytes it uses, and the Perlin noise read by most octaves (2 MB) mostly stays in the cache</td></tr>
 </table>
 <h3>The remaining gap</h3>
 <p>The figures below are the mean Sky time over the whole benchmark at 1080p on the RTX 3050, with alternating runs. Single frame traces vary too much with the flyby moment to compare APIs.</p>
@@ -900,23 +900,23 @@ svg #arrowhead path { fill: var(--muted); }
     <tr><td>Nsight GPU Trace, Vulkan against D3D12</td><td>Vulkan issues about twice the instructions (79M against 42M), L2 hit rate of texture reads 94.8% against 99.4%</td><td>Both shader code and texture cache behaviour differ</td></tr>
     <tr><td>Step count debug shader on all APIs</td><td>Same raymarched pixels (34.1%) and same steps per pixel (168.1)</td><td>All APIs do the same work</td></tr>
     <tr><td>FXC bytecode on D3D12 instead of DXC</td><td>Sky 2.67 ms against 2.57</td><td>Not the DXC front end</td></tr>
-    <tr><td>Noise coordinates wrapped into an 8<sup>3</sup> texel region</td><td>Cloud cost DX11 0.61, D3D12 1.03, Vulkan 1.09 ms (was 0.76, 1.87, 1.96)</td><td>About 60% of the gap is texture cache behaviour, the rest shader code</td></tr>
+    <tr><td>Noise coordinates wrapped into an 8<sup>3</sup> texel region</td><td>Cloud cost D3D11 0.61, D3D12 1.03, Vulkan 1.09 ms (was 0.76, 1.87, 1.96)</td><td>About 60% of the gap is texture cache behaviour, the rest shader code</td></tr>
     <tr><td>BC4 and BC5 noise; 64 KB swizzled 3D textures on D3D12; one sampler for every fetch</td><td>At most 0.15 ms</td><td>Not compression, layout or sampler state</td></tr>
-    <tr><td>DX11 renderer on DXVK 3.2 (DXBC translated to Vulkan)</td><td>Sky 2.87 ms against 1.31 native</td><td>Not SDL GPU and not DXC: the gain exists only in the NVIDIA DX11 driver</td></tr>
-    <tr><td>DX11 noise textures with UAV or render target bind flags</td><td>Sky 1.29 to 1.39 ms, unchanged</td><td>Most likely the DX11 driver's shader compiler, not its texture layout</td></tr>
-    <tr><td><b>Fix:</b> fixed height noise reads from a 128<sup>2</sup> RGBA16F plane, bottom fade before the FBM, early exits at zero density, separable composite weights (commit a85181cd9)</td><td>Sky DX11 1.31 to 0.73, D3D12 2.56 to 1.53, Vulkan 2.87 to 1.64 ms; same image on the test scene</td><td>All APIs gain about 40%; Vulkan and D3D12 remain about 2.2x DX11 on this pass</td></tr>
+    <tr><td>D3D11 renderer on DXVK 3.2 (DXBC translated to Vulkan)</td><td>Sky 2.87 ms against 1.31 native</td><td>Not SDL GPU and not DXC: the gain exists only in the NVIDIA D3D11 driver</td></tr>
+    <tr><td>D3D11 noise textures with UAV or render target bind flags</td><td>Sky 1.29 to 1.39 ms, unchanged</td><td>Most likely the D3D11 driver's shader compiler, not its texture layout</td></tr>
+    <tr><td><b>Fix:</b> fixed height noise reads from a 128<sup>2</sup> RGBA16F plane, bottom fade before the FBM, early exits at zero density, separable composite weights (commit a85181cd9)</td><td>Sky D3D11 1.31 to 0.73, D3D12 2.56 to 1.53, Vulkan 2.87 to 1.64 ms; same image on the test scene</td><td>All APIs gain about 40%; Vulkan and D3D12 remain about 2.2x D3D11 on this pass</td></tr>
 </table>
 <p>A custom Vulkan RHI would not close the gap, since DXVK is as slow as SDL GPU. The remaining lever is cheaper cloud shader code: fewer live values in the raymarch and fewer 3D fetches per step.</p>
 
 <h3>Debug versus Release</h3>
 <table>
     <tr><th>API, 1080p</th><th class="num">Debug GPU frame</th><th class="num">Release GPU frame</th><th class="num">Debug backend CPU</th><th class="num">Release backend CPU</th></tr>
-    <tr><td>DirectX 11</td><td class="num">5.47</td><td class="num">4.32</td><td class="num">4.42</td><td class="num">0.24</td></tr>
+    <tr><td>Direct3D 11</td><td class="num">5.47</td><td class="num">4.32</td><td class="num">4.42</td><td class="num">0.24</td></tr>
     <tr><td>Vulkan</td><td class="num">9.00</td><td class="num">7.65</td><td class="num">7.09</td><td class="num">0.61</td></tr>
     <tr><td>Direct3D 12</td><td class="num">8.48</td><td class="num">8.08</td><td class="num">13.85</td><td class="num">8.62</td></tr>
     <tr><td>OpenGL</td><td class="num">8.22</td><td class="num">8.44</td><td class="num">7.55</td><td class="num">4.65</td></tr>
 </table>
-<p>Measured before the cloud change, with GPU timing (D3D12 values inflated by it). Debug builds run unoptimized shaders and C++ with validation layers: GPU times are up to 27% higher and backend CPU times 12 to 18 times higher on DX11 and Vulkan. Use them for correctness, not for performance.</p>
+<p>Measured before the cloud change, with GPU timing (D3D12 values inflated by it). Debug builds run unoptimized shaders and C++ with validation layers: GPU times are up to 27% higher and backend CPU times 12 to 18 times higher on D3D11 and Vulkan. Use them for correctness, not for performance.</p>
 
 <h3>Shadow map optimization</h3>
 <table>
@@ -925,7 +925,7 @@ svg #arrowhead path { fill: var(--muted); }
     <tr><td>2048</td><td class="num">-</td><td class="num">0.22</td><td></td></tr>
     <tr><td>4096</td><td class="num">31.8</td><td class="num">16.4</td><td>Bound by memory: the 384 MB map lived in system memory; clearing alone took 15.6 ms</td></tr>
 </table>
-<p>Measured on DX11 at 1920x1080 with all moveables casting, before and after skipping empty faces and limiting the sampled rectangle. Frames before and after are byte-identical with <code>fixedstep</code>.</p>
+<p>Measured on D3D11 at 1920x1080 with all moveables casting, before and after skipping empty faces and limiting the sampled rectangle. Frames before and after are byte-identical with <code>fixedstep</code>.</p>
 
 <!-- ================================================================== -->
 <h2 id="debugging">16. Debugging</h2>
@@ -945,7 +945,7 @@ svg #arrowhead path { fill: var(--muted); }
 <ul>
     <li><b>Log.</b> <code>Logs/TENLog_*.txt</code> has the device, the adapter, missing shader binaries, pipeline creation, fallbacks, memory use at shutdown and the average GPU time per pass of the run.</li>
     <li><b>Validation.</b> Debug builds create the device in debug mode (D3D11 debug layer, SDL GPU debug mode). On Vulkan also count <code>DEVICE_LOST</code> in the output, not only <code>VUID-</code> messages: device losses caused by uniform data do not show up as validation errors.</li>
-    <li><b>Graphics debuggers.</b> Every pass is a debug group, so RenderDoc, PIX and Nsight show the frame structure by pass name. RenderDoc per-event replay works on DX11 and Vulkan.</li>
+    <li><b>Graphics debuggers.</b> Every pass is a debug group, so RenderDoc, PIX and Nsight show the frame structure by pass name. RenderDoc per-event replay works on D3D11 and Vulkan.</li>
     <li><b>Per-draw GPU times with RenderDoc.</b> <code>renderdoccmd capture -w -c &lt;file&gt; TombEngine.exe ...</code> records a frame (a temporary call to the RenderDoc in-app API <code>TriggerCapture</code> at a chosen frame makes it reproducible), and <code>qrenderdoc --python script.py</code> can replay it and read <code>GPUCounter.EventGPUDuration</code> per event. Replay timings are useful to compare the same draw across APIs, not as real frame costs: on this machine every draw replays about 3 times slower than in a real run.</li>
     <li><b>Isolating a cost.</b> Replacing one compiled shader in <code>Shaders/Bin</code> with a variant (empty, or with one input changed) and running the benchmark again measures its real cost without rebuilding the engine. The variant must keep the declared resources of the original, or pipeline creation fails and the game falls back to another API.</li>
     <li><b>Benchmark hygiene.</b> Release builds and Release shaders only; <code>nogputiming</code> for totals across APIs; alternate the APIs between repeated runs; close applications that use video memory; check each log for fallbacks.</li>
@@ -962,9 +962,9 @@ svg #arrowhead path { fill: var(--muted); }
 <table>
     <tr><th>#</th><th>Severity</th><th>Finding</th><th>Evidence</th><th>Proposed action</th></tr>
     <tr><td>1</td><td><span class="sev low">Fixed</span></td><td><b>ImGui disappeared outside gameplay frames.</b> The ImGui frame was recorded only by <code>Renderer::Render</code>; it is now recorded by <code>PresentFrame</code>, which every path calls.</td><td>Commit 760c0a555; overlay visible in freeze mode (screenshot)</td><td>-</td></tr>
-    <tr><td>2</td><td><span class="sev high">High</span></td><td><b>The Sky pass is still the largest pass and ignores the render scale.</b> Most of the Vulkan and OpenGL cost was the cloud noise fetches, fixed by splitting the noise (commit 95d4ab860). The volumetric cloud size still uses <code>GetScreenResolution()</code> times the quality scale, not the scene size, so FSR does not reduce it.</td><td>Section 15: Sky 2.09 ms on DX11, 3.51 on Vulkan, 4.25 on OpenGL at 1080p (was 2.15, 5.41, 5.88). At 4K with FSR performance Sky is 7.3 of 11.0 ms.</td><td>Size the clouds from the scene target; make the raymarch cheaper (fewer live values and 3D fetches per step); the rest of the gap is the NVIDIA DX11 driver, see section 15.</td></tr>
+    <tr><td>2</td><td><span class="sev high">High</span></td><td><b>The Sky pass is still the largest pass and ignores the render scale.</b> Most of the Vulkan and OpenGL cost was the cloud noise fetches, fixed by splitting the noise (commit 95d4ab860). The volumetric cloud size still uses <code>GetScreenResolution()</code> times the quality scale, not the scene size, so FSR does not reduce it.</td><td>Section 15: Sky 2.09 ms on D3D11, 3.51 on Vulkan, 4.25 on OpenGL at 1080p (was 2.15, 5.41, 5.88). At 4K with FSR performance Sky is 7.3 of 11.0 ms.</td><td>Size the clouds from the scene target; make the raymarch cheaper (fewer live values and 3D fetches per step); the rest of the gap is the NVIDIA D3D11 driver, see section 15.</td></tr>
     <tr><td>3</td><td><span class="sev high">High</span></td><td><b>Builds without SPIR-V could not start on the default API.</b> Fixed: the build now stops without a SPIR-V capable DXC, and the game falls back to the other APIs.</td><td>Tester log with "Shader binary not found ... spirv"</td><td>Keep a CI build that packages every shader format; consider shipping a packaging check.</td></tr>
-    <tr><td>4</td><td><span class="sev med">Medium</span></td><td><b>Render scale black screen</b> reported in manual testing, not reproduced on DX11, Vulkan, D3D12, NVIDIA and AMD integrated, any antialiasing, title, gameplay and freeze.</td><td>Captures of the final target are correct</td><td>Get backend, resolution and the exact steps; test a runtime change of the scale from the pause menu.</td></tr>
+    <tr><td>4</td><td><span class="sev med">Medium</span></td><td><b>Render scale black screen</b> reported in manual testing, not reproduced on D3D11, Vulkan, D3D12, NVIDIA and AMD integrated, any antialiasing, title, gameplay and freeze.</td><td>Captures of the final target are correct</td><td>Get backend, resolution and the exact steps; test a runtime change of the scale from the pause menu.</td></tr>
     <tr><td>5</td><td><span class="sev med">Medium</span></td><td><b>Pixel uniform slot 2 is shared</b> by the shadow block and the sky, screen space and post-process blocks. A pass that forgets to restore it makes later draws read the wrong data; on Vulkan this lost the device on outdoor levels once.</td><td><code>RestoreSceneUniforms</code> after every pass</td><td>Keep the restore; add a debug assertion of the last block pushed per slot, and keep data-driven loop bounds clamped in shaders.</td></tr>
     <tr><td>6</td><td><span class="sev med">Medium</span></td><td><b>GPU timing changes what it measures on SDL GPU.</b> SDL GPU has no timestamp queries: while timing is enabled (F8 panel, benchmark CSV) it splits command buffers at every pass and waits on fences. Under vsync the wait for present is attributed to one pass.</td><td>D3D12 at 1080p: 7.16 ms per frame with timing, 4.34 ms without; the first version of this review blamed D3D12 for 8.6 ms of backend CPU that was the timing itself</td><td>Compare APIs with <code>nogputiming</code>; compare per-pass times only within one API; consider timing only one frame out of N on SDL GPU.</td></tr>
     <tr><td>7</td><td><span class="sev med">Medium</span></td><td><b>Video memory pressure distorts measurements.</b> Other applications hold gigabytes of the GPU, Windows demotes our resources to system memory, and costs explode (shadow map 4096: 31.8 ms, almost all in clearing).</td><td>Shadow map experiments; nvidia-smi showed 4.5 of 6 GB used with the game closed</td><td>Close GPU heavy apps before benchmarks; use a 16-bit depth shadow map; cap the shadow map size.</td></tr>
@@ -974,14 +974,14 @@ svg #arrowhead path { fill: var(--muted); }
     <tr><td>11</td><td><span class="sev low">Low</span></td><td><b>Uncompressed level textures</b> cost about 4 times the memory of compressed pages (85 MB per 4096 page with mips).</td><td>Load log</td><td>Encourage texture compression in Tomb Editor; texture group fitting already respects the budget.</td></tr>
     <tr><td>12</td><td><span class="sev low">Low</span></td><td><b>OpenGL context ownership</b> must be handed off by every thread that renders or uploads.</td><td><code>ReleaseThread</code> call sites</td><td>Keep uploads on the game thread or document the hand-off where threads are added.</td></tr>
     <tr><td>13</td><td><span class="sev low">Low</span></td><td><b>VLC plugins are not copied</b> by the pre-build step of this branch, so a clean build may lack video playback.</td><td><code>Tools/BuildEvents/PreBuild.ps1</code> compared with <code>develop_2.1</code></td><td>Comes with the <code>develop_2.1</code> merge.</td></tr>
-    <tr><td>14</td><td><span class="sev med">Medium</span></td><td><b>Vulkan frame times are bimodal</b>: identical runs take 4.9 or 5.8 ms per frame, while DX11 and D3D12 vary by less than 0.1 ms.</td><td>Repeated Release runs at 1080p; shared GPU memory (70 MB) and GPU clocks are the same in both modes</td><td>Find the cause with a GPU trace; until then repeat Vulkan runs and report both values.</td></tr>
-    <tr><td>15</td><td><span class="sev low">Low</span></td><td><b>The API fallback can hide a failure in benchmarks.</b> When the requested API cannot start, the game falls back to another one and the run measures it instead.</td><td>Stub shader experiments that failed pipeline creation measured DX11 while asking for Vulkan</td><td>Check the log of every benchmark run; the benchmark could refuse to start when the API differs from the requested one.</td></tr>
+    <tr><td>14</td><td><span class="sev med">Medium</span></td><td><b>Vulkan frame times are bimodal</b>: identical runs take 4.9 or 5.8 ms per frame, while D3D11 and D3D12 vary by less than 0.1 ms.</td><td>Repeated Release runs at 1080p; shared GPU memory (70 MB) and GPU clocks are the same in both modes</td><td>Find the cause with a GPU trace; until then repeat Vulkan runs and report both values.</td></tr>
+    <tr><td>15</td><td><span class="sev low">Low</span></td><td><b>The API fallback can hide a failure in benchmarks.</b> When the requested API cannot start, the game falls back to another one and the run measures it instead.</td><td>Stub shader experiments that failed pipeline creation measured D3D11 while asking for Vulkan</td><td>Check the log of every benchmark run; the benchmark could refuse to start when the API differs from the requested one.</td></tr>
 </table>
 
 <!-- ================================================================== -->
 <h2 id="next">18. Recommended next steps</h2>
 <ol>
-    <li>Make the cloud render size follow the scene size, and find why cache misses cost Vulkan more than DX11 with a GPU trace (finding 2).</li>
+    <li>Make the cloud render size follow the scene size, and find why cache misses cost Vulkan more than D3D11 with a GPU trace (finding 2).</li>
     <li>Find the cause of the bimodal Vulkan frame times (finding 14).</li>
     <li>Time only one frame out of N on SDL GPU, so the F8 panel and benchmarks do not slow down Vulkan and D3D12 (finding 6).</li>
     <li>Merge <code>develop_2.1</code> to get the Linux and macOS build back, then run the GCC check again (finding 9).</li>

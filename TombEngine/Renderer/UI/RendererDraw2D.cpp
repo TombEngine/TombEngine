@@ -1,19 +1,17 @@
 #include "framework.h"
-
-#include "Math/SimpleMath.h"
+#include "Renderer/Renderer.h"
 
 #include "Game/camera.h"
 #include "Game/control/control.h"
-#include "Game/spotcam.h"
 #include "Game/effects/DisplaySprite.h"
 #include "Game/effects/weather.h"
 #include "Game/Lara/lara.h"
 #include "Game/Setup.h"
+#include "Game/spotcam.h"
 #include "Math/Math.h"
 #include "Objects/game_object_ids.h"
 #include "Objects/Utils/object_helper.h"
 #include "Renderer/Backend/SceneRenderer.h"
-#include "Renderer/Renderer.h"
 #include "Renderer/Structures/RendererHudBar.h"
 #include "Scripting/Include/Flow/ScriptInterfaceFlowHandler.h"
 #include "Specific/trutils.h"
@@ -48,6 +46,7 @@ namespace TEN::Renderer
 	constexpr auto EXPOSURE_BAR_VERT_POS = Vector2(DISPLAY_SPACE_RES.x * 0.5f, 90.0f);
 	constexpr auto LOADING_BAR_VERT_POS	 = Vector2(DISPLAY_SPACE_RES.x * 0.5f, 550.0f);
 
+	// Bars are laid out in display space; the vertical positions are used on portrait screens.
 	void Renderer::InitializeGameBars()
 	{
 		g_AirBar = new RendererHudBar(AIR_BAR_POS, AIR_BAR_VERT_POS, RendererHudBar::SIZE_DEFAULT);
@@ -186,11 +185,8 @@ namespace TEN::Renderer
 	// Lays out the scripted display sprites for the screen aspect ratio and sorts them by priority and blend mode.
 	void Renderer::CollectDisplaySprites(RenderView& renderView)
 	{
-		// Calculate screen aspect ratio.
 		auto screenRes = GetScreenResolution().ToVector2();
 		float screenAspect = screenRes.x / screenRes.y;
-
-		// Calculate aspect ratio correction base.
 		float aspectCorrectionBase = screenAspect / DISPLAY_SPACE_ASPECT;
 
 		for (const auto& displaySprite : DisplaySprites)
@@ -205,10 +201,7 @@ namespace TEN::Renderer
 
 			const auto& sprite = displaySprite.SpriteID == VIDEO_SPRITE_ID ? _videoSprite : _sprites[Objects[displaySprite.ObjectID].meshIndex + displaySprite.SpriteID];
 
-			// Calculate sprite aspect ratio.
 			float spriteAspect = (float)sprite.Width / (float)sprite.Height;
-
-			// Calculate layout using helper function.
 			auto layout = CalculateDisplaySpriteLayout(
 				spriteAspect, displaySprite.Scale, displaySprite.Orientation,
 				displaySprite.AlignMode, displaySprite.ScaleMode,

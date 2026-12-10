@@ -1,5 +1,5 @@
 #pragma once
-#include "Renderer/Structures/Vertex.h"
+
 #include "Renderer/RendererEnums.h"
 #include "Renderer/Structures/RendererBucket.h"
 #include "Renderer/Structures/RendererEffect.h"
@@ -8,6 +8,7 @@
 #include "Renderer/Structures/RendererRoom.h"
 #include "Renderer/Structures/RendererSpriteToDraw.h"
 #include "Renderer/Structures/RendererStatic.h"
+#include "Renderer/Structures/Vertex.h"
 #include "Specific/Structures/fast_vector.h"
 
 namespace TEN::Renderer::Structures
