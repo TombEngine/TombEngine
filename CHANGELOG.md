@@ -6,10 +6,11 @@ TombEngine releases are located in this repository (alongside with Tomb Editor):
 ## [Version 2.0.3]
 
 ### New features
+* Added Discord integration.
 * Added [LADDER] and [LADDER_DOUBLE_SIDED] object.
 * Added a parenting system for moveables that allows to parent a moveable to another.
 * Added parenting for LADDER, LADDER_DOUBLE_SIDED, HORIZONTAL_BAR & POLEROPE.
-* Added `Detach` anim command to dispatch detach from parent moveable.
+* Added BATS_EMITTER_TR3 object from TR3.
 
 ### Bug fixes
 * Fixed flyby camera roll persisting after the player dies or leaves the level during a flyby.

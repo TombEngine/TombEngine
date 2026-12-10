@@ -3084,12 +3084,8 @@ static void ParseLevel(const Save::SaveGame* s, bool hubMode)
 	{
 		auto& item = g_Level.Items[i];
 
-		if (item.Parenting.ParentObject != NO_VALUE &&
-			item.Parenting.ParentObject >= 0 &&
-			item.Parenting.ParentObject < (int)g_Level.Items.size())
-		{
-			item.Parenting.PrevPose = g_Level.Items[item.Parenting.ParentObject].Pose;
-		}
+		if (auto* parent = item.Parenting.GetParent())
+			item.Parenting.PrevPose = parent->Pose;
 
 		// Ladder stack data is derived from item poses, so rebuild it now that all poses are restored.
 		if (item.ObjectNumber == ID_LADDER_ONE_SIDED ||

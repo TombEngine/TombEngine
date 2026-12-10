@@ -596,6 +596,7 @@ void lara_as_pole_idle(ItemInfo* item, CollisionInfo* coll)
 	if (item->HitPoints <= 0)
 	{
 		item->Animation.TargetState = LS_FREEFALL; // TODO: Death state dispatch.
+		item->Parenting.Detach();
 		return;
 	}
 
