@@ -1,6 +1,7 @@
 #include "framework.h"
 #include "Game/debug/debug.h"
 
+#include "Game/CameraProjection.h"
 #include "Renderer/Renderer.h"
 
 using TEN::Renderer::g_Renderer;
@@ -9,6 +10,7 @@ namespace TEN::Debug
 {
 	constexpr auto MAX_LOG_FILES = 20;
 
+	static auto DebugPage = RendererDebugPage::None;
 	static auto startTime = std::chrono::high_resolution_clock::time_point{};
 	static auto prevString = std::string();
 
@@ -128,6 +130,16 @@ namespace TEN::Debug
 		prevString = std::string(msg);
 	}
 
+	RendererDebugPage GetDebugPage()
+	{
+		return DebugPage;
+	}
+
+	void SetDebugPage(RendererDebugPage page)
+	{
+		DebugPage = page;
+	}
+
 	void StartDebugTimer()
 	{
 		startTime = std::chrono::high_resolution_clock::now();
@@ -164,7 +176,7 @@ namespace TEN::Debug
 
 		// Get 2D label position.
 		auto labelPos = pos - Vector3(0, CLICK(0.75f), 0);
-		auto labelPos2D = g_Renderer.Get2DPosition(labelPos);
+		auto labelPos2D = TEN::CameraView::GetScreenPosition(labelPos);
 
 		// Draw label.
 		if (labelPos2D.has_value())
@@ -174,11 +186,6 @@ namespace TEN::Debug
 	void DrawDebugString(const std::string& string, const Vector2& pos, const Color& color, float scale, RendererDebugPage page)
 	{
 		g_Renderer.AddDebugString(string, pos, color, scale, page);
-	}
-
-	void DrawDebug2DLine(const Vector2& origin, const Vector2& target, const Color& color, RendererDebugPage page)
-	{
-		g_Renderer.AddLine2D(origin, target, color, page);
 	}
 
 	void DrawDebugLine(const Vector3& origin, const Vector3& target, const Color& color, RendererDebugPage page)

@@ -3,6 +3,7 @@
 
 #include <filesystem>
 
+#include "Game/Animation/PoseCache.h"
 #include "Game/collision/collide_room.h"
 #include "Game/collision/floordata.h"
 #include "Game/control/box.h"
@@ -10,8 +11,10 @@
 #include "Game/control/flipeffect.h"
 #include "Game/control/lot.h"
 #include "Game/control/volume.h"
+#include "Game/effects/ViewEffects.h"
 #include "Objects/Effects/Fireflies.h"
 #include "Game/effects/item_fx.h"
+#include "Game/effects/Decal.h"
 #include "Game/effects/effects.h"
 #include "Game/effects/hair.h"
 #include "Game/effects/weather.h"
@@ -53,6 +56,7 @@
 using namespace flatbuffers;
 using namespace TEN::Collision::Floordata;
 using namespace TEN::Control::Volumes;
+using namespace TEN::Effects::Decal;
 using namespace TEN::Effects::Environment;
 using namespace TEN::Effects::Fireflies;
 using namespace TEN::Effects::Hair;
@@ -1725,9 +1729,9 @@ const std::vector<unsigned char> SaveGame::Build()
 	sgb.add_fish_swarm(fishSwarmOffset);
 	sgb.add_firefly_swarm(fireflySwarmOffset);
 	sgb.add_decals(decalOffset);
-	sgb.add_postprocess_mode((int)g_Renderer.GetPostProcessMode());
-	sgb.add_postprocess_strength(g_Renderer.GetPostProcessStrength());
-	sgb.add_postprocess_tint(&FromVector3(g_Renderer.GetPostProcessTint()));
+	sgb.add_postprocess_mode((int)TEN::Effects::ViewEffects::GetPostProcessMode());
+	sgb.add_postprocess_strength(TEN::Effects::ViewEffects::GetPostProcessStrength());
+	sgb.add_postprocess_tint(&FromVector3(TEN::Effects::ViewEffects::GetPostProcessTint()));
 	sgb.add_soundtracks(soundtrackOffset);
 	sgb.add_cd_flags(soundtrackMapOffset);
 	sgb.add_video(videoInfoOffset);
@@ -1753,7 +1757,7 @@ const std::vector<unsigned char> SaveGame::Build()
 	sgb.add_global_event_sets(globalEventSetsOffset);
 	sgb.add_volume_event_sets(volumeEventSetsOffset);
 
-	auto dof = g_Renderer.GetDOF();
+	auto dof = TEN::Effects::ViewEffects::GetDOF();
 	sgb.add_dof_distance(dof.Distance);
 	sgb.add_dof_range(dof.Range);
 	sgb.add_dof_strength(dof.Strength);
@@ -2355,12 +2359,12 @@ static void ParseEffects(const Save::SaveGame* s)
 
 	// Restore DOF.
 	DOFState dof = { (DOFMode)s->dof_mode(), s->dof_distance(), s->dof_range(), s->dof_strength() };
-	g_Renderer.SetDOF(dof);
+	TEN::Effects::ViewEffects::SetDOF(dof);
 
 	// Restore postprocess effects.
-	g_Renderer.SetPostProcessMode((PostProcessMode)s->postprocess_mode());
-	g_Renderer.SetPostProcessStrength(s->postprocess_strength());
-	g_Renderer.SetPostProcessTint(ToVector3(s->postprocess_tint()));
+	TEN::Effects::ViewEffects::SetPostProcessMode((PostProcessMode)s->postprocess_mode());
+	TEN::Effects::ViewEffects::SetPostProcessStrength(s->postprocess_strength());
+	TEN::Effects::ViewEffects::SetPostProcessTint(ToVector3(s->postprocess_tint()));
 
 	// Restore material properties.
 	auto* materialProperties = s->level_data()->material_properties();
@@ -2632,7 +2636,7 @@ static void ParseLevel(const Save::SaveGame* s, bool hubMode)
 		staticObj.Color = ToVector4(savedStaticObj.color());
 		staticObj.HitPoints = savedStaticObj.hit_points();
 		staticObj.Flags = savedStaticObj.flags();
-		staticObj.Dirty = true;
+		staticObj.Revision++;
 
 		// Load per-instance properties.
 		ParsePropertyMap(savedStaticObj.properties(), staticObj.Properties);
@@ -3106,6 +3110,7 @@ void SaveGame::Parse(const std::vector<unsigned char>& buffer, bool hubMode)
 	}
 
 	JustLoaded = true;
+	ClearPoseCache();
 
 	const Save::SaveGame* s = Save::GetSaveGame(buffer.data());
 

@@ -359,7 +359,7 @@ namespace TEN::Animation
 		}
 
 		// Draw debug.
-		if (item.IsLara() && g_Renderer.GetDebugPage() == RendererDebugPage::PlayerStats)
+		if (item.IsLara() && GetDebugPage() == RendererDebugPage::PlayerStats)
 		{
 			PrintDebugMessage("Fixed motion: %s", (fixedMotion.Translation != Vector3::Zero) ? "Enabled" : "Disabled");
 			PrintDebugMessage("Root motion: %s", (rootMotion.Translation != Vector3::Zero || rootMotion.Rotation != EulerAngles::Identity) ? "Enabled" : "Disabled");

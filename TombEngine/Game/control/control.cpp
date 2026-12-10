@@ -1,7 +1,9 @@
 #include "framework.h"
 #include "Game/control/control.h"
 
+#include "Game/Animation/PoseCache.h"
 #include "Game/camera.h"
+#include "Game/CameraProjection.h"
 #include "Game/collision/collide_room.h"
 #include "Game/control/flipeffect.h"
 #include "Game/control/lot.h"
@@ -25,6 +27,7 @@
 #include "Game/effects/Splash.h"
 #include "Game/effects/Streamer.h"
 #include "Game/effects/tomb4fx.h"
+#include "Game/effects/ViewEffects.h"
 #include "Game/effects/weather.h"
 #include "Game/gui.h"
 #include "Game/Hud/Hud.h"
@@ -40,6 +43,7 @@
 #include "Game/savegame.h"
 #include "Game/Setup.h"
 #include "Game/Sky/SkyCloudSystem.h"
+#include "Game/Sky/SkySettings.h"
 #include "Game/spotcam.h"
 #include "Math/Math.h"
 #include "Objects/Effects/LensFlare.h"
@@ -57,6 +61,7 @@
 #include "Objects/TR5/Emitter/tr5_spider_emitter.h"
 #include "Objects/TR5/Trap/LaserBarrier.h"
 #include "Objects/TR5/Trap/LaserBeam.h"
+#include "Renderer/Backend/SceneRenderer.h"
 #include "Scripting/Include/Flow/ScriptInterfaceFlowHandler.h"
 #include "Scripting/Include/Objects/ScriptInterfaceObjectsHandler.h"
 #include "Scripting/Include/ScriptInterfaceGame.h"
@@ -158,8 +163,10 @@ GameStatus GamePhase(bool insideMenu)
 	auto time1 = std::chrono::high_resolution_clock::now();
 	bool isTitle = (CurrentLevel == 0);
 
+	TEN::CameraView::BeginCameraProjectionTick();
 	g_Renderer.PrepareScene();
 	g_Renderer.SaveOldState();
+	BeginPoseTick();
 
 	ClearFires();
 	ClearLensFlares();
@@ -208,6 +215,7 @@ GameStatus GamePhase(bool insideMenu)
 
 	// Update layered sky/cloud/weather system.
 	g_SkyCloudSystem.Update(1.0f / 30.0f); // TEN runs at 30 ticks/sec.
+	TEN::Sky::UpdateSkyAnimation();
 
 	// Update effects.
 	StreamerEffect.Update();
@@ -296,6 +304,8 @@ GameStatus GamePhase(bool insideMenu)
 	auto time2 = std::chrono::high_resolution_clock::now();
 	ControlPhaseTime = (std::chrono::duration_cast<std::chrono::nanoseconds>(time2 - time1)).count() / 1000000;
 
+	FinalizePoses();
+
 	return gameStatus;
 }
 
@@ -314,8 +324,10 @@ GameStatus FreezePhase()
 	// Update last freeze mode here, so that items won't update inside freeze loop.
 	g_GameFlow->LastFreezeMode = g_GameFlow->CurrentFreezeMode;
 
+	TEN::CameraView::BeginCameraProjectionTick();
 	g_Renderer.PrepareScene();
 	g_Renderer.SaveOldState();
+	BeginPoseTick();
 
 	ClearLensFlares();
 	ClearAllDisplaySprites();
@@ -365,6 +377,8 @@ GameStatus FreezePhase()
 	// Update last freeze mode again, as it may have been changed in a script.
 	g_GameFlow->LastFreezeMode = g_GameFlow->CurrentFreezeMode;
 
+	FinalizePoses();
+
 	return GameStatus::Normal;
 }
 
@@ -407,6 +421,7 @@ int SDLCALL GameMain(void *)
 	
 	// Exit game.
 	DeInitialize();
+	TEN::Renderer::Backend::g_SceneRenderer.ReleaseThread();
 	DoTheGame = false;
 
 	SDL_Event ev{};
@@ -545,7 +560,7 @@ void CleanUp()
 
 	// Resets lightning and wind parameters to avoid holding over previous weather to new level.
 	Weather.Clear();
-	g_Renderer.GetDustStormSettings() = {};
+	TEN::Sky::GetDustStormSettings() = {};
 
 	// Reset the layered sky/cloud/weather system to default state for the new level.
 	g_SkyCloudSystem.Initialize();
@@ -589,10 +604,7 @@ void CleanUp()
 
 	// Clear all remaining renderer data.
 	g_Renderer.ClearScene();
-	g_Renderer.SetPostProcessMode(PostProcessMode::None);
-	g_Renderer.SetPostProcessStrength(1.0f);
-	g_Renderer.SetPostProcessTint((Vector3)NEUTRAL_COLOR);
-	g_Renderer.SetDOF({});
+	TEN::Effects::ViewEffects::ResetViewEffects();
 
 	// Reset Itemcamera
 	ClearObjCamera();

@@ -2,11 +2,13 @@
 #include "Game/camera.h"
 
 #include "Game/Animation/Animation.h"
+#include "Game/CameraProjection.h"
 #include "Game/collision/collide_room.h"
 #include "Game/collision/Point.h"
 #include "Game/control/los.h"
 #include "Game/effects/debris.h"
 #include "Game/effects/effects.h"
+#include "Game/effects/ViewEffects.h"
 #include "Game/effects/weather.h"
 #include "Game/items.h"
 #include "Game/Lara/lara.h"
@@ -319,6 +321,7 @@ void InitializeCamera()
 	Camera.DisableInterpolation = true;
 
 	AlterFOV(ANGLE(DEFAULT_FOV));
+	AlterRoll(0);
 
 	UseForcedFixedCamera = false;
 	CalculateCamera(LaraCollision);
@@ -1618,7 +1621,7 @@ void PrepareCamera()
 		UseSpotCam = false;
 		AlterFOV(LastFOV);
 		AlterRoll(0);
-		g_Renderer.RestoreDOF();
+		TEN::Effects::ViewEffects::RestoreDOF();
 	}
 }
 
@@ -1646,6 +1649,7 @@ void UpdateCamera()
 
 	// Update cameras matrices there, after having done all the possible camera logic.
 	g_Renderer.UpdateCameraMatrices(&Camera, BLOCK(g_GameFlow->GetLevel(CurrentLevel)->GetFarView()));
+	TEN::CameraView::UpdateCameraProjection(BLOCK(g_GameFlow->GetLevel(CurrentLevel)->GetFarView()));
 }
 
 void UpdateMikePos(const ItemInfo& item)

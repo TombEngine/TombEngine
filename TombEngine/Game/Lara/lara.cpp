@@ -63,20 +63,24 @@ CollisionInfo LaraCollision = {};
 static void HandlePlayerDebug(const ItemInfo& item)
 {
 	// Collision stats.
-	if (g_Renderer.GetDebugPage() == RendererDebugPage::CollisionStats)
+	if (GetDebugPage() == RendererDebugPage::CollisionStats)
 	{
 		DrawNearbySectorFlags(item);
 	}
 	// Pathfinding stats.
-	else if (g_Renderer.GetDebugPage() == RendererDebugPage::PathfindingStats)
+	else if (GetDebugPage() == RendererDebugPage::PathfindingStats)
 	{
 		DrawPathfindingDebug(GetPointCollision(item).GetBottomSector().PathfindingBoxID);
 	}
 	// Collision mesh stats.
-	else if (g_Renderer.GetDebugPage() == RendererDebugPage::CollisionMeshStats)
+	else if (GetDebugPage() == RendererDebugPage::CollisionMeshStats)
 	{
 		auto bridgeItemNumbers = std::set<int>{};
 		const auto& room = g_Level.Rooms[Camera.pos.RoomNumber];
+
+		// Room meshes are drawn near the camera only: whole rooms send hundreds of thousands of primitives.
+		constexpr auto ROOM_MESH_DEBUG_RADIUS = BLOCK(8);
+		auto roomMeshBounds = BoundingSphere(Camera.pos.ToVector3(), ROOM_MESH_DEBUG_RADIUS);
 
 		PrintDebugMessage("Room number: %d", Camera.pos.RoomNumber);
 		PrintDebugMessage("Sectors: %d", room.Sectors.size());
@@ -87,7 +91,7 @@ static void HandlePlayerDebug(const ItemInfo& item)
 		{
 			const auto& neighborRoom = g_Level.Rooms[neighborRoomNumber];
 
-			neighborRoom.CollisionMesh.DrawDebug();
+			neighborRoom.CollisionMesh.DrawDebug(&roomMeshBounds);
 
 			// Draw door collision meshes.
 			for (int doorItemNumber : neighborRoom.Doors.GetIds())
@@ -125,7 +129,7 @@ static void HandlePlayerDebug(const ItemInfo& item)
 		}
 	}
 	// Portal stats.
-	else if (g_Renderer.GetDebugPage() == RendererDebugPage::PortalStats)
+	else if (GetDebugPage() == RendererDebugPage::PortalStats)
 	{
 		const auto& room = g_Level.Rooms[Camera.pos.RoomNumber];
 		PrintDebugMessage("Portals in room %d: %d", Camera.pos.RoomNumber, room.Portals.size());

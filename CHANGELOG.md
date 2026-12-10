@@ -7,13 +7,24 @@ TombEngine releases are located in this repository (alongside with Tomb Editor):
 
 ### New features
 
-* Added a rendering hardware interface with Vulkan, Direct3D 12, DirectX 11 and OpenGL 4.5 backends, validated with the rhitest command line mode.
+* Added a rendering hardware interface with Vulkan, Direct3D 12, Direct3D 11 and OpenGL 4.5 backends, validated with the rhitest command line mode.
 * Added GLM 1.0.1, stb_image and Dear ImGui 1.91.8 to the bundled libraries, and updated SDL to 3.4.18.
 * Moved skeleton posing from the renderer to the game: joint positions, collision spheres, hair and animation blends of moveables are now always up to date, including moveables that were not drawn in the previous frame.
 * Bundled libVLC 3.0.23 with its plugins and BASS 2.4.18 on every platform, so video playback no longer needs a manual installation of the libVLC plugins.
 * Added a benchmark mode (`benchmark <seconds>` command line argument) that logs frame timings to a CSV file, writes a summary and saves a screenshot.
 * Added a dynamic sky and weather system: volumetric clouds, atmospheric sky dome with day and night cycle, aurora, god rays, dust storms, underwater sky, weather presets and global wind.
 * Removed the DirectXTK dependency: math types now use GLM, and sprites, fonts and textures use built-in code. Loading screens in TIFF format are no longer supported.
+* Added a new renderer: a CPU frontend prepares each frame and a scene renderer draws it through the rendering hardware interface. It replaces the previous Direct3D 11 renderer and runs on Vulkan (the default), Direct3D 11 and Direct3D 12 on Windows, and on Vulkan and OpenGL on Linux, selected in the display settings with a restart.
+* Added a 3D render scale option (native or fixed scales) that upscales with AMD FSR 1 below native scale.
+* Reorganized the debug overlay into groups of pages, navigated with F10 and F11 (Shift to change group), with a performance panel toggled with F8.
+* Added `backend`, `renderscale`, `ssao`, `antialiasing`, `shadows`, `shadowmapsize`, `resolution`, `novsync`, `nogputiming`, `lowpower` and `fixedstep` command line arguments for benchmarks.
+* In debug mode, the window title shows the graphics API and the graphics adapter in use.
+
+## [Version 2.0.3]
+
+### Bug fixes
+
+* Fixed flyby camera roll persisting after the player dies or leaves the level during a flyby.
 
 ## [Version 2.0.2]
 

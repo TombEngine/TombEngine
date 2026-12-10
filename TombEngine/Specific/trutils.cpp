@@ -2,6 +2,7 @@
 
 #include "Renderer/Renderer.h"
 #include "Renderer/RendererEnums.h"
+#include "Specific/configuration.h"
 #include "Specific/trutils.h"
 
 using TEN::Renderer::g_Renderer;
@@ -273,7 +274,7 @@ namespace TEN::Utils
 
     Vector2 GetAspectCorrect2DPosition(const Vector2& pos)
     {
-        auto screenRes = g_Renderer.GetScreenResolution().ToVector2();
+        auto screenRes = GetConfiguredScreenResolution().ToVector2();
         float screenResAspect = screenRes.x / screenRes.y;
         float aspectDelta = screenResAspect - DISPLAY_SPACE_ASPECT;
 

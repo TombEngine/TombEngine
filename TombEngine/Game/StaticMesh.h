@@ -35,7 +35,8 @@ enum GAME_OBJECT_ID : short;
 
 		int	 HitPoints = 0;
 		int	 Flags	   = 0;
-		bool Dirty	   = false;
+
+		unsigned int Revision = 0; // Incremented whenever the game changes the slot, pose or color.
 
 		// Getters
 

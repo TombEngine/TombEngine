@@ -1,6 +1,7 @@
 #include "framework.h"
 #include "Game/Hud/PickupSummary.h"
 
+#include "Game/CameraProjection.h"
 #include "Game/pickup/pickup.h"
 #include "Game/pickup/pickup_ammo.h"
 #include "Game/pickup/pickup_consumable.h"
@@ -145,7 +146,7 @@ namespace TEN::Hud
 	void PickupSummaryController::AddDisplayPickup(GAME_OBJECT_ID objectID, const Vector3& pos, unsigned int count)
 	{
 		// Project 3D position to 2D origin.
-		auto origin = g_Renderer.Get2DPosition(pos);
+		auto origin = TEN::CameraView::GetScreenPosition(pos);
 
 		AddDisplayPickup(objectID, origin.value_or(Vector2::Zero), count);
 	}

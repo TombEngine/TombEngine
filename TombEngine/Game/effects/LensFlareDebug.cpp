@@ -11,7 +11,8 @@
 
 #include "framework.h"
 #include "Game/Effects/LensFlareDebug.h"
-#include "Renderer/ImGuiIntegration.h"
+#include "Game/Sky/SkySettings.h"
+#include "Renderer/UI/ImGuiIntegration.h"
 
 #include <imgui.h>
 #include <algorithm>
@@ -374,7 +375,7 @@ namespace TEN::Effects
 		{
 			ImGui::Indent(8.0f);
 
-			auto& atmoSettings = g_Renderer.GetAtmosphericSkySettings();
+			auto& atmoSettings = TEN::Sky::GetAtmosphericSkySettings();
 
 			// Color mode combo.
 			LensFlareColorMode mode = lensFlare.GetColorMode();

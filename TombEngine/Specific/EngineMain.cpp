@@ -4,8 +4,8 @@
 #include "Game/control/control.h"
 #include "Game/savegame.h"
 #include "Renderer/Renderer.h"
-#include "Renderer/ImGuiIntegration.h"
-#include "Renderer/RHI/RHIDevice.h"
+#include "Renderer/UI/ImGuiIntegration.h"
+#include "Renderer/Backend/SceneRenderer.h"
 #include "Renderer/RHI/Test/RHITest.h"
 #include "resource.h"
 #include "Sound/sound.h"
@@ -16,12 +16,12 @@
 #include "Specific/level.h"
 #include "Specific/Parallel.h"
 #include "Specific/trutils.h"
+#include "Specific/WindowMode.h"
 #include "Scripting/Include/ScriptInterfaceState.h"
 #include "Scripting/Include/ScriptInterfaceLevel.h"
 #include "Scripting/Internal/LanguageScript.h"
 #include "Video/Video.h"
 
-using namespace TEN::Benchmark;
 using namespace TEN::Renderer;
 using namespace TEN::Input;
 using namespace TEN::Utils;
@@ -69,8 +69,8 @@ bool ArgEquals(const char* incomingArg, const std::string& name)
 
 TEN::Renderer::RHI::GraphicsApi ParseRHIBackend(const std::string& name)
 {
-	if (name == "dx11")
-		return TEN::Renderer::RHI::GraphicsApi::DirectX11;
+	if (name == "d3d11")
+		return TEN::Renderer::RHI::GraphicsApi::Direct3D11;
 
 	if (name == "d3d12")
 		return TEN::Renderer::RHI::GraphicsApi::Direct3D12;
@@ -82,6 +82,56 @@ TEN::Renderer::RHI::GraphicsApi ParseRHIBackend(const std::string& name)
 		return TEN::Renderer::RHI::GraphicsApi::Metal;
 
 	return TEN::Renderer::RHI::GraphicsApi::Vulkan;
+}
+
+// Backend of the display settings, used when the command line does not name one.
+TEN::Renderer::RHI::GraphicsApi GetConfiguredRHIBackend(GraphicsBackend backend)
+{
+	switch (GetEffectiveGraphicsBackend(backend))
+	{
+	case GraphicsBackend::Vulkan:
+		return TEN::Renderer::RHI::GraphicsApi::Vulkan;
+
+	case GraphicsBackend::Direct3D12:
+		return TEN::Renderer::RHI::GraphicsApi::Direct3D12;
+
+	case GraphicsBackend::OpenGL:
+		return TEN::Renderer::RHI::GraphicsApi::OpenGL;
+
+	case GraphicsBackend::Metal:
+		return TEN::Renderer::RHI::GraphicsApi::Metal;
+
+	default:
+		return TEN::Renderer::RHI::GraphicsApi::Direct3D11;
+	}
+}
+
+// Starts the scene renderer on the requested backend, or on the other backends of the platform in the order of the
+// display settings when it fails, for example when the shader binaries of that backend are missing. OpenGL needs its
+// window flag at creation, so it is never a fallback.
+bool StartSceneRenderer(SDL_Window* window, TEN::Renderer::RHI::GraphicsApi backend, bool preferLowPowerGpu)
+{
+	auto& sceneRenderer = TEN::Renderer::Backend::g_SceneRenderer;
+	if (sceneRenderer.Initialize(window, backend, GameDirectory, preferLowPowerGpu))
+		return true;
+
+	TENLog("Scene renderer could not start on the requested backend, trying the other backends.", LogLevel::Warning);
+
+	for (auto option : GetSupportedGraphicsBackends())
+	{
+		auto fallback = GetConfiguredRHIBackend(option);
+		if (fallback == backend || fallback == TEN::Renderer::RHI::GraphicsApi::OpenGL)
+			continue;
+
+		if (!sceneRenderer.Initialize(window, fallback, GameDirectory, preferLowPowerGpu))
+			continue;
+
+		TENLog("Scene renderer started on the fallback backend " + sceneRenderer.GetInfo().Backend + ".", LogLevel::Warning);
+		return true;
+	}
+
+	TENLog("Scene renderer could not start on any backend.", LogLevel::Error);
+	return false;
 }
 
 Vector2i GetScreenResolution()
@@ -193,14 +243,25 @@ int SDLCALL ConsoleInput(void*)
 	return 0;
 }
 
+// In debug mode the window title also names the renderer backend and the graphics adapter in use.
+static void ShowRendererInWindowTitle(SDL_Window* window)
+{
+	if (!DebugMode)
+		return;
+
+	auto info = TEN::Renderer::Backend::g_SceneRenderer.GetInfo();
+	// SDL GPU device names end with the driver in parentheses, which the backend name already gives.
+	auto deviceName = info.DeviceName.substr(0, info.DeviceName.find(" ("));
+	auto title = std::string(g_GameFlow->GetString(STRING_WINDOW_TITLE)) + " - " + info.Backend + " (" + deviceName + ")";
+	SDL_SetWindowTitle(window, title.c_str());
+}
+
 static void HandleWindowFocusGained(SDL_Window* window)
 {
 	SetInputLockState(false);
 
 	if (!g_Configuration.EnableWindowedMode)
-	{
-		g_Renderer.ToggleFullScreen(true);
-	}
+		TEN::Window::ApplyWindowMode();
 
 	if (ThreadSuspendCount > 0)
 	{
@@ -224,7 +285,7 @@ static void HandleWindowFocusLost(SDL_Window* window)
 		(SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED) != 0;
 
 	// Benchmarks keep running in the background, so a focus change does not invalidate the measurement.
-	if ((!DebugMode || isMinimized) && ThreadSuspendCount == 0 && !IsBenchmarkActive())
+	if ((!DebugMode || isMinimized) && ThreadSuspendCount == 0 && !TEN::Benchmark::IsBenchmarkActive())
 	{
 		TENLog("Suspending game thread.", LogLevel::Info);
 
@@ -282,8 +343,20 @@ int main(int argc, char* argv[])
 	// Process command line arguments.
 	auto levelFile = std::string();
 	auto gameDir = std::string();
-	auto rhiTestBackend = std::string();
 	float benchmarkDuration = 0.0f;
+	auto rhiTestBackend = std::string();
+	auto gameBackendName = std::string();
+	bool isOnLowPowerGpu = false;
+	bool isVsyncDisabled = false;
+	bool isFixedStep = false;
+	bool isGpuTimingDisabled = false;
+	int renderScaleOverride = -1;
+	int ambientOcclusionOverride = -1;
+	int antialiasingOverride = -1;
+	int shadowOverride = -1;
+	int shadowMapSizeOverride = 0;
+	int widthOverride = 0;
+	int heightOverride = 0;
 
 	for (int i = 1; i < argc; ++i)
 	{
@@ -305,13 +378,69 @@ int main(int argc, char* argv[])
 		{
 			gameDir = argv[++i];
 		}
+		else if (ArgEquals(arg.c_str(), "benchmark") && i + 1 < argc)
+		{
+			benchmarkDuration = std::stof(argv[++i]);
+		}
+		else if (ArgEquals(arg.c_str(), "backend") && i + 1 < argc)
+		{
+			// Renderer backend of the main window: d3d11, d3d12, vulkan or opengl.
+			gameBackendName = argv[++i];
+		}
 		else if (ArgEquals(arg.c_str(), "rhitest") && i + 1 < argc)
 		{
 			rhiTestBackend = argv[++i];
 		}
-		else if (ArgEquals(arg.c_str(), "benchmark") && i + 1 < argc)
+		else if (ArgEquals(arg.c_str(), "nogputiming"))
 		{
-			benchmarkDuration = std::stof(argv[++i]);
+			// Benchmarks without GPU pass timings, which split the command buffers on SDL GPU.
+			isGpuTimingDisabled = true;
+		}
+		else if (ArgEquals(arg.c_str(), "novsync"))
+		{
+			// Presents without waiting for vertical sync, for benchmarks.
+			isVsyncDisabled = true;
+		}
+		else if (ArgEquals(arg.c_str(), "fixedstep"))
+		{
+			// One logic tick per rendered frame without interpolation, so benchmark runs show identical game states.
+			isFixedStep = true;
+		}
+		else if (ArgEquals(arg.c_str(), "renderscale") && i + 1 < argc)
+		{
+			// Render scale mode for this run (0 native to 4 FSR 1 performance), overriding the configuration, for benchmarks.
+			renderScaleOverride = std::stoi(argv[++i]);
+		}
+		else if (ArgEquals(arg.c_str(), "ssao") && i + 1 < argc)
+		{
+			// Ambient occlusion on or off for this run, overriding the configuration, for benchmarks.
+			ambientOcclusionOverride = std::stoi(argv[++i]);
+		}
+		else if (ArgEquals(arg.c_str(), "antialiasing") && i + 1 < argc)
+		{
+			// Antialiasing mode for this run (0 none to 3 high), overriding the configuration, for benchmarks.
+			antialiasingOverride = std::stoi(argv[++i]);
+		}
+		else if (ArgEquals(arg.c_str(), "shadows") && i + 1 < argc)
+		{
+			// Shadow mode for this run (0 none, 1 player, 2 all), overriding the configuration, for benchmarks.
+			shadowOverride = std::stoi(argv[++i]);
+		}
+		else if (ArgEquals(arg.c_str(), "shadowmapsize") && i + 1 < argc)
+		{
+			// Shadow map size for this run, overriding the configuration, for benchmarks.
+			shadowMapSizeOverride = std::stoi(argv[++i]);
+		}
+		else if (ArgEquals(arg.c_str(), "resolution") && i + 2 < argc)
+		{
+			// Windowed screen resolution for this run, overriding the configuration, for benchmarks.
+			widthOverride = std::stoi(argv[++i]);
+			heightOverride = std::stoi(argv[++i]);
+		}
+		else if (ArgEquals(arg.c_str(), "lowpower"))
+		{
+			// Runs the renderer on the integrated GPU of hybrid systems.
+			isOnLowPowerGpu = true;
 		}
 	}
 
@@ -323,7 +452,7 @@ int main(int argc, char* argv[])
 	g_Platform->InstallCrashHandler();
 
 	if (benchmarkDuration > 0.0f)
-		InitializeBenchmark(benchmarkDuration, GameDirectory);
+		TEN::Benchmark::InitializeBenchmark(benchmarkDuration, GameDirectory);
 
 	// Initialize SDL3.
 	if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_EVENTS))
@@ -412,7 +541,6 @@ int main(int argc, char* argv[])
 		exit(EXIT_FAILURE);
 	}
 
-	g_Renderer.Create();
 	g_Bindings.Initialize();
 
 	// Load configuration and optionally show setup dialog.
@@ -422,14 +550,36 @@ int main(int argc, char* argv[])
 		SetAudioConfiguration(g_Configuration);
 	}
 
+	if (renderScaleOverride >= 0)
+		g_Configuration.RenderScale = (RenderScaleMode)std::clamp(renderScaleOverride, 0, (int)RenderScaleMode::Count - 1);
+
+	if (ambientOcclusionOverride >= 0)
+		g_Configuration.EnableAmbientOcclusion = (ambientOcclusionOverride != 0);
+
+	if (antialiasingOverride >= 0)
+		g_Configuration.AntialiasingMode = (AntialiasingMode)std::clamp(antialiasingOverride, 0, (int)AntialiasingMode::High);
+
+	if (shadowOverride >= 0)
+		g_Configuration.ShadowType = (ShadowMode)std::clamp(shadowOverride, 0, (int)ShadowMode::All);
+
+	if (shadowMapSizeOverride > 0)
+		g_Configuration.ShadowMapSize = shadowMapSizeOverride;
+
+	if (widthOverride > 0 && heightOverride > 0)
+	{
+		g_Configuration.ScreenWidth = widthOverride;
+		g_Configuration.ScreenHeight = heightOverride;
+		g_Configuration.EnableWindowedMode = true;
+	}
+
 	// Initialize main window.
 	int width = g_Configuration.ScreenWidth;
 	int height = g_Configuration.ScreenHeight;
 
-	unsigned int windowFlags = SDL_WINDOW_RESIZABLE;
-	if (!rhiTestBackend.empty())
-		windowFlags |= TEN::Renderer::RHI::GetWindowFlags(ParseRHIBackend(rhiTestBackend)); // OpenGL needs its flag at creation.
-
+	// OpenGL needs its window flag at creation, which only the rhitest mode can request.
+	auto windowBackend = !rhiTestBackend.empty() ? ParseRHIBackend(rhiTestBackend) :
+		(!gameBackendName.empty() ? ParseRHIBackend(gameBackendName) : GetConfiguredRHIBackend(g_Configuration.GraphicsBackend));
+	unsigned int windowFlags = SDL_WINDOW_RESIZABLE | TEN::Renderer::RHI::GetWindowFlags(windowBackend);
 	if (!g_Configuration.EnableWindowedMode)
 		windowFlags |= SDL_WINDOW_FULLSCREEN;
 
@@ -469,9 +619,22 @@ int main(int argc, char* argv[])
 		Sound_Init(GameDirectory);
 
 		// Initialize renderer.
-		g_Renderer.Initialize(GameDirectory, g_Configuration.ScreenWidth, g_Configuration.ScreenHeight, g_Configuration.EnableWindowedMode);
+		// The scene renderer draws the main window from the frames the renderer frontend prepares.
+		if (!StartSceneRenderer(sdlWindow, windowBackend, isOnLowPowerGpu))
+			throw std::runtime_error("The renderer could not be started.");
 
-		// Initialize ImGui (debug overlay) — must come after the D3D11 device exists.
+		g_IsFixedStep = isFixedStep;
+
+		if (isVsyncDisabled)
+			TEN::Renderer::Backend::g_SceneRenderer.SetVsyncEnabled(false);
+
+		TEN::Renderer::Backend::g_SceneRenderer.SetBenchmarkGpuTimingEnabled(!isGpuTimingDisabled);
+
+		g_Renderer.Initialize(GameDirectory);
+		TEN::Window::ApplyWindowMode();
+		ShowRendererInWindowTitle(sdlWindow);
+
+		// Initialize ImGui (debug overlay), drawn by the scene renderer.
 		TEN::Renderer::ImGuiInit(sdlWindow);
 
 		// Initialize input.
@@ -485,6 +648,7 @@ int main(int argc, char* argv[])
 
 		SDL_ShowWindow(sdlWindow);
 		SDL_RaiseWindow(sdlWindow);
+
 	}
 	catch (std::exception& ex)
 	{
@@ -514,6 +678,8 @@ int main(int argc, char* argv[])
 		exit(EXIT_FAILURE);
 	}
 
+	// The game thread renders from now on.
+	TEN::Renderer::Backend::g_SceneRenderer.ReleaseThread();
 	GameThread = SDL_CreateThread(GameMain, "GameMain", nullptr);
 	if (!GameThread)
 	{
@@ -531,7 +697,8 @@ int main(int argc, char* argv[])
 	bool running = true;
 	while (running && !ThreadEnded && DoTheGame)
 	{
-		UpdateBenchmark();
+		TEN::Benchmark::UpdateBenchmark();
+		TEN::Renderer::Backend::g_SceneRenderer.PresentOnWindowThread();
 
 		auto event = SDL_Event{};
 		while (SDL_PollEvent(&event))
@@ -581,20 +748,27 @@ int main(int argc, char* argv[])
 		}
 
 		// Avoid looping at 100% where there are no events.
-		SDL_Delay(1);
+		if (TEN::Renderer::Backend::g_SceneRenderer.HasIndependentPresent())
+			SDL_WaitEventTimeout(nullptr, 1);
+		else
+			SDL_Delay(1);
 	}
 
+	TEN::Renderer::Backend::g_SceneRenderer.StopIndependentPresent();
 	ThreadEnded = true;
 
-	while (DoTheGame)
-		SDL_Delay(1);
+	// The game thread may still render a last frame (EndGameLoop) after DoTheGame was cleared here,
+	// so it must finish before renderers and windows are released.
+	WaitForGameThread();
 
 	TENLog("Cleaning up and exiting...", LogLevel::Info);
 
-	ShutdownBenchmark();
+	TEN::Benchmark::ShutdownBenchmark();
 
-	// Tear ImGui down before the renderer / window: backends hold raw D3D11 + SDL handles.
+	// Tear ImGui down before the window: its SDL backend holds the window.
 	TEN::Renderer::ImGuiShutdown();
+
+	TEN::Renderer::Backend::g_SceneRenderer.Shutdown();
 
 	SDL_DestroyWindow(sdlWindow);
 	EngineClose();
@@ -624,26 +798,30 @@ void ApplyPendingWindowResize()
 	if (res.x == g_Configuration.ScreenWidth && res.y == g_Configuration.ScreenHeight)
 		return;
 
-	g_Renderer.ChangeScreenResolution(res.x, res.y, true, false);
-	g_Renderer.SetGraphicsSettingsChanged();
 	g_Configuration.ScreenWidth = res.x;
 	g_Configuration.ScreenHeight = res.y;
+	InvalidateGraphicsSettings();
 	SaveConfiguration();
+}
+
+void WaitForGameThread()
+{
+	if (GameThread == nullptr)
+		return;
+
+	int status = 0;
+	SDL_LockMutex(GamePauseMutex);
+	GamePaused = false;
+	SDL_BroadcastCondition(GamePauseCond);
+	SDL_UnlockMutex(GamePauseMutex);
+
+	SDL_WaitThread(GameThread, &status);
+	GameThread = nullptr;
 }
 
 void EngineClose()
 {
-	if (GameThread)
-	{
-		int status = 0;
-		SDL_LockMutex(GamePauseMutex);
-		GamePaused = false;
-		SDL_BroadcastCondition(GamePauseCond);
-		SDL_UnlockMutex(GamePauseMutex);
-
-		SDL_WaitThread(GameThread, &status);
-		GameThread = nullptr;
-	}
+	WaitForGameThread();
 
 	if (GamePauseCond)
 	{
