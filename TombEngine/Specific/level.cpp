@@ -535,13 +535,6 @@ void LoadObjects()
 							command = std::make_shared<DisableInterpolationCommand>(frameNumber);
 						}
 							break;
-
-						case AnimCommandType::DetachParent:
-						{
-							int frameNumber = ReadInt32();
-							command = std::make_shared<DetachParentCommand>(frameNumber);
-						}
-							break;
 					}
 
 					anim.Commands.push_back(std::move(command));
@@ -1978,6 +1971,10 @@ void GetCarriedItems()
 			for (int linkNumber : g_Level.Rooms[item.RoomNumber].itemNumbers)
 			{
 				auto& item2 = g_Level.Items[linkNumber];
+
+				// Skip items already claimed by a carrier (or duplicate list entries).
+				if (item2.RoomNumber == NO_VALUE)
+					continue;
 
 				if (abs(item2.Pose.Position.x - item.Pose.Position.x) < CLICK(2) &&
 					abs(item2.Pose.Position.z - item.Pose.Position.z) < CLICK(2) &&

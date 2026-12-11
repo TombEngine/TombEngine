@@ -596,7 +596,6 @@ void lara_as_pole_idle(ItemInfo* item, CollisionInfo* coll)
 	if (item->HitPoints <= 0)
 	{
 		item->Animation.TargetState = LS_FREEFALL; // TODO: Death state dispatch.
-		item->Parenting.Detach();
 		return;
 	}
 
@@ -612,7 +611,6 @@ void lara_as_pole_idle(ItemInfo* item, CollisionInfo* coll)
 		if (IsHeld(In::Jump))
 		{
 			item->Animation.TargetState = LS_JUMP_BACK;
-			item->Parenting.Detach();
 			return;
 		}
 
@@ -647,13 +645,11 @@ void lara_as_pole_idle(ItemInfo* item, CollisionInfo* coll)
 		item->Animation.AnimNumber != LA_POLE_JUMP_BACK) // Hack.
 	{
 		item->Animation.TargetState = LS_IDLE;
-		item->Parenting.Detach();
 		return;
 	}
 	else if (item->Animation.AnimNumber == LA_POLE_IDLE)
 	{
 		item->Animation.TargetState = LS_FREEFALL;
-		item->Parenting.Detach();
 		// TODO: This shouldn't be required, but the set position command doesn't move Lara correctly.
 		item->Pose.Position.x -= phd_sin(item->Pose.Orientation.y) * 64;
 		item->Pose.Position.z -= phd_cos(item->Pose.Orientation.y) * 64;
