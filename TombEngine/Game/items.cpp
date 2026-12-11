@@ -787,17 +787,94 @@ void UpdateAllItems()
 		}
 	}
 
-	// Update parented items after all control functions have run.
-	for (int itemNumber : itemsToUpdate)
+	InItemControlLoop = false;
+	KillMoveItems();
+}
+
+void UpdateItemParenting()
+{
+	auto& items = g_Level.Items;
+	int itemCount = (int)items.size();
+
+	struct AttachedItem
 	{
-		auto& item = g_Level.Items[itemNumber];
+		int Index;
+		int Depth;
+	};
+
+	std::vector<AttachedItem> attachedItems;
+	attachedItems.reserve(itemCount);
+
+	for (int i = 0; i < itemCount; i++)
+	{
+		auto& item = items[i];
+
+		if (!item.Parenting.IsAttached())
+			continue;
+
+		// Skip dead or unused slots.
+		if (item.ObjectNumber == ID_NO_OBJECT || (item.Flags & IFLAG_KILLED))
+		{
+			item.Parenting.Detach();
+			continue;
+		}
+
+		// Walk the parent chain to measure depth and detect cycles.
+		int depth = 0;
+		int current = i;
+
+		while (depth < itemCount)
+		{
+			auto* parent = items[current].Parenting.GetParent();
+			if (parent == nullptr)
+				break;
+
+			current = parent->Index;
+			depth++;
+		}
+
+		if (depth >= itemCount)
+		{
+			// A cycle was detected. Detach the whole chain to break it.
+			TENLog("Detached items from a parenting cycle.", LogLevel::Warning);
+
+			current = i;
+			int guard = 0;
+
+			while (guard < itemCount)
+			{
+				auto& node = items[current];
+				int parentIndex = node.Parenting.ParentObject;
+
+				node.Parenting.Detach();
+
+				if (parentIndex < 0 || parentIndex >= itemCount)
+					break;
+
+				current = parentIndex;
+				guard++;
+			}
+
+			continue;
+		}
+
+		attachedItems.push_back(AttachedItem{ i, depth });
+	}
+
+	// Process parents before children so chained attachments propagate in one frame.
+	std::sort(attachedItems.begin(), attachedItems.end(),
+		[](const AttachedItem& a, const AttachedItem& b)
+		{
+			return a.Depth < b.Depth;
+		});
+
+	for (const auto& attached : attachedItems)
+	{
+		auto& item = items[attached.Index];
 
 		if (item.Parenting.IsAttached())
 			item.Parenting.Update(item);
 	}
-
-	InItemControlLoop = false;
-	KillMoveItems();
 }
 
 bool UpdateItemRoom(short itemNumber)
