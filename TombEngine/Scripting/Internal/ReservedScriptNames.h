@@ -49,6 +49,7 @@ static constexpr char ScriptReserved_InteractionType[]	= "InteractionType";
 // Player object
 static constexpr char ScriptReserved_Lara[]							= "Lara";
 static constexpr char ScriptReserved_GetPlayerInteractedMoveable[]	= "GetInteractedMoveable";
+static constexpr char ScriptReserved_InteractionBasisType[]			= "InteractionBasisType";
 
 // DisplaySprite object
 static constexpr char ScriptReserved_DisplaySprite[]				= "DisplaySprite";

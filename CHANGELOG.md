@@ -18,7 +18,8 @@ TombEngine releases are located in this repository (alongside with Tomb Editor):
 
 ### Lua API Changes
 * Added `Moveable:Attach`, `Moveable:Detach`, `Moveable:IsAttached` and `Moveable:GetParent` to manage parenting via scripting.
-
+* Added `Objects.InteractionBasisType` enum to allow setting type of Interaction in Lara:Interact.
+* Added optional `InteractionBasisType` argument to Lara:Interact function.
 
 ## [Version 2.0.2]
 

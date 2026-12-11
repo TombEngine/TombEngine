@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Game/collision/Interaction.h"
 #include "Game/Lara/lara_struct.h"
 #include "Game/Lara/lara_fire.h"
 #include "Scripting/Internal/TEN/Input/ActionIDs.h"
@@ -60,7 +61,8 @@ public:
 	void Interact(const Moveable& mov, TypeOrNil<int> animNumber,
 				  const TypeOrNil<Vec3>& offset, const TypeOrNil<Vec3>& offsetConstraintMin, const TypeOrNil<Vec3>& offsetConstraintMax,
 				  const TypeOrNil<Rotation>& rotConstraintMin, const TypeOrNil<Rotation>& rotConstraintMax, TypeOrNil<ActionID> actionID,
-				TypeOrNil<GAME_OBJECT_ID> objectID, const TypeOrNil<InteractionType> interactionType) const;
+				TypeOrNil<GAME_OBJECT_ID> objectID, const TypeOrNil<InteractionType> interactionType,
+				const TypeOrNil<InteractionBasisType> basisType) const;
 	bool TestInteraction(const Moveable& mov,
 						 const TypeOrNil<Vec3>& offsetConstraintMin, const TypeOrNil<Vec3>& offsetConstraintMax,
 						 const TypeOrNil<Rotation>& rotConstraintMin, const TypeOrNil<Rotation>& rotConstraintMax) const;

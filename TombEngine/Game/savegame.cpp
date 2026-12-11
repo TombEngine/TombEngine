@@ -377,6 +377,20 @@ void SaveGame::Init(const std::string& gameDirectory)
 	FullSaveDirectory = gameDirectory + SAVEGAME_PATH;
 }
 
+static Save::OffsetBlendData FromOffsetBlend(const OffsetBlendData& offsetBlend)
+{
+	return Save::OffsetBlendData(
+		(int)offsetBlend.Mode,
+		offsetBlend.IsActive,
+		offsetBlend.TimeActive,
+		offsetBlend.TimeDelay,
+		FromVector3(offsetBlend.PosOffset),
+		FromEulerAngles(offsetBlend.OrientOffset),
+		offsetBlend.Alpha,
+		offsetBlend.Vel,
+		(int)offsetBlend.TurnRate);
+}
+
 const std::vector<unsigned char> SaveGame::Build()
 {
 	ItemInfo itemToSerialize{};
@@ -639,6 +653,7 @@ const std::vector<unsigned char> SaveGame::Build()
 	context.add_water_current_active(Lara.Context.WaterCurrentActive);
 	context.add_water_current_pull(&FromVector3i(Lara.Context.WaterCurrentPull));
 	context.add_water_surface_dist(Lara.Context.WaterSurfaceDist);
+	context.add_walk_interaction_time_active(Lara.Context.WalkInteraction.TimeActive);
 	auto contextOffset = context.Finish();
 
 	Save::LaraControlDataBuilder control{ fbb };
@@ -1047,6 +1062,7 @@ const std::vector<unsigned char> SaveGame::Build()
 		serializedItem.add_base_mesh(itemToSerialize.Model.BaseMesh);
 		serializedItem.add_mesh_index(meshPointerOffset);
 		serializedItem.add_mutators(mutatorDatasOffset);
+		serializedItem.add_offset_blend(&FromOffsetBlend(itemToSerialize.OffsetBlend));
 		serializedItem.add_skin_object_id(itemToSerialize.Model.SkinObjectID);
 		serializedItem.add_skin_swap_index(itemToSerialize.Model.SkinSwapIndex);
 		serializedItem.add_object_id(itemToSerialize.ObjectNumber);
@@ -2075,7 +2091,7 @@ static void ParsePlayer(const Save::SaveGame* s)
 	// Restore current inventory item.
 	g_Gui.SetLastInventoryItem(s->last_inv_item());
 
-	memset(&Lara, 0, sizeof(LaraInfo));
+	Lara = {};
 
 	// Player
 	memset(Lara.Inventory.Puzzles, 0, NUM_PUZZLES * sizeof(int));
@@ -2127,6 +2143,7 @@ static void ParsePlayer(const Save::SaveGame* s)
 	Lara.Context.TargetOrientation = ToEulerAngles(s->lara()->context()->target_orient());
 	Lara.Context.Vehicle = s->lara()->context()->vehicle_item_number();
 	Lara.Context.WaterSurfaceDist = s->lara()->context()->water_surface_dist();
+	Lara.Context.WalkInteraction.TimeActive = s->lara()->context()->walk_interaction_time_active();
 	Lara.Control.CanMonkeySwing = s->lara()->control()->can_monkey_swing();
 	Lara.Control.CanClimbLadder = s->lara()->control()->is_climbing_ladder();
 	Lara.Control.Count.Death = s->lara()->control()->count()->death();
@@ -2874,6 +2891,20 @@ static void ParseLevel(const Save::SaveGame* s, bool hubMode)
 		item->Effect.SecondaryEffectColor = ToVector3(savedItem->effect_secondary_colour());
 		item->Effect.LightColor = ToVector3(savedItem->effect_light_colour());
 		item->Effect.Count = savedItem->effect_count();
+
+		// Offset blend
+		if (auto offsetBlend = savedItem->offset_blend())
+		{
+			item->OffsetBlend.Mode = (OffsetBlendMode)offsetBlend->mode();
+			item->OffsetBlend.IsActive = offsetBlend->is_active();
+			item->OffsetBlend.TimeActive = offsetBlend->time_active();
+			item->OffsetBlend.TimeDelay = offsetBlend->time_delay();
+			item->OffsetBlend.PosOffset = ToVector3(&offsetBlend->pos_offset());
+			item->OffsetBlend.OrientOffset = ToEulerAngles(&offsetBlend->orient_offset());
+			item->OffsetBlend.Alpha = offsetBlend->alpha();
+			item->OffsetBlend.Vel = offsetBlend->vel();
+			item->OffsetBlend.TurnRate = (short)offsetBlend->turn_rate();
+		}
 
 		if (item->ObjectNumber >= ID_SMASH_OBJECT1 && item->ObjectNumber <= ID_SMASH_OBJECT8 &&
 			(item->Flags & ONESHOT))

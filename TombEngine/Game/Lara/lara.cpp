@@ -186,6 +186,11 @@ static void HandlePlayerWalkInteraction(ItemInfo& playerItem)
 	if (!walk.Basis.has_value() ||
 		walk.Routine == nullptr)
 	{
+		// A walk was in progress when the game was saved, but its basis and routine
+		// cannot be serialized. Cancel it so Control.IsMoving doesn't block input.
+		if (walk.TimeActive > 0)
+			ResetPlayerWalkInteraction(playerItem, true);
+
 		return;
 	}
 
