@@ -5,16 +5,25 @@ TombEngine releases are located in this repository (alongside with Tomb Editor):
 
 ## [Version 2.0.3]
 
+### New features
+* Added [LADDER] and [LADDER_DOUBLE_SIDED] object.
+* Added a parenting system for moveables that allows to parent a moveable to another.
+* Added parenting for LADDER, LADDER_DOUBLE_SIDED, HORIZONTAL_BAR & POLEROPE.
+
 ### Bug fixes
 
 * Fixed several types of vehicles still being controlled after player's death.
 * Fixed flyby camera roll persisting after the player dies or leaves the level during a flyby.
 * Fixed crashes related to carried pickups when loading a savegame of the same level.
 
+### Lua API Changes
+* Added `Moveable:Attach`, `Moveable:Detach`, `Moveable:IsAttached` and `Moveable:GetParent` to manage parenting via scripting.
+* Added `Objects.InteractionBasisType` enum to allow setting type of Interaction in Lara:Interact.
+* Added optional `InteractionBasisType` argument to Lara:Interact function.
+
 ## [Version 2.0.2]
 
 ### New features
-
 * Added Discord integration.
 * Added [BATS_EMITTER_TR3] (https://tombengine.com/asset/traps/bats-emitter-tr3/) object from TR3.
 * Added re-worked and expanded [WRECKING_BALL](https://tombengine.com/asset/traps/wrecking-ball/) object from TR5.

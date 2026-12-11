@@ -42,8 +42,8 @@ void BackupLara()
 		return;
 
 	PlayerHitPoints = LaraItem->HitPoints;
-	memcpy(&PlayerBackup, &Lara, sizeof(LaraInfo));
-	memcpy(&PlayerAnim, &LaraItem->Animation, sizeof(MoveableAnimData));
+	PlayerBackup = Lara;
+	PlayerAnim = LaraItem->Animation;
 
 	if (Lara.Context.Vehicle != NO_VALUE)
 	{
@@ -60,7 +60,7 @@ void InitializeLara(bool restore)
 	if (LaraItem == nullptr || LaraItem->Index == NO_VALUE)
 		return;
 
-	memset(&Lara, 0, sizeof(LaraInfo));
+	Lara = {};
 
 	// Initialize or restore skin defaults.
 	if (restore)
@@ -147,6 +147,10 @@ void InitializeLaraAnims(ItemInfo* item)
 
 	player.Control.HandStatus = HandStatus::Free;
 	player.TargetEntity = nullptr;
+
+	// Arms fall back to player animations while no weapon is active.
+	player.LeftArm.AnimObjectID =
+	player.RightArm.AnimObjectID = ID_LARA;
 	player.LeftArm.FrameNumber = 0;
 	player.RightArm.FrameNumber = 0;
 	player.LeftArm.Locked = false;
@@ -290,7 +294,7 @@ void InitializeLaraLevelJump(ItemInfo* item, LaraInfo* playerBackup)
 	player.Inventory = playerBackup->Inventory;
 	player.Status = playerBackup->Status;
 	player.Control.Weapon.LastGunType = playerBackup->Control.Weapon.LastGunType;
-	memcpy(&player.Weapons, &playerBackup->Weapons, sizeof(CarriedWeaponInfo) * int(LaraWeaponType::NumWeapons));
+	player.Weapons = playerBackup->Weapons;
 
 	// Restore holsters. First attempt restoring original holster data, then refer to selected weapons.
 	player.Control.Weapon.HolsterInfo = playerBackup->Control.Weapon.HolsterInfo;

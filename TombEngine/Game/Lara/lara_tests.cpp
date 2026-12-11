@@ -17,6 +17,7 @@
 #include "Game/Lara/lara_helpers.h"
 #include "Game/Lara/lara_monkey.h"
 #include "Math/Math.h"
+#include "Objects/Generic/Object/Ladder.h"
 #include "Specific/configuration.h"
 #include "Specific/Input/Input.h"
 #include "Specific/level.h"
@@ -25,6 +26,7 @@
 using namespace TEN::Animation;
 using namespace TEN::Collision::Floordata;
 using namespace TEN::Collision::Point;
+using namespace TEN::Entities::Generic;
 using namespace TEN::Entities::Player;
 using namespace TEN::Input;
 using namespace TEN::Math;
@@ -171,8 +173,8 @@ bool TestLaraHang(ItemInfo* item, CollisionInfo* coll)
 
 			if (!TestLaraHangOnClimbableWall(item, coll))
 			{
-				if (item->Animation.AnimNumber != LA_LADDER_TO_HANG_RIGHT &&
-					item->Animation.AnimNumber != LA_LADDER_TO_HANG_LEFT)
+				if (item->Animation.AnimNumber != LA_WALL_CLIMB_TO_HANG_RIGHT &&
+					item->Animation.AnimNumber != LA_WALL_CLIMB_TO_HANG_LEFT)
 				{
 					LaraSnapToEdgeOfBlock(item, coll, GetQuadrant(item->Pose.Orientation.y));
 					item->Pose.Position.y = coll->Setup.PrevPosition.y;
@@ -186,7 +188,7 @@ bool TestLaraHang(ItemInfo* item, CollisionInfo* coll)
 				if (((item->Animation.AnimNumber == LA_REACH_TO_HANG && item->Animation.FrameNumber == 21) || item->Animation.AnimNumber == LA_HANG_IDLE)  &&
 					TestLaraClimbIdle(item, coll))
 				{
-					item->Animation.TargetState = LS_LADDER_IDLE;
+					item->Animation.TargetState = LS_WALL_CLIMB_IDLE;
 				}
 			}
 		}
@@ -1082,7 +1084,7 @@ bool TestLaraLadderClimbOut(ItemInfo* item, CollisionInfo* coll) // NEW function
 	}
 
 	SetAnimation(item, LA_ONWATER_IDLE);
-	item->Animation.TargetState = LS_LADDER_IDLE;
+	item->Animation.TargetState = LS_WALL_CLIMB_IDLE;
 	AnimateItem(item);
 
 	item->Pose.Position.y -= 10; // Otherwise she falls back into the water.
@@ -1646,7 +1648,7 @@ bool TestAndDoLaraLadderClimb(ItemInfo* item, CollisionInfo* coll)
 	{
 		item->Animation.AnimNumber = LA_STAND_SOLID;
 		item->Animation.FrameNumber = 0;
-		item->Animation.TargetState = LS_LADDER_IDLE;
+		item->Animation.TargetState = LS_WALL_CLIMB_IDLE;
 		item->Animation.ActiveState = LS_IDLE;
 		lara->Control.HandStatus = HandStatus::Busy;
 		lara->Control.TurnRate = 0;
@@ -1896,4 +1898,255 @@ bool TestLaraPoleDown(ItemInfo* item, CollisionInfo* coll)
 		return false;
 
 	return (coll->Middle.Floor > 0);
+}
+
+// Returns the ladder stack the player is currently interacting with, if any.
+static LadderObject* GetInteractedLadder(const ItemInfo& playerItem)
+{
+	const auto& player = GetLaraInfo(playerItem);
+
+	int itemNumber = player.Context.InteractedItem;
+	if (itemNumber < 0 || itemNumber >= (short)g_Level.Items.size())
+		return nullptr;
+
+	auto& ladderItem = g_Level.Items[itemNumber];
+	if (ladderItem.ObjectNumber != ID_LADDER_ONE_SIDED &&
+		ladderItem.ObjectNumber != ID_LADDER_DOUBLE_SIDED)
+	{
+		return nullptr;
+	}
+
+	return &GetLadderObject(ladderItem);
+}
+
+bool CanClimbLadderUp(ItemInfo* item, CollisionInfo* coll)
+{
+	constexpr auto PROBE_DIST = BLOCK(1 / 4.0f);
+	constexpr auto UPPER_CEIL_BOUND = -BLOCK(1 / 8.0f);
+	constexpr auto LADDER_END_MARGIN = CLICK(0.1f);
+
+	auto* ladder = GetInteractedLadder(*item);
+	if (ladder == nullptr)
+		return false;
+
+	int vPos = item->Pose.Position.y + GameBoundingBox(item).Y1;
+
+	// Must still be ladder material above the player's head.
+	if ((vPos - ladder->GetTopPosition().y) < LADDER_END_MARGIN)
+		return false;
+
+	// Get point collision.
+	auto pointColl = GetPointCollision(*item, item->Pose.Orientation.y, -PROBE_DIST);
+
+	// Assess point collision.
+	if ((pointColl.GetCeilingHeight() - vPos) > UPPER_CEIL_BOUND) // Within lowest ceiling bound.
+		return false;
+
+	return true;
+}
+
+bool CanClimbLadderDown(ItemInfo* item, CollisionInfo* coll)
+{
+	constexpr auto PROBE_DIST = BLOCK(1 / 4.0f);
+	constexpr auto LOWER_FLOOR_BOUND = BLOCK(1 / 8.0f);
+	constexpr auto LADDER_END_MARGIN = CLICK(0.75f); // Two rungs: the next step consumes one, so she halts one rung above the stack bottom.
+
+	auto* ladder = GetInteractedLadder(*item);
+	if (ladder == nullptr)
+		return false;
+
+	int vPos = item->Pose.Position.y + GameBoundingBox(item).Y2;
+
+	// Must still be ladder material below the player's feet.
+	if ((ladder->GetBasePosition().y - vPos) < LADDER_END_MARGIN)
+		return false;
+
+	// Respect the ground: stop climbing down once the floor is reached.
+	auto pointColl = GetPointCollision(*item, item->Pose.Orientation.y, -PROBE_DIST);
+
+	return ((pointColl.GetFloorHeight() - vPos) > LOWER_FLOOR_BOUND);
+}
+
+// While she hangs, her hands are at the top of her bounding box and her feet dangle far below them, so
+// the climb down bound must be measured against the hands instead of the feet.
+bool CanHandClimbLadderDown(ItemInfo* item, CollisionInfo* coll)
+{
+	constexpr auto PROBE_DIST = BLOCK(1 / 4.0f);
+	constexpr auto LOWER_FLOOR_BOUND = BLOCK(1 / 8.0f);
+	constexpr auto LADDER_END_MARGIN = CLICK(1.25f);
+
+	auto* ladder = GetInteractedLadder(*item);
+	if (ladder == nullptr)
+		return false;
+
+	auto bounds = GameBoundingBox(item);
+
+	// Must still be ladder material below her hands.
+	int handY = item->Pose.Position.y + bounds.Y1;
+	if ((ladder->GetBasePosition().y - handY) < LADDER_END_MARGIN)
+		return false;
+
+	// Respect the ground: stop hand climbing down once the floor is reached.
+	int feetY = item->Pose.Position.y + bounds.Y2;
+	auto pointColl = GetPointCollision(*item, item->Pose.Orientation.y, -PROBE_DIST);
+
+	return ((pointColl.GetFloorHeight() - feetY) > LOWER_FLOOR_BOUND);
+}
+
+bool CanHangLadder(ItemInfo* item, CollisionInfo* coll)
+{
+	constexpr auto PROBE_DIST = BLOCK(1 / 4.0f);
+	constexpr auto LADDER_END_MARGIN = CLICK(0.75f); // Matches the halting margin of the climb down test.
+
+	auto* ladder = GetInteractedLadder(*item);
+	if (ladder == nullptr)
+		return false;
+
+	int vPos = item->Pose.Position.y + GameBoundingBox(item).Y2;
+
+	// Must have run out of ladder material below the player's feet.
+	if ((ladder->GetBasePosition().y - vPos) >= LADDER_END_MARGIN)
+		return false;
+
+	// Get point collision.
+	auto pointColl = GetPointCollision(*item, item->Pose.Orientation.y, -PROBE_DIST);
+
+	// The floor must be a full body height below, otherwise she simply stops at the bottom of the ladder.
+	return ((pointColl.GetFloorHeight() - vPos) > LARA_HEIGHT);
+}
+
+bool CanDismountLadderTop(ItemInfo* item, CollisionInfo* coll)
+{
+	constexpr auto PROBE_DIST = BLOCK(1 / 4.0f);
+	constexpr auto LOWER_FLOOR_BOUND = BLOCK(1 / 16.0f);
+	constexpr auto UPPER_FLOOR_BOUND = 0;
+	constexpr auto UPPER_CEIL_BOUND = -BLOCK(1 / 2.0f);
+	constexpr auto TOP_MARGIN = CLICK(0.5f);
+
+	auto* ladder = GetInteractedLadder(*item);
+	if (ladder == nullptr)
+		return false;
+
+	int vPos = item->Pose.Position.y + GameBoundingBox(item).Y1;
+
+	// Only the top of the ladder can be dismounted over; anywhere lower there is still ladder above her.
+	if ((vPos - ladder->GetTopPosition().y) > TOP_MARGIN)
+		return false;
+
+	// Get point collision.
+	auto pointColl = GetPointCollision(*item, item->Pose.Orientation.y, PROBE_DIST, -LARA_HEIGHT);
+
+	// 1) Test for wall.
+	if (pointColl.GetFloorHeight() == NO_HEIGHT)
+		return false;
+
+	// 2) Assess point collision.
+	if ((pointColl.GetFloorHeight() - vPos) <= LOWER_FLOOR_BOUND &&				  // Floor height is within lower floor bound.
+		(pointColl.GetFloorHeight() - vPos) >= UPPER_FLOOR_BOUND &&				  // Floor height is within upper floor bound.
+		(pointColl.GetCeilingHeight() - vPos) < UPPER_CEIL_BOUND &&				  // Ceiling height is within upper ceiling bound.
+		abs(pointColl.GetCeilingHeight() - pointColl.GetFloorHeight()) > LARA_HEIGHT) // Space isn't too narrow.
+	{
+		return true;
+	}
+
+	return false;
+}
+
+bool CanDismountLadderBack(ItemInfo* item, CollisionInfo* coll)
+{
+	constexpr auto PROBE_DIST = BLOCK(3 / 16.0f);
+	constexpr auto LOWER_FLOOR_BOUND = BLOCK(2 / 9.0f);
+
+	// Get point collision.
+	auto pointColl = GetPointCollision(*item, item->Pose.Orientation.y, -PROBE_DIST);
+	int vPos = item->Pose.Position.y + GameBoundingBox(item).Y2;
+
+	// 1) Test for wall.
+	if (pointColl.GetFloorHeight() == NO_HEIGHT)
+		return false;
+
+	// 2) Assess point collision.
+	if ((pointColl.GetFloorHeight() - vPos) <= LOWER_FLOOR_BOUND &&				  // Floor height is within lower floor bound.
+		abs(pointColl.GetCeilingHeight() - pointColl.GetFloorHeight()) > LARA_HEIGHT) // Space isn't too narrow.
+	{
+		return true;
+	}
+
+	return false;
+}
+
+bool TestLaraLadderSideDismount(ItemInfo* item, CollisionInfo* coll, bool isGoingLeft)
+{
+	constexpr int PROBE_DIST = BLOCK(1 / 4.0f);
+	constexpr int FLOOR_BOUND = BLOCK(1 / 16.0f);
+
+	// Get point collision.
+	auto pointColl = GetPointCollision(*item, item->Pose.Orientation.y + (isGoingLeft ? -ANGLE(90.0f) : ANGLE(90.0f)), PROBE_DIST);
+	int vPos = item->Pose.Position.y + GameBoundingBox(item).Y2;
+
+	// 1) Check for wall.
+	if (pointColl.IsWall())
+		return false;
+
+	// 2) Assess point collision.
+	if (abs(pointColl.GetFloorHeight() - vPos) <= FLOOR_BOUND &&					  // Floor height is within upper/lower floor bound.
+		abs(pointColl.GetCeilingHeight() - pointColl.GetFloorHeight()) > LARA_HEIGHT) // Space isn't too narrow.
+	{
+		return true;
+	}
+
+	return false;
+}
+
+bool CanDismountLadderLeft(ItemInfo* item, CollisionInfo* coll)
+{
+	return TestLaraLadderSideDismount(item, coll, true);
+}
+
+bool CanDismountLadderRight(ItemInfo* item, CollisionInfo* coll)
+{
+	return TestLaraLadderSideDismount(item, coll, false);
+}
+
+// Tests that the space directly on the far side of the ladder is clear at the given vertical offset.
+static bool TestLadderSideClearance(const ItemInfo& item, float heightOffset)
+{
+	constexpr auto PROBE_DIST = BLOCK(1 / 4.0f);
+
+	auto pointColl = GetPointCollision(item, item.Pose.Orientation.y, PROBE_DIST, heightOffset);
+
+	// Probe point outside any room, or inside solid material.
+	if (pointColl.IsWall())
+		return false;
+
+	int vPos = pointColl.GetPosition().y;
+
+	return (vPos <= pointColl.GetFloorHeight() && vPos >= pointColl.GetCeilingHeight());
+}
+
+bool TestLaraLadderSwitchSide(ItemInfo* item, CollisionInfo* coll)
+{
+	// Only double-sided ladders can be flipped to the other face.
+	auto* ladder = GetInteractedLadder(*item);
+	if (ladder == nullptr || !ladder->IsDoubleSided())
+		return false;
+
+	// Probe the far face at both the head and the feet; a wall or closed sector blocking either would
+	// leave her inside geometry after the flip.
+	return (TestLadderSideClearance(*item, 0.0f + CLICK(0.5f)) &&
+			TestLadderSideClearance(*item, (- LARA_HEIGHT - CLICK(0.5f))));
+}
+
+bool TestLaraLadderIdle(ItemInfo* item, CollisionInfo* coll)
+{
+	auto* ladder = GetInteractedLadder(*item);
+	if (ladder == nullptr)
+		return false;
+
+	int vPos = item->Pose.Position.y + GameBoundingBox(item).Y1;
+
+	if ((ladder->GetBasePosition().y - vPos) > CLICK(3))
+		return true;
+
+	return false;
 }

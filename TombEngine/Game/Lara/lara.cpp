@@ -60,6 +60,183 @@ LaraInfo	  Lara			= {};
 ItemHandler	  LaraItem		= {};
 CollisionInfo LaraCollision = {};
 
+static bool HandlePlayerWalkInteractionMovement(ItemInfo& playerItem)
+{
+	constexpr auto VEL = BLOCK(0.02f);
+	constexpr auto TURN_RATE = ANGLE(2.0f);
+
+	auto& player = GetLaraInfo(playerItem);
+	const auto& interactable = g_Level.Items[player.Context.InteractedItem];
+
+	// Calculate interaction pose.
+	auto interactPose = TEN::Collision::Interaction::GetInteractionTargetPose(interactable, *player.Context.WalkInteraction.Basis);
+	auto interactPos = interactPose.Position;
+
+	// Get point collision.
+	auto pointColl = GetPointCollision(interactPos, playerItem.RoomNumber);
+	int relFloorHeight = abs(pointColl.GetFloorHeight() - playerItem.Pose.Position.y);
+
+	// 1) Test relative floor height.
+	if (relFloorHeight > STEPUP_HEIGHT)
+		return false;
+
+	// 2) Set new interaction.
+	if (!player.Control.IsMoving)
+	{
+		short headingAngle = Geometry::GetOrientToPoint(playerItem.Pose.Position.ToVector3(), interactPos.ToVector3()).y;
+		int cardinalDir = GetQuadrant(headingAngle - playerItem.Pose.Orientation.y);
+
+		// Determine walk anim number.
+		int animNumber = 0;
+		switch (cardinalDir)
+		{
+		default:
+		case NORTH:
+			animNumber = LA_WALK;
+			break;
+
+		case SOUTH:
+			animNumber = LA_WALK_BACK;
+			break;
+
+		case EAST:
+			animNumber = LA_SIDESTEP_RIGHT;
+			break;
+
+		case WEST:
+			animNumber = LA_SIDESTEP_LEFT;
+			break;
+		}
+
+		// Set parameters.
+		SetAnimation(&playerItem, animNumber);
+		player.Control.HandStatus = HandStatus::Busy;
+		player.Control.IsMoving = true;
+		player.Control.Count.PositionAdjust = 0;
+	}
+
+	// 3) Translate.
+	float dist = Vector3i::Distance(playerItem.Pose.Position, interactPos);
+	if (VEL < dist)
+	{
+		auto deltaPos = interactPos - playerItem.Pose.Position;
+		playerItem.Pose.Position += deltaPos * (VEL / dist);
+	}
+	else
+	{
+		playerItem.Pose.Position = interactPos;
+	}
+
+	auto interactOrient = interactPose.Orientation;
+
+	// 4) Rotate.
+	playerItem.Pose.Orientation.InterpolateConstant(interactOrient, TURN_RATE);
+
+	// 5) Set complete status.
+	player.Context.WalkInteraction.IsComplete = (playerItem.Pose == Pose(interactPos, interactOrient));
+
+	return true;
+}
+
+static bool IsPlayerWalkInteractionAnim(const ItemInfo& playerItem)
+{
+	switch (playerItem.Animation.AnimNumber)
+	{
+	case LA_WALK:
+	case LA_WALK_BACK:
+	case LA_SIDESTEP_RIGHT:
+	case LA_SIDESTEP_LEFT:
+		return true;
+
+	default:
+		return false;
+	}
+}
+
+static void ClearPlayerWalkInteractionData(ItemInfo& playerItem)
+{
+	auto& player = GetLaraInfo(playerItem);
+
+	player.Context.WalkInteraction.IsComplete = false;
+	player.Context.WalkInteraction.TimeActive = 0;
+	player.Context.WalkInteraction.Basis = std::nullopt;
+	player.Context.WalkInteraction.Routine = nullptr;
+}
+
+static void ResetPlayerWalkInteraction(ItemInfo& playerItem, bool freeHands)
+{
+	auto& player = GetLaraInfo(playerItem);
+
+	player.Control.IsMoving = false;
+	if (freeHands)
+		player.Control.HandStatus = HandStatus::Free;
+
+	player.Context.InteractedItem = NO_VALUE;
+	ClearPlayerWalkInteractionData(playerItem);
+}
+
+static void HandlePlayerWalkInteraction(ItemInfo& playerItem)
+{
+	constexpr auto WALK_INTERACTION_TIMEOUT = 10 * FPS;
+
+	auto& player = GetLaraInfo(playerItem);
+	auto& walk = player.Context.WalkInteraction;
+
+	// No walk interaction is active; don't touch state shared with legacy interactions.
+	if (!walk.Basis.has_value() ||
+		walk.Routine == nullptr)
+	{
+		// A walk was in progress when the game was saved, but its basis and routine
+		// cannot be serialized. Cancel it so Control.IsMoving doesn't block input.
+		if (walk.TimeActive > 0)
+			ResetPlayerWalkInteraction(playerItem, true);
+
+		return;
+	}
+
+	// Interacted item was cleared elsewhere; cancel walk interaction.
+	if (player.Context.InteractedItem == NO_VALUE)
+	{
+		ResetPlayerWalkInteraction(playerItem, true);
+		return;
+	}
+
+	// Abort if the player is dead, has left the walk animation, or has timed out.
+	if (playerItem.HitPoints <= 0 ||
+		(player.Control.IsMoving && !IsPlayerWalkInteractionAnim(playerItem)) ||
+		(player.Control.IsMoving && walk.TimeActive >= WALK_INTERACTION_TIMEOUT))
+	{
+		ResetPlayerWalkInteraction(playerItem, true);
+		return;
+	}
+
+	walk.TimeActive++;
+
+	auto& interactable = g_Level.Items[player.Context.InteractedItem];
+
+	// Abort interaction if the target position cannot be reached.
+	if (!HandlePlayerWalkInteractionMovement(playerItem))
+	{
+		ResetPlayerWalkInteraction(playerItem, true);
+		return;
+	}
+
+	// Interaction complete; call routine and reset context.
+	if (walk.IsComplete)
+	{
+		walk.Routine(playerItem, interactable);
+		player.Control.IsMoving = false;
+		player.Control.HandStatus = HandStatus::Busy;
+
+		ClearPlayerWalkInteractionData(playerItem);
+	}
+	else
+	{
+		player.Context.InteractedItem = interactable.Index;
+		player.Control.Count.PositionAdjust = 0;
+	}
+}
+
 static void HandlePlayerDebug(const ItemInfo& item)
 {
 	// Collision stats.
@@ -473,6 +650,7 @@ void LaraAboveWater(ItemInfo* item, CollisionInfo* coll)
 	{
 		// Check for collision with items.
 		DoObjectCollision(item, coll);
+		HandlePlayerWalkInteraction(*item);
 
 		// Handle player behavior state collision.
 		if (player.Context.Vehicle == NO_VALUE)
@@ -549,6 +727,7 @@ void LaraWaterSurface(ItemInfo* item, CollisionInfo* coll)
 	item->Pose.Translate(player.Control.MoveAngle, item->Animation.Velocity.y);
 
 	DoObjectCollision(item, coll);
+	HandlePlayerWalkInteraction(*item);
 
 	if (player.Context.Vehicle == NO_VALUE)
 		HandlePlayerBehaviorState(*item, *coll, PlayerBehaviorStateRoutineType::Collision);
@@ -653,6 +832,7 @@ void LaraUnderwater(ItemInfo* item, CollisionInfo* coll)
 	item->Pose.Translate(item->Pose.Orientation, item->Animation.Velocity.y);
 
 	DoObjectCollision(item, coll);
+	HandlePlayerWalkInteraction(*item);
 
 	if (player.Context.Vehicle == NO_VALUE)
 		HandlePlayerBehaviorState(*item, *coll, PlayerBehaviorStateRoutineType::Collision);
@@ -674,7 +854,8 @@ void LaraCheat(ItemInfo* item, CollisionInfo* coll)
 	player.Status.Exposure = LARA_EXPOSURE_MAX;
 	player.Status.Poison = 0;
 	player.Status.Stamina = LARA_STAMINA_MAX;
-	
+	player.Context.InteractedItem = NO_VALUE;
+
 	LaraUnderwater(item, coll);
 
 	if (IsHeld(In::Walk) && !IsHeld(In::Look))
@@ -741,6 +922,9 @@ void UpdateLara(ItemInfo* item, bool isTitle)
 
 	if (isTitle)
 		ActionMap = actionMap;
+
+	// Apply parenting after all controls so it is not overwritten.
+	UpdateItemParenting();
 
 	// Update player animations.
 	g_Renderer.UpdateLaraAnimations(true);
