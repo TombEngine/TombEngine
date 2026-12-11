@@ -11,6 +11,11 @@ TombEngine releases are located in this repository (alongside with Tomb Editor):
 * Fixed flyby camera roll persisting after the player dies or leaves the level during a flyby.
 * Fixed crashes related to carried pickups when loading a savegame of the same level.
 
+### Lua API changes
+
+* Added `Objects.InteractionBasisType` enum to allow setting type of Interaction in Lara:Interact.
+* Added optional `InteractionBasisType` argument to Lara:Interact function.
+
 ## [Version 2.0.2]
 
 ### New features
