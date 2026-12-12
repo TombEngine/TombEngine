@@ -2740,17 +2740,19 @@ static void ParseLevel(const Save::SaveGame* s, bool hubMode)
 		auto* item = &g_Level.Items[i];
 		item->ObjectNumber = GAME_OBJECT_ID(savedItem->object_id());
 
-		if (item->ObjectNumber == GAME_OBJECT_ID::ID_NO_OBJECT)
-			continue;
-
-		const auto* object = &Objects[item->ObjectNumber];
-		
-		item->Name = savedItem->lua_name()->str();
+		// Clear item name in the name map for cases when the item was destroyed at runtime.
 		if (!item->Name.empty())
-			g_GameScriptEntities->AddName(item->Name, (short)i);
+			g_GameScriptEntities->RemoveName(item->Name);
 
 		// Clear callbacks in case some of the callbacks were removed in the runtime before saving the game.
 		item->Callbacks.fill({});
+
+		if (item->ObjectNumber == GAME_OBJECT_ID::ID_NO_OBJECT)
+			continue;
+
+		item->Name = savedItem->lua_name()->str();
+		if (!item->Name.empty())
+			g_GameScriptEntities->AddName(item->Name, (short)i);
 
 		auto itemCallbacks = savedItem->lua_callbacks();
 		if (itemCallbacks)
@@ -2891,7 +2893,7 @@ static void ParseLevel(const Save::SaveGame* s, bool hubMode)
 		}
 
 		// Creature data for intelligent items.
-		if (item->ObjectNumber != ID_LARA && item->Status == ITEM_ACTIVE && object->intelligent)
+		if (item->ObjectNumber != ID_LARA && item->Status == ITEM_ACTIVE && Objects[item->ObjectNumber].intelligent)
 		{
 			EnableEntityAI(i, true, false);
 
