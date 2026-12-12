@@ -7,7 +7,9 @@ TombEngine releases are located in this repository (alongside with Tomb Editor):
 
 ### Bug fixes
 
+* Fixed COG_SWITCH not working properly.
 * Fixed several types of vehicles still being controlled after player's death.
+* Fixed buoyant pushables not rising after the room above them is flooded.
 * Fixed flyby camera roll persisting after the player dies or leaves the level during a flyby.
 * Fixed crashes related to carried pickups when loading a savegame of the same level.
 
@@ -15,6 +17,7 @@ TombEngine releases are located in this repository (alongside with Tomb Editor):
 
 * Added `Objects.InteractionBasisType` enum to allow setting type of Interaction in Lara:Interact.
 * Added optional `InteractionBasisType` argument to Lara:Interact function.
+* Fixed `Objects.IsNameInUse` still reporting names of moveables destroyed before loading a savegame.
 
 ## [Version 2.0.2]
 
