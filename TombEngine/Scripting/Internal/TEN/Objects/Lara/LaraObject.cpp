@@ -48,6 +48,19 @@ using namespace TEN::Input;
 constexpr auto LUA_CLASS_NAME{ ScriptReserved_LaraObject };
 using namespace TEN::Entities::Generic;
 
+// Build an interaction basis from Lua-facing constraint parameters.
+static InteractionBasis MakeInteractionBasis(const Vector3i& posOffset,
+											 const Vector3& constraintMin, const Vector3& constraintMax,
+											 const EulerAngles& orientConstraintMin, const EulerAngles& orientConstraintMax)
+{
+	auto box = GameBoundingBox(
+		constraintMin.x, constraintMax.x,
+		constraintMin.y, constraintMax.y,
+		constraintMin.z, constraintMax.z).ToBoundingOrientedBox(Pose::Zero);
+
+	return InteractionBasis(posOffset, box, std::pair(orientConstraintMin, orientConstraintMax));
+}
+
 /// Set the player's poison value.
 // @function LaraObject:SetPoison
 // @tparam[opt=0] int poison New poison value. _Default: 0, Maximum: 128._
@@ -939,70 +952,68 @@ void LaraObject::SetSkin(sol::optional<GAME_OBJECT_ID> skin, sol::optional<GAME_
 // @tparam[opt=Input.ActionID.ACTION] Input.ActionID actionID Input action ID to trigger the alignment.
 // @tparam[opt] Objects.ObjID objectID Object ID required in inventory for interaction.
 // @tparam[opt] Objects.InteractionType interactionType Interaction icon type to show.
+// @tparam[opt=Objects.InteractionBasisType.WALK] Objects.InteractionBasisType basisType Interaction basis type. `LATCH` blends the player onto the interaction position, `WALK` walks the player to it first.
 // @usage
-// local Lara:Interact(
+// Lara:Interact(
 //     moveable, 197,
 //     Vec3(0, 0, 312), Vec3(-256, -512, -256), Vec3(256, 0, 512),
-//	   Rotation(-10, -30, -10), Rotation(10, 30, 10), TEN.Input.ActionID.ACTION)
+//	   Rotation(-10, -30, -10), Rotation(10, 30, 10), TEN.Input.ActionID.ACTION,
+//     nil, nil, TEN.Objects.InteractionBasisType.WALK)
 void LaraObject::Interact(const Moveable& mov, TypeOrNil<int> animNumber,
 						  const TypeOrNil<Vec3>& offset, const TypeOrNil<Vec3>& offsetConstraintMin, const TypeOrNil<Vec3>& offsetConstraintMax,
 						  const TypeOrNil<Rotation>& rotConstraintMin, const TypeOrNil<Rotation>& rotConstraintMax, TypeOrNil<ActionID> actionID,
-							TypeOrNil<GAME_OBJECT_ID> objectID, const TypeOrNil<InteractionType> interactionType) const
+							TypeOrNil<GAME_OBJECT_ID> objectID, const TypeOrNil<InteractionType> interactionType,
+							const TypeOrNil<InteractionBasisType> basisType) const
 {
 	auto convertedOffset = ValueOr<Vec3>(offset, Vec3(0.0f, 0.0f, BLOCK(0.305f))).ToVector3i();
-	auto convertedOffsetConstraintMin = ValueOr<Vec3>(offsetConstraintMin, Vec3(-BLOCK(0.25f), -BLOCK(0.5f), 0.0f));
-	auto convertedOffsetConstraintMax = ValueOr<Vec3>(offsetConstraintMax, Vec3(BLOCK(0.25f), 0.0f, BLOCK(0.5f)));
+	auto convertedConstraintMin = ValueOr<Vec3>(offsetConstraintMin, Vec3(-BLOCK(0.25f), -BLOCK(0.5f), 0.0f)).ToVector3();
+	auto convertedConstraintMax = ValueOr<Vec3>(offsetConstraintMax, Vec3(BLOCK(0.25f), 0.0f, BLOCK(0.5f))).ToVector3();
 	auto convertedRotConstraintMin = ValueOr<Rotation>(rotConstraintMin, Rotation(-10.0f, -40.0f, -10.0f)).ToEulerAngles();
 	auto convertedRotConstraintMax = ValueOr<Rotation>(rotConstraintMax, Rotation(10.0f, 40.0f, 10.0f)).ToEulerAngles();
 	int convertedAnimNumber = ValueOr<int>(animNumber, LA_BUTTON_SMALL_PUSH);
 	auto convertedActionID = ValueOr<ActionID>(actionID, In::Action);
 	auto convertedObjectID = ValueOr<GAME_OBJECT_ID>(objectID, ID_NO_OBJECT);
 	auto convertedIcon = ValueOr<InteractionType>(interactionType, InteractionType::Undefined);
+	auto convertedBasisType = ValueOr<InteractionBasisType>(basisType, InteractionBasisType::Walk);
 
-	auto interactionBasis = ObjectCollisionBounds
-	{
-		GameBoundingBox(
-			convertedOffsetConstraintMin.x, convertedOffsetConstraintMax.x,
-			convertedOffsetConstraintMin.y, convertedOffsetConstraintMax.y,
-			convertedOffsetConstraintMin.z, convertedOffsetConstraintMax.z),
-		std::pair(
-			convertedRotConstraintMin,
-			convertedRotConstraintMax)
-	};
+	auto interactionBasis = MakeInteractionBasis(
+		convertedOffset, convertedConstraintMin, convertedConstraintMax,
+		convertedRotConstraintMin, convertedRotConstraintMax);
 
 	auto& player = GetLaraInfo(*_moveable);
 	auto& interactedItem = g_Level.Items[mov.GetIndex()];
 
-	bool isUnderwater = (player.Control.WaterStatus == WaterStatus::Underwater);
-	bool isPlayerIdle = ((!isUnderwater && _moveable->Animation.ActiveState == LS_IDLE && _moveable->Animation.AnimNumber == LA_STAND_IDLE) ||
-						 (isUnderwater && _moveable->Animation.ActiveState == LS_UNDERWATER_IDLE && _moveable->Animation.AnimNumber == LA_UNDERWATER_IDLE));
-
+	// Spawn interaction highlight.
 	if (convertedIcon != InteractionType::Undefined)
 		g_Hud.InteractionHighlighter.Test(*LaraItem, interactedItem, InteractionMode::Always, convertedIcon);
 
-	bool movingWithSameItem =
-		player.Control.IsMoving &&
-		player.Context.InteractedItem == interactedItem.Index;
+	// Interaction is already in progress; the interaction class drives it.
+	if (player.Control.IsMoving || _moveable->OffsetBlend.IsActive)
+		return;
 
-	bool canIdleInteract =
-		player.Control.HandStatus == HandStatus::Free &&
-		isPlayerIdle;
+	// Player must be idle with free hands.
+	bool isUnderwater = (player.Control.WaterStatus == WaterStatus::Underwater);
+	bool isPlayerIdle =
+		(!isUnderwater && _moveable->Animation.ActiveState == LS_IDLE && _moveable->Animation.AnimNumber == LA_STAND_IDLE) ||
+		(isUnderwater && _moveable->Animation.ActiveState == LS_UNDERWATER_IDLE && _moveable->Animation.AnimNumber == LA_UNDERWATER_IDLE);
 
+	if (player.Control.HandStatus != HandStatus::Free || !isPlayerIdle)
+		return;
+
+	// Check if the player wants to interact.
 	bool wantsInteraction =
 		IsHeld(convertedActionID) ||
-		(convertedObjectID != ID_NO_OBJECT &&
-			g_Gui.GetInventoryItemChosen() != NO_VALUE);
+		(convertedObjectID != ID_NO_OBJECT && g_Gui.GetInventoryItemChosen() != NO_VALUE);
 
-	if (!movingWithSameItem && !canIdleInteract)
+	if (!wantsInteraction)
 		return;
 
-	if (!movingWithSameItem && !wantsInteraction)
+	// Test if the player is inside interaction bounds.
+	if (!TEN::Collision::Interaction::TestInteraction(*_moveable, interactedItem, interactionBasis))
 		return;
 
-	if (!TestLaraPosition(interactionBasis, &interactedItem, _moveable))
-		return;
-
-	if (convertedObjectID != ID_NO_OBJECT && !player.Control.IsMoving)
+	// Handle required inventory item.
+	if (convertedObjectID != ID_NO_OBJECT)
 	{
 		if (g_Gui.GetInventoryItemChosen() == NO_VALUE)
 		{
@@ -1020,22 +1031,14 @@ void LaraObject::Interact(const Moveable& mov, TypeOrNil<int> animNumber,
 		player.Context.InteractedItem = interactedItem.Index;
 	}
 
-	if (player.Context.InteractedItem != interactedItem.Index &&
-		convertedObjectID != ID_NO_OBJECT)
-		return;
-
-	if (MoveLaraPosition(convertedOffset, &interactedItem, _moveable))
+	// Set interaction.
+	auto interactionRoutine = [convertedAnimNumber](ItemInfo& interactor, ItemInfo&)
 	{
-		ResetPlayerFlex(_moveable);
-		SetAnimation(_moveable, convertedAnimNumber);
+		ResetPlayerFlex(&interactor);
+		SetAnimation(&interactor, convertedAnimNumber);
+	};
 
-		player.Control.IsMoving = false;
-		player.Control.HandStatus = HandStatus::Busy;
-	}
-	else
-	{
-		player.Context.InteractedItem = interactedItem.Index;
-	}
+	TEN::Collision::Interaction::SetInteraction(*_moveable, interactedItem, interactionBasis, interactionRoutine, convertedBasisType);
 
 	if (convertedObjectID != ID_NO_OBJECT)
 		g_Gui.SetInventoryItemChosen(NO_VALUE);
@@ -1053,24 +1056,17 @@ bool LaraObject::TestInteraction(const Moveable& mov,
 								 const TypeOrNil<Vec3>& offsetConstraintMin, const TypeOrNil<Vec3>& offsetConstraintMax,
 								 const TypeOrNil<Rotation>& rotConstraintMin, const TypeOrNil<Rotation>& rotConstraintMax) const
 {
-	auto convertedOffsetConstraintMin = ValueOr<Vec3>(offsetConstraintMin, Vec3(-BLOCK(0.25f), -BLOCK(0.5f), 0));
-	auto convertedOffsetConstraintMax = ValueOr<Vec3>(offsetConstraintMax, Vec3(BLOCK(0.25f), 0, BLOCK(0.5f)));
+	auto convertedConstraintMin = ValueOr<Vec3>(offsetConstraintMin, Vec3(-BLOCK(0.25f), -BLOCK(0.5f), 0)).ToVector3();
+	auto convertedConstraintMax = ValueOr<Vec3>(offsetConstraintMax, Vec3(BLOCK(0.25f), 0, BLOCK(0.5f))).ToVector3();
 	auto convertedRotConstraintMin = ValueOr<Rotation>(rotConstraintMin, Rotation(-10.0f, -40.0f, -10.0f)).ToEulerAngles();
 	auto convertedRotConstraintMax = ValueOr<Rotation>(rotConstraintMax, Rotation(10.0f, 40.0f, 10.0f)).ToEulerAngles();
 
-	auto interactionBasis = ObjectCollisionBounds
-	{
-		GameBoundingBox(
-			convertedOffsetConstraintMin.x, convertedOffsetConstraintMax.x,
-			convertedOffsetConstraintMin.y, convertedOffsetConstraintMax.y,
-			convertedOffsetConstraintMin.z, convertedOffsetConstraintMax.z),
-		std::pair(
-			convertedRotConstraintMin,
-			convertedRotConstraintMax)
-	};
+	auto interactionBasis = MakeInteractionBasis(
+		Vector3i::Zero, convertedConstraintMin, convertedConstraintMax,
+		convertedRotConstraintMin, convertedRotConstraintMax);
 
 	auto& item = g_Level.Items[mov.GetIndex()];
-	return TestLaraPosition(interactionBasis, &item, _moveable);
+	return TEN::Collision::Interaction::TestInteraction(*_moveable, item, interactionBasis);
 }
 
 void LaraObject::Register(sol::table& parent)

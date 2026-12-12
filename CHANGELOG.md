@@ -15,6 +15,8 @@ TombEngine releases are located in this repository (alongside with Tomb Editor):
 
 ### Lua API changes
 
+* Added `Objects.InteractionBasisType` enum to allow setting type of Interaction in Lara:Interact.
+* Added optional `InteractionBasisType` argument to Lara:Interact function.
 * Fixed `Objects.IsNameInUse` still reporting names of moveables destroyed before loading a savegame.
 
 ## [Version 2.0.2]
