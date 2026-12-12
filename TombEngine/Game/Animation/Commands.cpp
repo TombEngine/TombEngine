@@ -53,12 +53,17 @@ namespace TEN::Animation
 
 	void AttackReadyCommand::Execute(ItemInfo& item, bool isFrameBased) const
 	{
-		if (isFrameBased || !item.IsLara())
+		if (isFrameBased)
 			return;
 
-		auto& player = GetLaraInfo(item);
-		if (player.Control.HandStatus != HandStatus::Special)
-			player.Control.HandStatus = HandStatus::Free;
+		item.Parenting.Detach();
+
+		if (item.IsLara())
+		{
+			auto& player = GetLaraInfo(item);
+			if (player.Control.HandStatus != HandStatus::Special)
+				player.Control.HandStatus = HandStatus::Free;
+		}
 	}
 
 	void DeactivateCommand::Execute(ItemInfo& item, bool isFrameBased) const

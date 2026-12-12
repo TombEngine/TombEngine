@@ -5,11 +5,19 @@ TombEngine releases are located in this repository (alongside with Tomb Editor):
 
 ## [Version 2.0.3]
 
+### New features
+
+* Added a parenting system for moveables that allows to parent a moveable to another.
+* Added parenting for HORIZONTAL_BAR & POLEROPE.
+
 ### Bug fixes
 
 * Fixed several types of vehicles still being controlled after player's death.
 * Fixed flyby camera roll persisting after the player dies or leaves the level during a flyby.
 * Fixed crashes related to carried pickups when loading a savegame of the same level.
+
+### Lua API Changes
+* Added `Moveable:Attach`, `Moveable:Detach`, `Moveable:IsAttached` and `Moveable:GetParent` to manage parenting via scripting.
 
 ## [Version 2.0.2]
 
