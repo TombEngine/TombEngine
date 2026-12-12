@@ -15,6 +15,7 @@ TombEngine releases are located in this repository (alongside with Tomb Editor):
 
 ### Lua API changes
 
+* Fixed a bug caused by repeatedly opening the combine menu in the ring inventory module.
 * Fixed `Moveable:GetJointRotation` returning incorrect values.
 * Fixed `Objects.IsNameInUse` still reporting names of moveables destroyed before loading a savegame.
 
