@@ -3087,6 +3087,8 @@ static void ParseLevel(const Save::SaveGame* s, bool hubMode)
 			item.Parenting.PrevPose = parent->Pose;
 	}
 
+	TEN::Parenting::MarkDirty();
+
 	// Restore room item lists by array position: lists are bound to room slots, not room
 	// contents (see FlipRooms), and flipmaps were already reapplied above. Must be done after
 	// items are parsed, as initializing a dynamic item may move it between room lists.

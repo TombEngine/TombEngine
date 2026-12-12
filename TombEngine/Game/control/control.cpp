@@ -335,7 +335,7 @@ GameStatus FreezePhase()
 			UpdateLara(LaraItem, false);
 
 		UpdateAllItems();
-		UpdateItemParenting();
+		TEN::Parenting::Update();
 		UpdateGlobalLensFlare();
 		UpdateFadeScreenAndCinematicBars();
 		Weather.Update(true);

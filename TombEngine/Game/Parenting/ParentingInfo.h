@@ -18,3 +18,11 @@ struct ParentingInfo
     ItemInfo* GetParent() const;
     bool IsAttached() const;
 };
+
+namespace TEN::Parenting
+{
+    void Reset();     // Clears and invalidates the attached item list (call on level load).
+    void MarkDirty(); // Invalidates the attached item list so it is rebuilt on next update.
+    void Refresh();   // Rebuilds and sorts the attached item list.
+    void Update();    // Updates all attached items, parents before children.
+}
