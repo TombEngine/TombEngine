@@ -7,8 +7,17 @@ TombEngine releases are located in this repository (alongside with Tomb Editor):
 
 ### Bug fixes
 
+* Fixed COG_SWITCH not working properly.
+* Fixed several types of vehicles still being controlled after player's death.
+* Fixed buoyant pushables not rising after the room above them is flooded.
 * Fixed flyby camera roll persisting after the player dies or leaves the level during a flyby.
-* Fixed bug in Ring Inventory where opening Combine menu multiple times without exiting would cause error.
+* Fixed crashes related to carried pickups when loading a savegame of the same level.
+
+### Lua API changes
+
+* Fixed a bug caused by repeatedly opening the combine menu in the ring inventory module.
+* Fixed `Moveable:GetJointRotation` returning incorrect values.
+* Fixed `Objects.IsNameInUse` still reporting names of moveables destroyed before loading a savegame.
 
 ## [Version 2.0.2]
 

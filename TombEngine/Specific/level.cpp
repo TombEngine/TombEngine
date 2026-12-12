@@ -1972,6 +1972,10 @@ void GetCarriedItems()
 			{
 				auto& item2 = g_Level.Items[linkNumber];
 
+				// Skip items already claimed by a carrier (or duplicate list entries).
+				if (item2.RoomNumber == NO_VALUE)
+					continue;
+
 				if (abs(item2.Pose.Position.x - item.Pose.Position.x) < CLICK(2) &&
 					abs(item2.Pose.Position.z - item.Pose.Position.z) < CLICK(2) &&
 					abs(item2.Pose.Position.y - item.Pose.Position.y) < CLICK(1))

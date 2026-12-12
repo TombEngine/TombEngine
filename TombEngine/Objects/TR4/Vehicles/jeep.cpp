@@ -1369,6 +1369,8 @@ namespace TEN::Entities::Vehicles
 			ClearAction(In::Back);
 			ClearAction(In::Left);
 			ClearAction(In::Right);
+			ClearAction(In::Accelerate);
+			ClearAction(In::Brake);
 		}
 
 		int pitch = 0;
