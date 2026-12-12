@@ -12,6 +12,9 @@ TombEngine releases are located in this repository (alongside with Tomb Editor):
 * Fixed buoyant pushables not rising after the room above them is flooded.
 * Fixed flyby camera roll persisting after the player dies or leaves the level during a flyby.
 * Fixed crashes related to carried pickups when loading a savegame of the same level.
+
+### Lua API changes
+
 * Fixed `Objects.IsNameInUse` still reporting names of moveables destroyed before loading a savegame.
 
 ## [Version 2.0.2]
