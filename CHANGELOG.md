@@ -18,6 +18,7 @@ TombEngine releases are located in this repository (alongside with Tomb Editor):
 
 * Fixed a bug caused by repeatedly opening the combine menu in the ring inventory module.
 * Fixed `Moveable:GetJointRotation` returning incorrect values.
+* Fixed `Collision.Ray` returning false intersections for objects with zero-sized bounding boxes.
 * Fixed `Objects.IsNameInUse` still reporting names of moveables destroyed before loading a savegame.
 
 ## [Version 2.0.2]
