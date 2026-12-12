@@ -570,9 +570,9 @@ namespace TEN::Animation
 		return offset;
 	}
 
-	Quaternion GetBoneOrientation(const ItemInfo& item, int boneID)
+	Quaternion GetBoneOrientation(const ItemInfo& item, int boneID, bool worldSpace)
 	{
-		return g_Renderer.GetMoveableBoneOrientation(item.Index, boneID);
+		return g_Renderer.GetMoveableBoneOrientation(item.Index, boneID, worldSpace);
 	}
 
 	void SetAnimationFromSlot(ItemInfo& item, GAME_OBJECT_ID animObjectID, int animNumber, int frameNumber, int blendFrameCount, const BezierCurve2& blendCurve)
