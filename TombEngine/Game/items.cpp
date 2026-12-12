@@ -491,6 +491,10 @@ short CreateNewEffect(short roomNumber, GAME_OBJECT_ID objectID, const Pose& pos
 void RemoveDrawnItem(short itemNumber)
 {
 	auto* item = &g_Level.Items[itemNumber];
+
+	if (item->RoomNumber == NO_VALUE)
+		return;
+
 	RemoveFromVector(g_Level.Rooms[item->RoomNumber].itemNumbers, itemNumber);
 }
 
