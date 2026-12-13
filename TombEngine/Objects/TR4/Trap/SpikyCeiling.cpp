@@ -38,35 +38,24 @@ namespace TEN::Entities::Traps
 		if (!TriggerActive(&item) || item.Status == ITEM_DEACTIVATED)
 			return;
 
-		// Determine height bounds.
-		auto bounds = GameBoundingBox(&item);
-		int upperFloorBound = bounds.Y2;
-		int lowerCeilBound = bounds.Y1;
-
-		// Get point collision.
-		auto pointColl = GetPointCollision(item);
-		int relFloorHeight = pointColl.GetFloorHeight() - item.Pose.Position.y;
-		int relCeilHeight = pointColl.GetCeilingHeight() - item.Pose.Position.y;
-
 		int verticalVel = item.ItemFlags[0];
 
-		// Stop moving.
-		if ((verticalVel > 0 && relFloorHeight <= upperFloorBound) ||
-			(verticalVel < 0 && relCeilHeight >= lowerCeilBound))
+		// Stop moving on collision with floor or ceiling.
+		if (TestVerticalRoomCollision(item, verticalVel >= 0))
 		{
 			item.Status = ITEM_DEACTIVATED;
 			StopSoundEffect(SFX_TR4_ROLLING_BALL);
+			return;
 		}
+
 		// Move.
-		else
-		{
-			item.Pose.Position.y += verticalVel;
+		auto pointColl = GetPointCollision(item);
+		item.Pose.Position.y += verticalVel;
 
-			if (pointColl.GetRoomNumber() != item.RoomNumber)
-				ItemNewRoom(itemNumber, pointColl.GetRoomNumber());
+		if (pointColl.GetRoomNumber() != item.RoomNumber)
+			ItemNewRoom(itemNumber, pointColl.GetRoomNumber());
 
-			SoundEffect(SFX_TR4_ROLLING_BALL, &item.Pose);
-		}
+		SoundEffect(SFX_TR4_ROLLING_BALL, &item.Pose);
 	}
 
 	void CollideSpikyCeiling(short itemNumber, ItemInfo* playerItem, CollisionInfo* coll)

@@ -5,6 +5,7 @@
 #include "Game/control/los.h"
 #include "Game/collision/collide_room.h"
 #include "Game/collision/floordata.h"
+#include "Game/collision/Los.h"
 #include "Game/collision/Point.h"
 #include "Game/collision/sphere.h"
 #include "Game/effects/debris.h"
@@ -24,6 +25,7 @@
 
 using namespace TEN::Animation;
 using namespace TEN::Collision::Floordata;
+using namespace TEN::Collision::Los;
 using namespace TEN::Collision::Point;
 using namespace TEN::Collision::Sphere;
 using namespace TEN::Effects::Splash;
@@ -308,6 +310,37 @@ void TestForObjectOnLedge(ItemInfo* item, CollisionInfo* coll)
 			}
 		}
 	}
+}
+
+bool TestVerticalRoomCollision(const ItemInfo& item, bool testFloor)
+{
+	const auto bounds = GameBoundingBox(&item);
+	int originY = testFloor ? bounds.Y2 : bounds.Y1;
+
+	// Conduct a LOS test along a bounding box diagonal to detect collision with floor or ceiling.
+	auto testDiagonalLos = [&item](const Vector3& origin, const Vector3& target)
+	{
+		float dist = Vector3::Distance(origin, target);
+		if (dist <= 0.0f)
+			return false;
+
+		auto dir = target - origin;
+		dir.Normalize();
+
+		auto offset = origin - item.Pose.Position.ToVector3();
+		int roomNumber = GetPointCollision(item.Pose.Position, item.RoomNumber, offset).GetRoomNumber();
+
+		return GetRoomLosCollision(origin, roomNumber, dir, dist).IsIntersected;
+	};
+
+	// Probe the bounding box with two crossing diagonal LOS tests, running from opposite corners.
+	// Downward-moving items test for floors, upward-moving items test for ceilings.
+	auto origin0 = Geometry::TranslatePoint(item.Pose.Position, item.Pose.Orientation, Vector3i(bounds.X1, originY, bounds.Z1)).ToVector3();
+	auto origin1 = Geometry::TranslatePoint(item.Pose.Position, item.Pose.Orientation, Vector3i(bounds.X2, originY, bounds.Z1)).ToVector3();
+	auto target0 = Geometry::TranslatePoint(item.Pose.Position, item.Pose.Orientation, Vector3i(bounds.X2, originY, bounds.Z2)).ToVector3();
+	auto target1 = Geometry::TranslatePoint(item.Pose.Position, item.Pose.Orientation, Vector3i(bounds.X1, originY, bounds.Z2)).ToVector3();
+
+	return (testDiagonalLos(origin0, target0) || testDiagonalLos(origin1, target1));
 }
 
 bool TestLaraPosition(const ObjectCollisionBounds& bounds, ItemInfo* item, ItemInfo* laraItem)
