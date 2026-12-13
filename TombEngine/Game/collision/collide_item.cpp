@@ -318,7 +318,6 @@ void TestForObjectOnLedge(ItemInfo* item, CollisionInfo* coll)
 
 bool TestMovingTrapCollision(ItemInfo& item, bool shatterStatics, bool killEnemies)
 {
-	// Floor triangles face up (negative Y), ceiling triangles face down (positive Y).
 	auto obb = item.GetObb();
 	obb.Extents = Vector3(obb.Extents) - Vector3(CLICK(0.25f));
 
