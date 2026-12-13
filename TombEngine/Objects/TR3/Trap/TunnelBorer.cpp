@@ -22,9 +22,6 @@ using namespace TEN::Scripting::Properties;
 
 namespace TEN::Entities::Traps
 {
-	// NOTES:
-	// ItemFlags[0] = Vertical velocity. Positive value moves down, negative value moves up.
-
 	constexpr auto TUNNEL_BORER_DEFAULT_HARM_DAMAGE = 75;
 	constexpr auto TUNNEL_BORER_DEFAULT_SPEED = 5;
 
@@ -37,10 +34,10 @@ namespace TEN::Entities::Traps
 
 		AnimateItem(item);
 
-		int verticalVel = PropertyHandler::Get(item, PropName_VerticalVelocity, TUNNEL_BORER_DEFAULT_SPEED);
-
 		// Stop moving on collision with floor or ceiling.
-		if (TestMovingTrapCollision(item, verticalVel >= 0))
+		bool shatterStatics = PropertyHandler::Get(item, PropName_ShatterStatics, true);
+		bool killEnemies = PropertyHandler::Get(item, PropName_KillEnemies, true);
+		if (TestMovingTrapCollision(item, shatterStatics, killEnemies))
 		{
 			item.Status = ITEM_DEACTIVATED;
 			StopSoundEffect(SFX_TR4_ROLLING_BALL);
@@ -49,7 +46,7 @@ namespace TEN::Entities::Traps
 
 		// Move.
 		auto pointColl = GetPointCollision(item);
-		item.Pose.Position.y += verticalVel;
+		item.Pose.Position.y += PropertyHandler::Get(item, PropName_VerticalVelocity, TUNNEL_BORER_DEFAULT_SPEED);
 
 		if (pointColl.GetRoomNumber() != item.RoomNumber)
 			ItemNewRoom(itemNumber, pointColl.GetRoomNumber());

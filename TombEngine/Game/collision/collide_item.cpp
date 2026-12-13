@@ -316,7 +316,7 @@ void TestForObjectOnLedge(ItemInfo* item, CollisionInfo* coll)
 	}
 }
 
-bool TestMovingTrapCollision(ItemInfo& item, bool killEnemies)
+bool TestMovingTrapCollision(ItemInfo& item, bool shatterStatics, bool killEnemies)
 {
 	// Floor triangles face up (negative Y), ceiling triangles face down (positive Y).
 	auto obb = item.GetObb();
@@ -338,7 +338,7 @@ bool TestMovingTrapCollision(ItemInfo& item, bool killEnemies)
 	for (auto* staticObject : collidedObjects.Statics)
 	{
 		// Non-shatterable static collided.
-		if (Statics[staticObject->Slot].shatterType == ShatterType::None)
+		if (!shatterStatics || Statics[staticObject->Slot].shatterType == ShatterType::None)
 			return true;
 
 		// Shatterable static collided.

@@ -10,26 +10,20 @@
 #include "Game/effects/effects.h"
 #include "Game/items.h"
 #include "Game/Lara/lara.h"
+#include "Scripting/Internal/TEN/Properties/PropertyHandler.h"
+#include "Scripting/Internal/TEN/Properties/PropertyNames.h"
 #include "Sound/sound.h"
 #include "Specific/level.h"
 
 using namespace TEN::Animation;
 using namespace TEN::Collision::Point;
 using namespace TEN::Collision::Sphere;
+using namespace TEN::Scripting::Properties;
 
 namespace TEN::Entities::Traps
 {
-	// NOTES:
-	// ItemFlags[0] = Vertical velocity. Positive value moves down, negative value moves up.
-
 	constexpr auto SPIKY_CEILING_HARM_DAMAGE = 15;
 	constexpr auto SPIKY_CEILING_DEFAULT_SPEED = 5;
-
-	void InitializeSpikyCeiling(short itemNumber)
-	{
-		auto& item = g_Level.Items[itemNumber];
-		item.ItemFlags[0] = item.TriggerFlags ? item.TriggerFlags : SPIKY_CEILING_DEFAULT_SPEED;
-	}
 
 	void ControlSpikyCeiling(short itemNumber)
 	{
@@ -38,20 +32,21 @@ namespace TEN::Entities::Traps
 		if (!TriggerActive(&item) || item.Status == ITEM_DEACTIVATED)
 			return;
 
-		int verticalVel = item.ItemFlags[0];
-
 		// Stop moving on collision with floor or ceiling.
-		if (TestMovingTrapCollision(item, verticalVel >= 0))
+		bool shatterStatics = PropertyHandler::Get(item, PropName_ShatterStatics, true);
+		bool killEnemies = PropertyHandler::Get(item, PropName_KillEnemies, true);
+		if (TestMovingTrapCollision(item, shatterStatics, killEnemies))
 		{
 			item.Status = ITEM_DEACTIVATED;
 			StopSoundEffect(SFX_TR4_ROLLING_BALL);
 			return;
 		}
 
-		// Move.
-		auto pointColl = GetPointCollision(item);
-		item.Pose.Position.y += verticalVel;
+		// Move. Positive value moves down, negative value moves up.
+		int defaultVelocity = item.TriggerFlags ? item.TriggerFlags : SPIKY_CEILING_DEFAULT_SPEED;
+		item.Pose.Position.y += PropertyHandler::Get(item, PropName_VerticalVelocity, defaultVelocity, item.TriggerFlags != 0);
 
+		auto pointColl = GetPointCollision(item);
 		if (pointColl.GetRoomNumber() != item.RoomNumber)
 			ItemNewRoom(itemNumber, pointColl.GetRoomNumber());
 
