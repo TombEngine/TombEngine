@@ -5,7 +5,6 @@
 #include "Game/control/los.h"
 #include "Game/collision/collide_room.h"
 #include "Game/collision/floordata.h"
-#include "Game/collision/Los.h"
 #include "Game/collision/Point.h"
 #include "Game/collision/sphere.h"
 #include "Game/effects/debris.h"
@@ -20,16 +19,17 @@
 #include "Game/room.h"
 #include "Game/Setup.h"
 #include "Math/Math.h"
+#include "Physics/Physics.h"
 #include "Scripting/Include/ScriptInterfaceGame.h"
 #include "Sound/sound.h"
 
 using namespace TEN::Animation;
 using namespace TEN::Collision::Floordata;
-using namespace TEN::Collision::Los;
 using namespace TEN::Collision::Point;
 using namespace TEN::Collision::Sphere;
 using namespace TEN::Effects::Splash;
 using namespace TEN::Math;
+using namespace TEN::Physics;
 
 constexpr auto ANIMATED_ALIGNMENT_FRAME_COUNT_THRESHOLD = 6;
 constexpr auto COLLIDABLE_BOUNDS_THRESHOLD = 4;
@@ -189,6 +189,10 @@ CollidedObjectData GetCollidedObjects(ItemInfo& collidingItem, bool onlyVisible,
 				if (!(staticObj.Flags & StaticMeshFlags::SM_VISIBLE))
 					continue;
 
+				// Discard non-collidable statics.
+				if (!(staticObj.Flags & StaticMeshFlags::SM_COLLISION))
+					continue;
+
 				// Test rough distance to discard statics beyond collision check threshold.
 				float dist = Vector3i::Distance(staticObj.Pose.Position, collidingItem.Pose.Position);
 				if (dist > COLLISION_CHECK_DISTANCE)
@@ -312,35 +316,83 @@ void TestForObjectOnLedge(ItemInfo* item, CollisionInfo* coll)
 	}
 }
 
-bool TestVerticalRoomCollision(const ItemInfo& item, bool testFloor)
+bool TestMovingTrapCollision(ItemInfo& item, bool killEnemies)
 {
-	const auto bounds = GameBoundingBox(&item);
-	int originY = testFloor ? bounds.Y2 : bounds.Y1;
+	// Floor triangles face up (negative Y), ceiling triangles face down (positive Y).
+	auto obb = item.GetObb();
+	obb.Extents = Vector3(obb.Extents) - Vector3(CLICK(0.25f));
 
-	// Conduct a LOS test along a bounding box diagonal to detect collision with floor or ceiling.
-	auto testDiagonalLos = [&item](const Vector3& origin, const Vector3& target)
+	// Test current room and neighboring rooms.
+	for (int neighborRoomNumber : g_Level.Rooms[item.RoomNumber].NeighborRoomNumbers)
 	{
-		float dist = Vector3::Distance(origin, target);
-		if (dist <= 0.0f)
-			return false;
+		auto& neighborRoom = g_Level.Rooms[neighborRoomNumber];
+		if (!neighborRoom.Active() || !neighborRoom.Aabb.Intersects(obb))
+			continue;
 
-		auto dir = target - origin;
-		dir.Normalize();
+		if (!neighborRoom.CollisionMesh.GetCollision(obb, true).empty())
+			return true;
+	}
 
-		auto offset = origin - item.Pose.Position.ToVector3();
-		int roomNumber = GetPointCollision(item.Pose.Position, item.RoomNumber, offset).GetRoomNumber();
+	auto collidedObjects = GetCollidedObjects(item, true, true, 0.0f, ObjectCollectionMode::All);
 
-		return GetRoomLosCollision(origin, roomNumber, dir, dist).IsIntersected;
-	};
+	for (auto* staticObject : collidedObjects.Statics)
+	{
+		// Non-shatterable static collided.
+		if (Statics[staticObject->Slot].shatterType == ShatterType::None)
+			return true;
 
-	// Probe the bounding box with two crossing diagonal LOS tests, running from opposite corners.
-	// Downward-moving items test for floors, upward-moving items test for ceilings.
-	auto origin0 = Geometry::TranslatePoint(item.Pose.Position, item.Pose.Orientation, Vector3i(bounds.X1, originY, bounds.Z1)).ToVector3();
-	auto origin1 = Geometry::TranslatePoint(item.Pose.Position, item.Pose.Orientation, Vector3i(bounds.X2, originY, bounds.Z1)).ToVector3();
-	auto target0 = Geometry::TranslatePoint(item.Pose.Position, item.Pose.Orientation, Vector3i(bounds.X2, originY, bounds.Z2)).ToVector3();
-	auto target1 = Geometry::TranslatePoint(item.Pose.Position, item.Pose.Orientation, Vector3i(bounds.X1, originY, bounds.Z2)).ToVector3();
+		// Shatterable static collided.
+		staticObject->HitPoints = 0;
+		SoundEffect(GetShatterSound(staticObject->Slot), &staticObject->Pose);
+		ShatterObject(nullptr, staticObject, -128, staticObject->RoomNumber, 0);
+		TestTriggers(staticObject->Pose.Position.x, staticObject->Pose.Position.y, staticObject->Pose.Position.z, staticObject->RoomNumber, true);
+		continue;
+	}
 
-	return (testDiagonalLos(origin0, target0) || testDiagonalLos(origin1, target1));
+	for (auto* collidingItem : collidedObjects.Items)
+	{
+		// Ignore bridges (handled as part of room collision).
+		if (collidingItem->IsBridge())
+			continue;
+
+		if (collidingItem->Status == ITEM_DEACTIVATED)
+			continue;
+
+		// Check status.
+		const auto& object = Objects[collidingItem->ObjectNumber];
+
+		// Pickups are also not processed.
+		if (object.isPickup)
+			continue;
+
+		// If colliding object is not an enemy, return true immediately.
+		if (!object.intelligent)
+			return true;
+
+		// Don't try killing already dead or non-targetable enemies.
+		if (!killEnemies || collidingItem->HitPoints <= 0 || collidingItem->HitPoints == NOT_TARGETABLE)
+			continue;
+
+		switch (object.damageType)
+		{
+		case DamageMode::Any:
+			// Normal enemies are killed by the vehicle.
+			DoDamage(collidingItem, INT_MAX);
+			DoLotsOfBlood(collidingItem->Pose.Position.x, collidingItem->Pose.Position.y, collidingItem->Pose.Position.z,
+				4, collidingItem->Pose.Orientation.y, collidingItem->RoomNumber, 16);
+			break;
+
+		case DamageMode::Explosion:
+			// Enemies which can be only exploded shatter to pieces.
+			SoundEffect(SFX_TR4_LARA_THUD, &collidingItem->Pose);
+			CreatureDie(collidingItem->Index, true, BODY_DO_EXPLOSION | BODY_NO_FLAME | BODY_NO_SHATTER_EFFECT);
+			break;
+		}
+
+		continue;
+	}
+
+	return false;
 }
 
 bool TestLaraPosition(const ObjectCollisionBounds& bounds, ItemInfo* item, ItemInfo* laraItem)

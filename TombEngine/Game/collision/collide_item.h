@@ -40,7 +40,7 @@ void GenericSphereBoxCollision(short itemNumber, ItemInfo* playerItem, Collision
 CollidedObjectData GetCollidedObjects(ItemInfo& collidingItem, bool onlyVisible, bool ignorePlayer, float customRadius = 0.0f, ObjectCollectionMode mode = ObjectCollectionMode::All);
 bool TestWithGlobalCollisionBounds(ItemInfo* item, ItemInfo* laraItem, CollisionInfo* coll);
 void TestForObjectOnLedge(ItemInfo* item, CollisionInfo* coll);
-bool TestVerticalRoomCollision(const ItemInfo& item, bool testFloor);
+bool TestMovingTrapCollision(ItemInfo& item, bool killEnemies);
 
 bool TestLaraPosition(const ObjectCollisionBounds& bounds, ItemInfo* item, ItemInfo* laraItem);
 bool AlignLaraPosition(const Vector3i& offset, ItemInfo* item, ItemInfo* laraItem);

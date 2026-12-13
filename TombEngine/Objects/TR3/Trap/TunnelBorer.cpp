@@ -40,7 +40,7 @@ namespace TEN::Entities::Traps
 		int verticalVel = PropertyHandler::Get(item, PropName_VerticalVelocity, TUNNEL_BORER_DEFAULT_SPEED);
 
 		// Stop moving on collision with floor or ceiling.
-		if (TestVerticalRoomCollision(item, verticalVel >= 0))
+		if (TestMovingTrapCollision(item, verticalVel >= 0))
 		{
 			item.Status = ITEM_DEACTIVATED;
 			StopSoundEffect(SFX_TR4_ROLLING_BALL);

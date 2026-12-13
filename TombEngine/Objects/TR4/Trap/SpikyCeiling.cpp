@@ -41,7 +41,7 @@ namespace TEN::Entities::Traps
 		int verticalVel = item.ItemFlags[0];
 
 		// Stop moving on collision with floor or ceiling.
-		if (TestVerticalRoomCollision(item, verticalVel >= 0))
+		if (TestMovingTrapCollision(item, verticalVel >= 0))
 		{
 			item.Status = ITEM_DEACTIVATED;
 			StopSoundEffect(SFX_TR4_ROLLING_BALL);
