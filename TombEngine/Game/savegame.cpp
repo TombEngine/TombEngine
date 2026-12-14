@@ -2777,6 +2777,7 @@ static void ParseLevel(const Save::SaveGame* s, bool hubMode)
 			item->RoomNumber = savedItem->room_number();
 			item->Floor = savedItem->floor();
 			item->BoxNumber = savedItem->box_number();
+			item->Parenting = {};
 			continue;
 		}
 
@@ -2786,6 +2787,7 @@ static void ParseLevel(const Save::SaveGame* s, bool hubMode)
 			item->RoomNumber = savedItem->room_number();
 			item->Floor = savedItem->floor();
 			item->BoxNumber = savedItem->box_number();
+			item->Parenting = {};
 			continue;
 		}
 

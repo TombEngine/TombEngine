@@ -193,6 +193,7 @@ GameStatus GamePhase(bool insideMenu)
 	// are processed correctly.
 	UpdateAllItems();
 	UpdateLara(LaraItem, isTitle);
+	TEN::Parenting::Update();
 	g_GameScriptEntities->TestCollidingObjects();
 
 	// Smash shatters and clear stopper flags under them.

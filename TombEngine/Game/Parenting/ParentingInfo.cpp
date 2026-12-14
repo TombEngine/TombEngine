@@ -162,13 +162,24 @@ void ParentingInfo::Update(ItemInfo& item)
     if (PrevPose == parent->Pose)
         return;
 
+    auto deltaOrient = parent->Pose.Orientation - PrevPose.Orientation;
+
     // Compute the parent's relative rigid motion between frames in world space.
+    // SimpleMath uses row vectors, so the delta rotation is inverse(prev) * new.
     auto prevRotMatrix = PrevPose.Orientation.ToRotationMatrix();
     auto newRotMatrix = parent->Pose.Orientation.ToRotationMatrix();
-    auto deltaRotMatrix = newRotMatrix * prevRotMatrix.Invert();
+    auto deltaRotMatrix = prevRotMatrix.Invert() * newRotMatrix;
 
     // Propagate the parent's motion onto the child's current pose.
-    item.Pose.Orientation = EulerAngles(deltaRotMatrix * item.Pose.Orientation.ToRotationMatrix());
+    if (deltaOrient.x == 0 && deltaOrient.z == 0)
+    {
+        // Only yaw changed. Apply it directly to avoid Euler round-trip drift.
+        item.Pose.Orientation.y += deltaOrient.y;
+    }
+    else
+    {
+        item.Pose.Orientation = EulerAngles(item.Pose.Orientation.ToRotationMatrix() * deltaRotMatrix);
+    }
 
     auto relOffset = (item.Pose.Position - PrevPose.Position).ToVector3();
     item.Pose.Position = parent->Pose.Position + Vector3i(Vector3::Transform(relOffset, deltaRotMatrix));

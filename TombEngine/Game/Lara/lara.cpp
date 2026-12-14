@@ -742,9 +742,6 @@ void UpdateLara(ItemInfo* item, bool isTitle)
 	if (isTitle)
 		ActionMap = actionMap;
 
-	// Apply parenting after all controls so it is not overwritten.
-	TEN::Parenting::Update();
-
 	// Update player animations.
 	g_Renderer.UpdateLaraAnimations(true);
 
