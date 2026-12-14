@@ -44,6 +44,17 @@ endif()
 # Exported symbols give function names to the stack trace of the crash handler.
 target_link_options(TombEngine PRIVATE "$<$<PLATFORM_ID:Linux>:-rdynamic>")
 
+# Title level written when a game has none. The Visual Studio project embeds it as a resource; here it is compiled in as
+# an array, which PlatformUtils.h declares.
+set(TEN_TITLE_LEVEL_FILE "${TEN_PROJECT_DIR}/Resources/title.bin")
+set(TEN_TITLE_LEVEL_SOURCE "${CMAKE_CURRENT_BINARY_DIR}/Generated/TitleLevel.cpp")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${TEN_TITLE_LEVEL_FILE}")
+file(READ "${TEN_TITLE_LEVEL_FILE}" TEN_TITLE_LEVEL_HEX HEX)
+string(REGEX REPLACE "(..)" "0x\\1," TEN_TITLE_LEVEL_BYTES "${TEN_TITLE_LEVEL_HEX}")
+file(CONFIGURE OUTPUT "${TEN_TITLE_LEVEL_SOURCE}" CONTENT "namespace TEN::Platform\n{\n\textern const unsigned char TITLE_LEVEL_DATA[] = { @TEN_TITLE_LEVEL_BYTES@ };\n\textern const unsigned int  TITLE_LEVEL_SIZE   = sizeof(TITLE_LEVEL_DATA);\n}\n" @ONLY)
+target_sources(TombEngine PRIVATE "${TEN_TITLE_LEVEL_SOURCE}")
+set_source_files_properties("${TEN_TITLE_LEVEL_SOURCE}" PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+
 FetchContent_Declare(SDL3
     GIT_REPOSITORY https://github.com/libsdl-org/SDL.git
     GIT_TAG release-3.4.18

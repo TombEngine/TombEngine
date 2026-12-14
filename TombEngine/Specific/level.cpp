@@ -31,6 +31,7 @@
 #include "Specific/EngineMain.h"
 #include "Specific/Input/Input.h"
 #include "Specific/trutils.h"
+#include "version.h"
 
 using namespace TEN::Physics;
 using TEN::Renderer::g_Renderer;
@@ -1550,19 +1551,9 @@ bool LoadLevel(const std::string& path, bool partial)
 		{
 			TENLog("Level compiler version: " + std::to_string(version[0]) + "." + std::to_string(version[1]) + "." + std::to_string(version[2]), LogLevel::Info);
 
-			// Check if level version is higher than engine version
-			auto assemblyVersion = g_Platform->GetProductOrFileVersion(true);
-			for (int i = 0; i < assemblyVersion.size(); i++)
-			{
-				if (i >= 3)
-					break; // Don't compare revision number.
-
-				if (assemblyVersion[i] != version[i])
-				{
-					TENLog("Level version is different from TEN version.", LogLevel::Warning);
-					break;
-				}
-			}
+			// Compare with the engine version, except the revision number.
+			if (version[0] != TEN_MAJOR_VERSION || version[1] != TEN_MINOR_VERSION || version[2] != TEN_BUILD_NUMBER)
+				TENLog("Level version is different from TEN version.", LogLevel::Warning);
 		}
 
 		// Check system name hash and reset it if it's valid (because we use build & play feature only once)

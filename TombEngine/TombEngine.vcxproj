@@ -880,6 +880,7 @@
     <ClInclude Include="Specific\Platform\ISubsystem.h" />
     <ClInclude Include="Specific\Platform\LinuxSubsystem.h" />
     <ClInclude Include="Specific\Platform\MacOSSubsystem.h" />
+    <ClInclude Include="Specific\Platform\PlatformUtils.h" />
     <ClInclude Include="Specific\Platform\WindowsSubsystem.h" />
     <ClInclude Include="Specific\Structures\RGBAColor8Byte.h" />
     <ClInclude Include="Specific\Serialization\Flatbuffers.h" />
@@ -1468,6 +1469,7 @@
     <ClCompile Include="Specific\Parallel.cpp" />
     <ClCompile Include="Specific\Platform\LinuxSubsystem.cpp" />
     <ClCompile Include="Specific\Platform\MacOSSubsystem.cpp" />
+    <ClCompile Include="Specific\Platform\PlatformUtils.cpp" />
     <ClCompile Include="Specific\Platform\WindowsSubsystem.cpp" />
     <ClCompile Include="Specific\Screenshot.cpp" />
     <ClCompile Include="Specific\Structures\RGBAColor8Byte.cpp" />

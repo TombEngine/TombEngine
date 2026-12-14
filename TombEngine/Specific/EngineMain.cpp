@@ -22,6 +22,7 @@
 #include "Scripting/Include/ScriptInterfaceLevel.h"
 #include "Scripting/Internal/LanguageScript.h"
 #include "Video/Video.h"
+#include "version.h"
 
 using namespace TEN::Renderer;
 using namespace TEN::Input;
@@ -494,19 +495,7 @@ int main(int argc, char* argv[])
 		g_Platform->ConfigureConsole();
 	}
 
-	auto windowName = std::string("Starting Tomb Engine");
-
-	// Indicate version.
-	auto ver = g_Platform->GetProductOrFileVersion(false);
-
-	if (ver.size() == 4)
-	{
-		windowName = windowName + " version " +
-					 std::to_string(ver[0]) + "." +
-					 std::to_string(ver[1]) + "." +
-					 std::to_string(ver[2]) + "." +
-					 std::to_string(ver[3]);
-	}
+	auto windowName = std::string("Starting Tomb Engine version ") + TEN_VERSION_STRING;
 
 #ifdef PLATFORM_64BIT
 		windowName = windowName + " (64-bit)";

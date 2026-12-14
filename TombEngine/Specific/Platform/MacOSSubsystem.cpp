@@ -1,11 +1,10 @@
 #include "framework.h"
 #include "Specific/Platform/MacOSSubsystem.h"
 
+#include "Specific/Platform/PlatformUtils.h"
+
 #ifdef SDL_PLATFORM_MACOS
 
-#include <csignal>
-#include <filesystem>
-#include <fstream>
 #include <mach-o/dyld.h>
 
 namespace TEN::Platform
@@ -72,51 +71,9 @@ namespace TEN::Platform
 		return {};
 	}
 
-	std::vector<unsigned short> MacOSSubsystem::GetProductOrFileVersion(bool productVersion)
-	{
-		// Version info is not embedded in Mach-O binaries in the same way as PE files.
-		return {};
-	}
-
-	VideoMemoryInfo MacOSSubsystem::GetVideoMemoryInfo(const std::string& adapterName)
-	{
-		// Not reported yet.
-		return {};
-	}
-
 	void MacOSSubsystem::InstallCrashHandler()
 	{
-		static const auto handler = [](int sig)
-		{
-			const char* sigName = "Unknown signal";
-
-			switch (sig)
-			{
-			case SIGSEGV: sigName = "Segmentation fault (SIGSEGV)"; break;
-			case SIGABRT: sigName = "Abort (SIGABRT)"; break;
-			case SIGFPE:  sigName = "Floating-point exception (SIGFPE)"; break;
-			case SIGBUS:  sigName = "Bus error (SIGBUS)"; break;
-			case SIGILL:  sigName = "Illegal instruction (SIGILL)"; break;
-			}
-
-			auto errorMessage = "Unhandled signal: " + std::string(sigName) + ".";
-			TENLog(errorMessage, LogLevel::Error);
-
-			// Re-raise with default handler to produce a core dump.
-			signal(sig, SIG_DFL);
-			raise(sig);
-		};
-
-		struct sigaction sa = {};
-		sa.sa_handler = handler;
-		sigemptyset(&sa.sa_mask);
-		sa.sa_flags = SA_RESETHAND;
-
-		sigaction(SIGSEGV, &sa, nullptr);
-		sigaction(SIGABRT, &sa, nullptr);
-		sigaction(SIGFPE,  &sa, nullptr);
-		sigaction(SIGBUS,  &sa, nullptr);
-		sigaction(SIGILL,  &sa, nullptr);
+		InstallSignalHandlers();
 	}
 
 	void MacOSSubsystem::CheckPrerequisites()
@@ -151,31 +108,7 @@ namespace TEN::Platform
 
 	bool MacOSSubsystem::CreateDummyTitleLevel(const std::string& levelPath)
 	{
-		// Look for dummy.ten next to the executable.
-		auto exePath = GetBinaryPath(false);
-		auto dummyPath = std::filesystem::path(exePath) / "dummy.ten";
-
-		if (!std::filesystem::is_regular_file(dummyPath))
-		{
-			TENLog("Embedded title level file not found.", LogLevel::Error);
-			return false;
-		}
-
-		try
-		{
-			auto dir = std::filesystem::path(levelPath).parent_path();
-			if (!dir.empty())
-				std::filesystem::create_directories(dir);
-
-			std::filesystem::copy_file(dummyPath, levelPath, std::filesystem::copy_options::overwrite_existing);
-		}
-		catch (const std::exception& ex)
-		{
-			TENLog("Error while generating title level file: " + std::string(ex.what()), LogLevel::Error);
-			return false;
-		}
-
-		return true;
+		return WriteTitleLevel(levelPath, TITLE_LEVEL_DATA, TITLE_LEVEL_SIZE);
 	}
 
 	std::unique_ptr<ISubsystem> CreatePlatformSubsystem()

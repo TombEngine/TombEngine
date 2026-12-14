@@ -13,6 +13,7 @@
 #include <wrl/client.h>
 
 #include "Game/control/control.h"
+#include "Specific/Platform/PlatformUtils.h"
 #include "Specific/trutils.h"
 
 #include <imgui.h>
@@ -242,7 +243,7 @@ namespace TEN::Platform
 
 	void WindowsSubsystem::CheckVcRedist()
 	{
-		// Registry path where the VC++ 2015�2022 runtime stores its version info.
+		// Registry path where the VC++ 2015-2022 runtime stores its version info.
 		const char* redistKey =
 #if PLATFORM_64BIT
 			R"(SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64)";
@@ -444,66 +445,6 @@ namespace TEN::Platform
 		return memory;
 	}
 
-	std::vector<unsigned short> WindowsSubsystem::GetProductOrFileVersion(bool productVersion)
-	{
-		auto fileNameUtf8 = GetBinaryPath(true);
-		auto fileName = ToWString(fileNameUtf8);
-
-		DWORD dummy = 0;
-		DWORD size = GetFileVersionInfoSizeW(fileName.data(), &dummy);
-
-		if (size == 0)
-		{
-			TENLog("GetFileVersionInfoSizeW failed.", LogLevel::Error);
-			return {};
-		}
-
-		auto buffer = std::unique_ptr<unsigned char[]>(new unsigned char[size]);
-
-		// Load version info.
-		if (!GetFileVersionInfoW(fileName.data(), 0, size, buffer.get()))
-		{
-			TENLog("GetFileVersionInfoW failed.", LogLevel::Error);
-			return {};
-		}
-
-		VS_FIXEDFILEINFO* info = nullptr;
-		unsigned int infoSize = 0;
-
-		if (!VerQueryValueW(buffer.get(), L"\\", (void**)&info, &infoSize))
-		{
-			TENLog("VerQueryValueW failed.", LogLevel::Error);
-			return {};
-		}
-
-		if (infoSize != sizeof(VS_FIXEDFILEINFO))
-		{
-			TENLog("VerQueryValueW returned wrong size for VS_FIXEDFILEINFO.", LogLevel::Error);
-			return {};
-		}
-
-		if (productVersion)
-		{
-			return
-			{
-				HIWORD(info->dwProductVersionMS),
-				LOWORD(info->dwProductVersionMS),
-				HIWORD(info->dwProductVersionLS),
-				LOWORD(info->dwProductVersionLS)
-			};
-		}
-		else
-		{
-			return
-			{
-				HIWORD(info->dwFileVersionMS),
-				LOWORD(info->dwFileVersionMS),
-				HIWORD(info->dwFileVersionLS),
-				LOWORD(info->dwFileVersionLS)
-			};
-		}
-	}
-
 	std::unique_ptr<ISubsystem> CreatePlatformSubsystem()
 	{
 		// On Windows, return concrete WindowsSubsystem.
@@ -571,30 +512,7 @@ namespace TEN::Platform
 		void* pData = LockResource(hGlobal);
 		DWORD dwSize = SizeofResource(nullptr, hResource);
 
-		// Write resource data to file.
-		try
-		{
-			auto dir = std::filesystem::path(levelPath).parent_path();
-			if (!dir.empty())
-				std::filesystem::create_directories(dir);
-
-			auto outFile = std::ofstream(std::filesystem::path{levelPath}, std::ios::binary);
-			if (!outFile)
-				throw std::ios_base::failure("Failed to create title level file.");
-
-			outFile.write(reinterpret_cast<const char*>(pData), dwSize);
-			if (!outFile)
-				throw std::ios_base::failure("Failed to write to title level file.");
-
-			outFile.close();
-		}
-		catch (const std::exception& ex)
-		{
-			TENLog("Error while generating title level file: " + std::string(ex.what()), LogLevel::Error);
-			return false;
-		}
-
-		return true;
+		return WriteTitleLevel(levelPath, pData, dwSize);
 	}
 }
 
