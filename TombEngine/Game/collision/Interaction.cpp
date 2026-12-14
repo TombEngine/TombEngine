@@ -147,7 +147,7 @@ namespace TEN::Collision::Interaction
 			player.Control.HandStatus = HandStatus::Busy;
 			player.Context.InteractedItem = interactable.Index;
 			player.Context.WalkInteraction.IsComplete = false;
-			player.Context.WalkInteraction.TimeActive = 0;
+			player.Context.WalkInteraction.TimeActive = 1;
 			player.Context.WalkInteraction.Basis = basis;
 			player.Context.WalkInteraction.Routine = routine;
 			return;

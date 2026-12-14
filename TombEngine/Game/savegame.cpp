@@ -2759,17 +2759,19 @@ static void ParseLevel(const Save::SaveGame* s, bool hubMode)
 		auto* item = &g_Level.Items[i];
 		item->ObjectNumber = GAME_OBJECT_ID(savedItem->object_id());
 
-		if (item->ObjectNumber == GAME_OBJECT_ID::ID_NO_OBJECT)
-			continue;
-
-		const auto* object = &Objects[item->ObjectNumber];
-		
-		item->Name = savedItem->lua_name()->str();
+		// Clear item name in the name map for cases when the item was destroyed at runtime.
 		if (!item->Name.empty())
-			g_GameScriptEntities->AddName(item->Name, (short)i);
+			g_GameScriptEntities->RemoveName(item->Name);
 
 		// Clear callbacks in case some of the callbacks were removed in the runtime before saving the game.
 		item->Callbacks.fill({});
+
+		if (item->ObjectNumber == GAME_OBJECT_ID::ID_NO_OBJECT)
+			continue;
+
+		item->Name = savedItem->lua_name()->str();
+		if (!item->Name.empty())
+			g_GameScriptEntities->AddName(item->Name, (short)i);
 
 		auto itemCallbacks = savedItem->lua_callbacks();
 		if (itemCallbacks)
@@ -2795,6 +2797,7 @@ static void ParseLevel(const Save::SaveGame* s, bool hubMode)
 			item->RoomNumber = savedItem->room_number();
 			item->Floor = savedItem->floor();
 			item->BoxNumber = savedItem->box_number();
+			item->Parenting = {};
 			continue;
 		}
 
@@ -2804,6 +2807,7 @@ static void ParseLevel(const Save::SaveGame* s, bool hubMode)
 			item->RoomNumber = savedItem->room_number();
 			item->Floor = savedItem->floor();
 			item->BoxNumber = savedItem->box_number();
+			item->Parenting = {};
 			continue;
 		}
 
@@ -2927,7 +2931,7 @@ static void ParseLevel(const Save::SaveGame* s, bool hubMode)
 		}
 
 		// Creature data for intelligent items.
-		if (item->ObjectNumber != ID_LARA && item->Status == ITEM_ACTIVE && object->intelligent)
+		if (item->ObjectNumber != ID_LARA && item->Status == ITEM_ACTIVE && Objects[item->ObjectNumber].intelligent)
 		{
 			EnableEntityAI(i, true, false);
 
@@ -3125,6 +3129,17 @@ static void ParseLevel(const Save::SaveGame* s, bool hubMode)
 			item.Data = LadderObject((short)i);
 		}
 	}
+
+	// Sync parent poses now that all items have been restored.
+	for (int i = 0; i < (int)g_Level.Items.size(); i++)
+	{
+		auto& item = g_Level.Items[i];
+
+		if (auto* parent = item.Parenting.GetParent())
+			item.Parenting.PrevPose = parent->Pose;
+	}
+
+	TEN::Parenting::MarkDirty();
 
 	// Restore room item lists by array position: lists are bound to room slots, not room
 	// contents (see FlipRooms), and flipmaps were already reapplied above. Must be done after

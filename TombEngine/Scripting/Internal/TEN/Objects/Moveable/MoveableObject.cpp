@@ -427,6 +427,9 @@ void Moveable::SetPosition(const Vec3& pos, sol::optional<bool> updateRoom)
 // @treturn Vec3 World position.
 Vec3 Moveable::GetJointPos(int jointIndex, sol::optional<Vec3> offset) const
 {
+	if (!MeshExists(jointIndex))
+		return Vec3();
+
 	auto convertedOffset = offset.has_value() ? offset->ToVector3i() : Vector3i::Zero;
 	return Vec3(GetJointPosition(_moveable, jointIndex, convertedOffset));
 }
@@ -437,13 +440,10 @@ Vec3 Moveable::GetJointPos(int jointIndex, sol::optional<Vec3> offset) const
 // @treturn Rotation Moveable's joint rotation.
 Rotation Moveable::GetJointRot(int jointIndex) const
 {
-	auto point1 = GetJointPosition(_moveable, jointIndex);
-	auto point2 = GetJointPosition(_moveable, jointIndex, Vector3::Forward * BLOCK(1));
+	if (!MeshExists(jointIndex))
+		return Rotation();
 
-	auto normal = (point1 - point2).ToVector3();
-	normal.Normalize();
-
-	auto eulers = EulerAngles(normal);
+	auto eulers = EulerAngles(GetBoneOrientation(*_moveable, jointIndex, true));
 
 	return
 	{

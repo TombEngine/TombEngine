@@ -765,6 +765,8 @@ void InitializeItemArray(int totalItem)
 		FreeItemSlots.push_back(i);
 
 	RPickups.clear();
+
+	TEN::Parenting::Reset();
 }
 
 short SpawnItem(const ItemInfo& item, GAME_OBJECT_ID objectID)
