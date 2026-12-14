@@ -576,8 +576,19 @@ namespace TEN::Animation
 		return offset;
 	}
 
-	Quaternion GetBoneOrientation(const ItemInfo& item, int boneID)
+	Quaternion GetBoneOrientation(const ItemInfo& item, int boneID, bool worldSpace)
 	{
+		if (worldSpace)
+		{
+			auto scale = Vector3::Zero;
+			auto orient = Quaternion::Identity;
+			auto translation = Vector3::Zero;
+
+			auto world = GetJointMatrix(item, boneID);
+			world.Decompose(scale, orient, translation);
+			return orient;
+		}
+
 		auto pose = SkeletonPose{};
 		GetItemPose(item, pose);
 

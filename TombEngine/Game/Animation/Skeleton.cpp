@@ -399,8 +399,9 @@ namespace TEN::Animation
 		case LaraWeaponType::Flare:
 		case LaraWeaponType::Torch:
 		{
-			int leftFrameNumber = GetNormalizedArmAnimFrame(player.LeftArm.AnimObjectID, player.LeftArm.FrameNumber);
-			const auto& leftFrame = GetAnimData(player.LeftArm.AnimObjectID, player.LeftArm.AnimNumber).Frames[leftFrameNumber];
+			const auto& leftAnim = GetAnimData(player.LeftArm.AnimObjectID, player.LeftArm.AnimNumber);
+			int leftFrameNumber = std::clamp(GetNormalizedArmAnimFrame(player.LeftArm.AnimObjectID, player.LeftArm.FrameNumber), 0, (int)leftAnim.Frames.size() - 1);
+			const auto& leftFrame = leftAnim.Frames[leftFrameNumber];
 
 			// HACK: Mask head and torso when taking out flare.
 			int mask = MESH_BITS(LM_LINARM) | MESH_BITS(LM_LOUTARM) | MESH_BITS(LM_LHAND);

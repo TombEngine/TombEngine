@@ -157,6 +157,9 @@ namespace TEN::Collision::Los
 				{
 					auto obb = item->GetObb();
 
+					if (Vector3(obb.Extents).Length() <= EPSILON)
+						continue;
+
 					float boxHitDist = 0.0f;
 					if (!obb.Intersects(origin, dir, boxHitDist) || boxHitDist > los.Room.Distance)
 						continue;
