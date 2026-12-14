@@ -49,8 +49,9 @@ local function CaptureSnapshot()
     snap.postProcessTint = TEN.View.GetPostProcessTint()
 end
 
-LevelFuncs.Engine.RingInventory.RestoreSnapshot = function()
-    if not snap then return end
+-- Applies the captured view state without discarding it, so the snapshot can still be used when the inventory closes.
+LevelFuncs.Engine.RingInventory.ApplySnapshot = function()
+    if not snap or snap.fov == nil then return false end
 
     -- Reset post-process and camera settings
     TEN.View.SetDOF(snap.dofMode, snap.dofFocusDistance, snap.dofRange, snap.dofStrength)
@@ -58,6 +59,12 @@ LevelFuncs.Engine.RingInventory.RestoreSnapshot = function()
     TEN.View.SetRoll(snap.roll)
     TEN.View.SetPostProcess(snap.postProcessMode, snap.postProcessStrength)
     TEN.View.SetPostProcessTint(snap.postProcessTint)
+
+    return true
+end
+
+LevelFuncs.Engine.RingInventory.RestoreSnapshot = function()
+    LevelFuncs.Engine.RingInventory.ApplySnapshot()
 
     snap = {}
 
