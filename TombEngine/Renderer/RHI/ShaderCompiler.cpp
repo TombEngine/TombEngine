@@ -6,7 +6,16 @@
 #include <d3dcompiler.h>
 #endif
 
+// Outside Windows, the WinAdapter.h of DXC declares BOOL as bool, while bass.h of the precompiled header declares it as
+// int; DXC gets its own name for it.
+#ifndef SDL_PLATFORM_WIN32
+#define BOOL DXC_BOOL
+#endif
 #include <dxc/dxcapi.h>
+#ifndef SDL_PLATFORM_WIN32
+#undef BOOL
+#endif
+
 #include <spirv-cross/spirv_glsl.hpp>
 #include <spirv-cross/spirv_msl.hpp>
 

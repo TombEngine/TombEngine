@@ -8,6 +8,12 @@
 #define STB_IMAGE_IMPLEMENTATION
 #define STBI_ONLY_JPEG
 #define STBI_NO_STDIO
+
+// GCC debug builds cannot inline the SSE2 shifts of stb_image with immediate arguments.
+#if defined(__GNUC__) && !defined(__clang__) && defined(_DEBUG)
+#define STBI_NO_SIMD
+#endif
+
 #include <stb/stb_image.h>
 
 using namespace TEN::Renderer::RHI;

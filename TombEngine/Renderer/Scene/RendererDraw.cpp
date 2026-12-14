@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <filesystem>
 
 #include "Game/Animation/Animation.h"
 #include "Game/camera.h"
