@@ -585,6 +585,9 @@ namespace TEN::Input::Modern
 	// Share of the camera ray left after last tick's clip.
 	static float CameraClipRatio = 1.0f;
 
+	// Ticks since the right stick or mouse last turned the camera while the player rides a vehicle.
+	static int CameraIdleTicks = 0;
+
 	// OrbitCamera() ran this tick.
 	static bool IsOrbitCameraRun = false;
 
@@ -972,6 +975,36 @@ namespace TEN::Input::Modern
 		}
 	}
 
+	// Turns the orbit azimuth toward the heading of the vehicle the player rides, offset by the angle the vehicle sets for the camera.
+	// It waits until the right stick and mouse have left the camera alone for a while, and a direction is held. The UPV is skipped,
+	// because it is steered relative to the camera.
+	static void ApplyVehicleCameraAssist(const ItemInfo& item, bool isCameraTurned)
+	{
+		constexpr auto ALIGN_DELAY		= FPS * 2;
+		constexpr auto ALIGN_LERP_ALPHA = 0.075f;
+
+		const auto& player = GetLaraInfo(item);
+		if (player.Context.Vehicle == NO_VALUE)
+		{
+			// Boarding starts with the vehicle in charge of the camera.
+			CameraIdleTicks = ALIGN_DELAY;
+			return;
+		}
+
+		CameraIdleTicks = isCameraTurned ? 0 : std::min(CameraIdleTicks + 1, ALIGN_DELAY);
+
+		if (g_Level.Items[player.Context.Vehicle].ObjectNumber == ID_UPV)
+			return;
+
+		bool isDirectionHeld = (GetHeldMoveAxis() != Vector2::Zero || IsHeld(In::Accelerate) || IsHeld(In::Reverse) || IsHeld(In::Left) || IsHeld(In::Right));
+		if (CameraIdleTicks < ALIGN_DELAY || !isDirectionHeld)
+			return;
+
+		short targetAzimuth = (short)(item.Pose.Orientation.y + Camera.targetAngle);
+		short deltaAngle = Geometry::GetShortestAngle(CameraAzimuth, targetAzimuth);
+		CameraAzimuth = (short)(CameraAzimuth + (short)(deltaAngle * ALIGN_LERP_ALPHA));
+	}
+
 	// Turns the orbit angles with the right stick and mouse. Used in place of DoThumbstickCamera().
 	static void UpdateCameraOrient()
 	{
@@ -995,6 +1028,7 @@ namespace TEN::Input::Modern
 			Vector2i::Zero;
 
 		ApplyCameraAssist(*LaraItem);
+		ApplyVehicleCameraAssist(*LaraItem, (turn != Vector2i::Zero));
 
 		Camera.actualAngle = CameraAzimuth;
 		Camera.actualElevation += (CameraAltitude - Camera.actualElevation) / 2;
