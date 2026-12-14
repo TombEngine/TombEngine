@@ -116,7 +116,7 @@ namespace TEN::Renderer
 		int userKeyID = g_Bindings.GetBoundKeyID(customProfileID, actionID);
 
 		// Remastered controls: a vehicle direction without a key shows its General action's key. -- divezzi, 14.12.26
-		if (defaultKeyID == KEY_UNASSIGNED && userKeyID == KEY_UNASSIGNED)
+		if (userKeyID == KEY_UNASSIGNED && (defaultKeyID == KEY_UNASSIGNED || g_Bindings.TestConflict(actionID, defaultProfileID)))
 		{
 			auto followActionID = GetRemasteredFollowActionID(actionID);
 			defaultKeyID = g_Bindings.GetBoundKeyID(defaultProfileID, followActionID);

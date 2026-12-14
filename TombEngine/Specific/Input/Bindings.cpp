@@ -394,7 +394,7 @@ namespace TEN::Input
 		int userKeyID = GetBoundKeyID(customProfileID, actionID);
 
 		// Remastered controls: a vehicle direction without a key names its General action's key. -- divezzi, 14.12.26
-		if (defaultKeyID == KEY_UNASSIGNED && userKeyID == KEY_UNASSIGNED)
+		if (userKeyID == KEY_UNASSIGNED && (defaultKeyID == KEY_UNASSIGNED || TestConflict(actionID, defaultProfileID)))
 		{
 			auto followActionID = GetRemasteredFollowActionID(actionID);
 			defaultKeyID = GetBoundKeyID(defaultProfileID, followActionID);

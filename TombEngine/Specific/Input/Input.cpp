@@ -499,6 +499,13 @@ namespace TEN::Input
 			}
 		}
 
+		// Remastered controls fix: without it, a gamepad default key still works after its vehicle row goes back to following. -- divezzi, 14.12.26
+		for (auto actionID : { In::Accelerate, In::Reverse })
+		{
+			if (g_Bindings.GetBoundKeyID(customProfileID, actionID) == KEY_UNASSIGNED)
+				g_Bindings.SetConflict(actionID, true, defaultProfileID);
+		}
+
 		// Remastered controls: the vehicle gun action is in no group, so it is marked here. -- divezzi, 14.12.26
 		bool isVehicleFireRebound = (g_Bindings.GetBoundKeyID(customProfileID, In::VehicleFire) != KEY_UNASSIGNED);
 		g_Bindings.SetConflict(In::VehicleFire, isVehicleFireRebound, defaultProfileID);
