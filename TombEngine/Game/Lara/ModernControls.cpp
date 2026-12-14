@@ -66,6 +66,7 @@ namespace TEN::Input::Modern
 
 	// Grab and weapon button: Fire under Remastered controls, Action under Classic controls.
 	// A script clear of Action holds it off, and a script push of Action presses it.
+	// After Roll lets go of a monkey swing, Fire is ignored until it is released.
 	bool IsGrabHeld()
 	{
 		if (!g_Configuration.IsUsingRemasteredControls())
@@ -77,7 +78,7 @@ namespace TEN::Input::Modern
 		if (IsPushed(In::Action))
 			return true;
 
-		return IsHeld(In::Fire);
+		return (IsHeld(In::Fire) && !GetLaraInfo(*LaraItem).Control.Modern.IsGrabBlocked);
 	}
 
 	// Vehicle gun button: Action under Remastered controls, where Accelerate and Fire share the gamepad's right trigger.
@@ -272,12 +273,8 @@ namespace TEN::Input::Modern
 		return (player.LeftArm.Locked || player.RightArm.Locked);
 	}
 
-	// Hanging, shimmying, monkey swing, ladder, rope and pole states.
-	static bool DoesInputOwnGrip(const ItemInfo& item)
+	static bool IsMonkeySwingState(const ItemInfo& item)
 	{
-		if (!g_Configuration.IsUsingRemasteredControls())
-			return false;
-
 		switch (item.Animation.ActiveState)
 		{
 		case LS_MONKEY_IDLE:
@@ -288,6 +285,24 @@ namespace TEN::Input::Modern
 		case LS_MONKEY_TURN_180:
 		case LS_MONKEY_SHIMMY_LEFT:
 		case LS_MONKEY_SHIMMY_RIGHT:
+			return true;
+
+		default:
+			return false;
+		}
+	}
+
+	// Hanging, shimmying, monkey swing, ladder, rope and pole states.
+	static bool DoesInputOwnGrip(const ItemInfo& item)
+	{
+		if (!g_Configuration.IsUsingRemasteredControls())
+			return false;
+
+		if (IsMonkeySwingState(item))
+			return true;
+
+		switch (item.Animation.ActiveState)
+		{
 		case LS_HANG:
 		case LS_SHIMMY_LEFT:
 		case LS_SHIMMY_RIGHT:
@@ -1392,6 +1407,10 @@ namespace TEN::Input::Modern
 
 		auto& player = GetLaraInfo(item);
 
+		// Releasing Fire ends the block that Roll sets when it lets go of a monkey swing.
+		if (!IsHeld(In::Fire))
+			player.Control.Modern.IsGrabBlocked = false;
+
 		ResetClearedLatches(item);
 		UpdateSprintToggle(item, input);
 
@@ -1446,6 +1465,10 @@ namespace TEN::Input::Modern
 		if (DoesInputOwnGrip(item))
 		{
 			input.Action = IsGripHeld(input.Roll);
+
+			// Roll lets go of a monkey swing, and Fire is ignored until it is released so she does not grab the ceiling again.
+			if (input.Roll && IsMonkeySwingState(item))
+				player.Control.Modern.IsGrabBlocked = true;
 
 			if (item.Animation.ActiveState != LS_ROPE_UP)
 				input.Roll = false;

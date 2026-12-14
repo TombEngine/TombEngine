@@ -1219,6 +1219,7 @@ struct ModernControlData
 	bool WasInVehicle			= false;
 	bool IsDrawToggled			= false;
 	bool IsJumpRollSpent		= false;
+	bool IsGrabBlocked			= false;
 
 	int HeadingTurnSign = 0;
 
