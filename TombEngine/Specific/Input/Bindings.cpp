@@ -129,6 +129,7 @@ namespace TEN::Input
 		{ In::Slower,         SDL_SCANCODE_RSHIFT },
 		{ In::Brake,          SDL_SCANCODE_RCTRL },
 		{ In::Fire,           MK_LCLICK },
+		{ In::VehicleFire,    SDL_SCANCODE_E },
 
 		{ In::Flare,          SDL_SCANCODE_COMMA },
 		{ In::SmallMedipack,  SDL_SCANCODE_MINUS },
@@ -177,6 +178,7 @@ namespace TEN::Input
 		{ In::Slower,         GK_LSTICK_Y_POS },
 		{ In::Brake,          GK_EAST },
 		{ In::Fire,           GK_RTRIGGER_POS },
+		{ In::VehicleFire,    GK_SOUTH },
 
 		{ In::Flare,          KEY_UNASSIGNED },
 		{ In::SmallMedipack,  KEY_UNASSIGNED },

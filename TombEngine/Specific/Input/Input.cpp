@@ -498,6 +498,10 @@ namespace TEN::Input
 					g_Bindings.SetConflict(actionID, true, defaultProfileID);
 			}
 		}
+
+		// Remastered controls: the vehicle gun action is in no group, so it is marked here. -- divezzi, 14.12.26
+		bool isVehicleFireRebound = (g_Bindings.GetBoundKeyID(customProfileID, In::VehicleFire) != KEY_UNASSIGNED);
+		g_Bindings.SetConflict(In::VehicleFire, isVehicleFireRebound, defaultProfileID);
 	}
 
 	void DefaultConflict()
@@ -667,7 +671,9 @@ namespace TEN::Input
 	// Owned shortcut buttons and the modifier button are hidden from their normal actions. Raw events are not.
 	static bool IsRemasteredShortcutKey(int keyID, ActionID actionID)
 	{
-		if (!g_Configuration.IsUsingRemasteredControls() || keyID == KEY_UNASSIGNED || (int)actionID >= (int)In::MenuUp)
+		// Remastered controls fix: the vehicle gun action sits after the raw events in ActionID, but its button is hidden like Action's. -- divezzi, 14.12.26
+		bool isRawEvent = ((int)actionID >= (int)In::MenuUp && actionID != In::VehicleFire);
+		if (!g_Configuration.IsUsingRemasteredControls() || keyID == KEY_UNASSIGNED || isRawEvent)
 			return false;
 
 		if (keyID == ShortcutModifierKeyID)

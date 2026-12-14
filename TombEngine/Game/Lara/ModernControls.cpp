@@ -86,7 +86,7 @@ namespace TEN::Input::Modern
 		return (LaraItem != nullptr && GetLaraInfo(*LaraItem).Context.Vehicle != NO_VALUE);
 	}
 
-	// Vehicle gun button: Action under Remastered controls, where Accelerate and Fire share the gamepad's right trigger.
+	// Vehicle gun button: its own action under Remastered controls, where Accelerate and Fire share the gamepad's right trigger.
 	// Fire under Classic controls. A script clear of Fire holds it off, and a script push of Fire presses it.
 	bool IsVehicleFireHeld()
 	{
@@ -99,7 +99,7 @@ namespace TEN::Input::Modern
 		if (IsPushed(In::Fire))
 			return true;
 
-		return IsHeld(In::Action);
+		return IsHeld(In::VehicleFire);
 	}
 
 	static bool IsRemasteredKeyboardInput()

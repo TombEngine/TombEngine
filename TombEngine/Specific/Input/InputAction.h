@@ -133,6 +133,9 @@ namespace TEN::Input
 		VehicleLeft,
 		VehicleRight,
 
+		// Remastered controls: vehicle gun button, kept apart from the on-foot Action.
+		VehicleFire,
+
 		Count
 	} In;
 
