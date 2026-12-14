@@ -1,7 +1,9 @@
 #include "framework.h"
 #include "Renderer/RHI/Test/RHITest.h"
 
+#include "Game/debug/debug.h"
 #include "Renderer/RHI/RHIDevice.h"
+#include "Renderer/RHI/ShaderCache.h"
 #include "Renderer/RHI/ShaderLibrary.h"
 #include "Renderer/RHI/TextureCapture.h"
 
@@ -70,7 +72,7 @@ namespace TEN::Renderer::RHI
     }
 
     // Instance data is a second vertex buffer advancing per instance; the shaders read attributes by location.
-    static bool CreateTestPipeline(IDevice& device, TestResources& resources, const std::string& shaderDirectory)
+    static bool CreateTestPipeline(IDevice& device, TestResources& resources, const std::filesystem::path& shaderDirectory)
     {
         resources.VertexShader = LoadShader(device, shaderDirectory, "RHITest", "VS");
         resources.PixelShader = LoadShader(device, shaderDirectory, "RHITest", "PS");
@@ -275,8 +277,13 @@ namespace TEN::Renderer::RHI
         SDL_GetWindowSizeInPixels(window, &width, &height);
 
         auto resources = TestResources{};
-        auto shaderDirectory = gameDirectory + "Shaders/Bin";
-        if (!CreateTestPipeline(*device, resources, shaderDirectory) || !CreateTestResources(*device, resources, width, height))
+        // The shaders of the device format are compiled first when the cache lacks them.
+        auto shaderJob = ShaderCacheJob{};
+        shaderJob.Desc = CreateShaderCacheDesc(gameDirectory, device->GetShaderFormat(), TEN::Debug::DEBUG_BUILD);
+        if (!FindStaleShaders(shaderJob) || !CompileStaleShaders(shaderJob, std::max(1, (int)std::thread::hardware_concurrency())))
+            return false;
+
+        if (!CreateTestPipeline(*device, resources, shaderJob.Desc.CacheDirectory) || !CreateTestResources(*device, resources, width, height))
         {
             TENLog("RHI test: resource creation failed.", LogLevel::Error);
             return false;

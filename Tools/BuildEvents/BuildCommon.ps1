@@ -15,25 +15,28 @@ function Get-TargetDirectory([string]$buildDir, [string]$platform)
     return Join-Path (Join-Path $buildDir "Bin") $platformName
 }
 
-# Folder of the prebuilt native libraries inside each Libs/<Library> folder.
-function Get-LibraryDirectoryName([string]$platform)
+# Folders of the prebuilt native libraries inside each Libs/<Library> folder. Linux libraries are either shared by
+# every architecture in linux or built for one in linux/<architecture>.
+function Get-LibraryDirectoryNames([string]$platform)
 {
     if ($IsLinux)
     {
-        return "linux"
+        $architecture = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture
+        $architectureName = if ($architecture -eq [Runtime.InteropServices.Architecture]::Arm64) { "aarch64" } else { "x86_64" }
+        return @("linux", "linux/$architectureName")
     }
 
     if ($IsMacOS)
     {
-        return "macos"
+        return @("macos")
     }
 
     if ($platform -eq "Win32")
     {
-        return "x86"
+        return @("x86")
     }
 
-    return $platform
+    return @($platform)
 }
 
 # Copies the files matching the filter that are missing or older in the destination, like xcopy /D.

@@ -85,12 +85,15 @@ float4x4 BlendBones(TEN_RAW_BUFFER_TYPE(BoneTransform) bones, uint boneOffset, u
             blendedQuaternion += q * boneWeights[i];
         }
 
+        // The bone is loaded into a variable first: DXC 1.10 compiles a row swizzle of a templated byte address
+        // load to one load replicated into every component.
+        float4x4 firstBone = TEN_LOAD_RAW(BoneTransform, bones, boneOffset + boneIndices.x).Transform;
         float3x3 rotation = QuaternionToRotationMatrix(normalize(blendedQuaternion));
         return float4x4(
             float4(rotation[0], 0.0f),
             float4(rotation[1], 0.0f),
             float4(rotation[2], 0.0f),
-            float4(TEN_LOAD_RAW(BoneTransform, bones, boneOffset + boneIndices.x).Transform[3].xyz, 1.0f));
+            float4(firstBone[3].xyz, 1.0f));
     }
 
     // Full skinning: the weights are renormalized, with a fallback to the first bone for unweighted vertices.

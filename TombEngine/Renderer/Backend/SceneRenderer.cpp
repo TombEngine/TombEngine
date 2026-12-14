@@ -21,6 +21,7 @@
 #include "Renderer/Structures/RendererSortableObject.h"
 #include "Renderer/Structures/RendererSprite.h"
 #include "Renderer/Structures/RendererSpriteToDraw.h"
+#include "Renderer/UI/ShaderCompileWindow.h"
 #include "Scripting/Include/Flow/ScriptInterfaceFlowHandler.h"
 #include "Scripting/Include/ScriptInterfaceLevel.h"
 #include "Specific/Benchmark.h"
@@ -75,7 +76,6 @@ namespace TEN::Renderer::Backend
             return false;
 
         _window = window;
-        _shaderDirectory = gameDirectory + "Shaders/Bin";
         // Sampling the depth buffer is avoided on D3D11, where some GPUs decompress it at each transition (Intel).
         _isNativeDepthPrepassSupported = _device->GetBackend() != GraphicsApi::Direct3D11 &&
             _device->SupportsTextureFormat(PixelFormat::D32Float, TextureType::Texture2D,
@@ -92,7 +92,7 @@ namespace TEN::Renderer::Backend
         SetVsyncEnabled(_isVsyncEnabled);
         _uploadRing.Initialize(*_device, UPLOAD_RING_INITIAL_SIZE);
         _targetPool.Initialize(*_device);
-        if (!CreatePipelines())
+        if (!UpdateShaderCache(gameDirectory) || !CreatePipelines())
         {
             TENLog("Scene renderer: pipeline creation failed.", LogLevel::Error);
             Shutdown();
@@ -113,6 +113,9 @@ namespace TEN::Renderer::Backend
     {
         if (_device == nullptr)
             return;
+
+        JoinShaderReload();
+        _shaderReloadState = ShaderReloadState::Idle;
 
         _device->WaitIdle();
         _readback.Poll(*_device, true);
@@ -390,52 +393,85 @@ namespace TEN::Renderer::Backend
             pipeline = nullptr;
     }
 
-    // Shader sources of a development checkout, searched from the executable directory upwards.
-    static std::filesystem::path FindShaderSourceDirectory()
+    // Compiles the shaders of the device format that are missing from the cache or older than their sources, showing
+    // a progress window meanwhile. Returns false when any shader fails to compile.
+    bool SceneRenderer::UpdateShaderCache(const std::string& gameDirectory)
     {
-        constexpr auto SEARCH_DEPTH_MAX = 6;
+        _shaderCache = CreateShaderCacheDesc(gameDirectory, _device->GetShaderFormat(), DEBUG_BUILD);
+        _shaderDirectory = _shaderCache.CacheDirectory;
 
-        const char* basePath = SDL_GetBasePath();
-        if (basePath == nullptr)
-            return {};
+        auto job = ShaderCacheJob{};
+        job.Desc = _shaderCache;
+        if (!FindStaleShaders(job))
+            return false;
 
-        auto directory = std::filesystem::path(basePath);
-        for (int i = 0; i < SEARCH_DEPTH_MAX && !directory.empty(); i++)
-        {
-            auto candidate = directory / "TombEngine" / "Shaders";
-            if (std::filesystem::exists(candidate / "CompileShaders.ps1"))
-                return candidate;
+        if (job.Variants.empty())
+            return true;
 
-            directory = directory.parent_path();
-        }
-
-        return {};
+        TENLog(fmt::format("Scene renderer: compiling {} {} shaders.", job.Variants.size(), GetShaderFormatName(_shaderCache.Format)), LogLevel::Info);
+        auto startTime = std::chrono::steady_clock::now();
+        bool isCompiled = CompileShadersWithProgressWindow(job);
+        auto seconds = std::chrono::duration<float>(std::chrono::steady_clock::now() - startTime).count();
+        TENLog(fmt::format("Scene renderer: shader compilation {} in {:.1f} s.", isCompiled ? "finished" : "failed", seconds),
+               isCompiled ? LogLevel::Info : LogLevel::Error);
+        return isCompiled;
     }
 
-    // Development builds only: recompiles the changed shader sources with the build script, then recreates every
-    // shader and pipeline. The previous shaders stay in use when compilation fails.
-    void SceneRenderer::ReloadShaders()
+    // Worker thread of the reload: compiles the stale shaders with half of the cores, so the game keeps running.
+    void SceneRenderer::CompileReloadedShaders()
     {
-        if (!DEBUG_BUILD || _device == nullptr)
-            return;
-
-        auto sourceDirectory = FindShaderSourceDirectory();
-        if (sourceDirectory.empty())
+        auto job = ShaderCacheJob{};
+        job.Desc = _shaderCache;
+        if (!FindStaleShaders(job))
         {
-            TENLog("Scene renderer: shader sources not found, reload skipped.", LogLevel::Warning);
+            _shaderReloadState = ShaderReloadState::Failed;
             return;
         }
 
-        // Compilation runs before the frame lock is taken, so the game keeps rendering with the old shaders meanwhile.
-        auto command = "powershell -ExecutionPolicy Bypass -File \"" + (sourceDirectory / "CompileShaders.ps1").string() +
-                       "\" -OutputDir \"" + _shaderDirectory + "\" -DebugInfo";
-        if (std::system(command.c_str()) != 0)
+        if (job.Variants.empty())
+        {
+            TENLog("Scene renderer: shaders are up to date.", LogLevel::Info);
+            _shaderReloadState = ShaderReloadState::Idle;
+            return;
+        }
+
+        TENLog(fmt::format("Scene renderer: recompiling {} shaders.", job.Variants.size()), LogLevel::Info);
+        int threadCount = std::max(1, (int)std::thread::hardware_concurrency() / 2);
+        _shaderReloadState = CompileStaleShaders(job, threadCount) ? ShaderReloadState::Compiled : ShaderReloadState::Failed;
+    }
+
+    void SceneRenderer::JoinShaderReload()
+    {
+        if (_shaderReloadThread.joinable())
+            _shaderReloadThread.join();
+    }
+
+    void SceneRenderer::ReloadShaders()
+    {
+        if (_device == nullptr || _shaderReloadState != ShaderReloadState::Idle)
+            return;
+
+        JoinShaderReload();
+        _shaderReloadState = ShaderReloadState::Compiling;
+        _shaderReloadThread = std::thread([this]() { CompileReloadedShaders(); });
+    }
+
+    // Called by the game thread at the start of each frame: once the worker has compiled the shaders, every shader
+    // and pipeline is recreated. No frame may be in flight meanwhile.
+    void SceneRenderer::UpdateShaderReload()
+    {
+        auto state = _shaderReloadState.load();
+        if (state == ShaderReloadState::Idle || state == ShaderReloadState::Compiling)
+            return;
+
+        JoinShaderReload();
+        _shaderReloadState = ShaderReloadState::Idle;
+        if (state == ShaderReloadState::Failed)
         {
             TENLog("Scene renderer: shader compilation failed, previous shaders kept.", LogLevel::Error);
             return;
         }
 
-        // No frame may be in flight while shaders and pipelines are destroyed and recreated.
         auto lock = std::lock_guard<std::mutex>(_frameMutex);
         _device->WaitIdle();
         ClearPipelineCaches();
@@ -2978,7 +3014,11 @@ namespace TEN::Renderer::Backend
     // in FinishFrame. The view and environment are only referenced during the call.
     void SceneRenderer::RenderFrame(const RenderView& view, const FrameEnvironment& environment)
     {
-        if (_device == nullptr || !_isLevelLoaded)
+        if (_device == nullptr)
+            return;
+
+        UpdateShaderReload();
+        if (!_isLevelLoaded)
             return;
 
         int width = _windowWidth;

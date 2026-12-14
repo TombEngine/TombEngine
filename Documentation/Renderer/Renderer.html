@@ -218,7 +218,7 @@ svg #arrowhead path { fill: var(--muted); }
     <tr><td><code>Renderer/UI</code></td><td>Menus, inventory, strings, 2D layer, ImGui debug window</td><td class="num">9</td><td class="num">~3.4k</td></tr>
     <tr><td><code>Renderer/Backend</code></td><td><code>SceneRenderer</code>: passes, pipelines, textures, geometry, overlay, stats (plus the 15k line SMAA lookup table)</td><td class="num">34</td><td class="num">~10.9k</td></tr>
     <tr><td><code>Renderer/RHI</code></td><td>API abstraction: <code>Direct3D11</code>, <code>SDLGPU</code>, <code>OpenGL</code>, upload ring, target pool, texture capture, memory tracker, <code>rhitest</code></td><td class="num">-</td><td class="num">-</td></tr>
-    <tr><td><code>Shaders/</code></td><td>HLSL sources, <code>CompileShaders.ps1</code>, FidelityFX FSR 1 and SMAA headers</td><td class="num">18 .hlsl</td><td class="num">-</td></tr>
+    <tr><td><code>Shaders/</code></td><td>HLSL sources, FidelityFX FSR 1 and SMAA headers</td><td class="num">18 .hlsl</td><td class="num">-</td></tr>
 </table>
 
 <!-- ================================================================== -->
@@ -645,14 +645,14 @@ svg #arrowhead path { fill: var(--muted); }
     <path class="arrow" d="M 160 124 L 250 124"></path>
     <path class="arrow" d="M 160 138 L 250 198"></path>
     <rect class="box-rhi" x="252" y="24" width="190" height="50" rx="6"></rect>
-    <text x="262" y="46" class="label">FXC (Windows SDK)</text>
-    <text x="262" y="64" class="small">optional, DXBC</text>
+    <text x="262" y="46" class="label">d3dcompiler_47 (Windows)</text>
+    <text x="262" y="64" class="small">DXBC</text>
     <rect class="box-rhi" x="252" y="98" width="190" height="50" rx="6"></rect>
-    <text x="262" y="120" class="label">DXC (Vulkan SDK)</text>
-    <text x="262" y="138" class="small">required, SPIR-V</text>
+    <text x="262" y="120" class="label">dxcompiler (Libs/dxc)</text>
+    <text x="262" y="138" class="small">SPIR-V</text>
     <rect class="box-rhi" x="252" y="172" width="190" height="50" rx="6"></rect>
-    <text x="262" y="194" class="label">DXC + dxil.dll (Win SDK)</text>
-    <text x="262" y="212" class="small">optional, DXIL</text>
+    <text x="262" y="194" class="label">dxcompiler + dxil.dll</text>
+    <text x="262" y="212" class="small">DXIL, Windows</text>
     <path class="arrow" d="M 442 49 L 520 49"></path>
     <path class="arrow" d="M 442 123 L 520 123"></path>
     <path class="arrow" d="M 442 197 L 520 197"></path>
@@ -665,16 +665,19 @@ svg #arrowhead path { fill: var(--muted); }
     <path class="arrow" d="M 672 123 L 730 123"></path>
     <rect class="box-rhi" x="732" y="98" width="110" height="50" rx="6"></rect>
     <text x="742" y="120" class="label">SPIRV-Cross</text>
-    <text x="742" y="138" class="small">optional</text>
+    <text x="742" y="138" class="small">built in</text>
     <path class="arrow" d="M 842 112 L 880 70"></path>
     <path class="arrow" d="M 842 134 L 880 176"></path>
     <text x="872" y="62" class="label">GLSL</text>
     <text x="872" y="194" class="label">MSL</text>
 </svg>
-<figcaption>Figure 8. <code>Shaders/CompileShaders.ps1</code>, run by the pre-build step. Missing DXC stops the build (Vulkan is the default); the other tools only disable their backend.</figcaption>
+<figcaption>Figure 8. Run-time shader compilation (<code>RHI/ShaderCompiler.cpp</code>). Only the format of the active backend is compiled, into the shader cache; a missing compiler library makes its backend fail to start, and the next backend is tried.</figcaption>
 </figure>
 
-<p>Each <code>.hlsl</code> file declares its entry points in header lines such as <code>// TEN_SHADER: Pixel PS samplers=9 storage_buffers=4 uniform_buffers=3 options=NO_ALPHA_TEST,NO_NORMAL_MAP,NO_ORSH_MAP,NO_EMISSIVE_MAP</code>. Options compile one variant per combination; the backend loads them with <code>LoadPixelShaderVariants</code> and picks one per draw (opaque draws use the variant without <code>clip</code>, texture groups without some maps use variants with constants). Debug builds compile shaders without optimization (<code>/Od</code>), which matters for GPU timings.</p>
+<p>The game ships the HLSL sources in <code>Shaders/</code> and the compiler libraries next to the executable: <code>dxcompiler</code> of DXC (<code>Libs/dxc</code>, with <code>dxil.dll</code> to sign DXIL on Windows) and SPIRV-Cross, compiled into the engine from <code>Libs/spirv-cross</code>. DXBC uses the <code>d3dcompiler_47.dll</code> of Windows. Neither players nor developers install an SDK. The Windows libraries come from the official DXC release v1.8.2502, the one of the Windows SDK 10.0.26100 (v1.10.2611 miscompiles row swizzles of matrices read with templated byte address loads, which broke skinning on Direct3D 12), the Linux x86_64 and macOS ones from the Vulkan SDK, whose Linux build needs glibc 2.34 instead of the 2.38 of the official one (<code>Tools/Libraries/UpdateDxc*</code>). Only x86 and x86_64 are bundled for now.</p>
+<p>At startup <code>SceneRenderer::UpdateShaderCache</code> compiles every variant of the device format whose cached code is missing or stale, on all cores, while a small window shows the progress. The cache is <code>Shaders/Cache/&lt;format&gt;[-debug]/</code> in the game folder, or a folder of the user when the game folder is not writable. Each variant is one <code>.bin</code> file holding a key (hash of the source and its includes, the variant, the build type and the compiler), the stage, resource counts and thread group size, and the code; a changed include recompiles only the variants that use it. Debug builds compile the sources of the development checkout without optimization. <code>TombEngine -compileshaders</code> compiles every format a compiler is available for and quits, to validate shader changes.</p>
+
+<p>Each <code>.hlsl</code> file declares its entry points in header lines such as <code>// TEN_SHADER: Pixel PS samplers=9 storage_buffers=4 uniform_buffers=3 options=NO_ALPHA_TEST,NO_NORMAL_MAP,NO_ORSH_MAP,NO_EMISSIVE_MAP</code>. Options compile one variant per combination; the backend loads them with <code>LoadPixelShaderVariants</code> and picks one per draw (opaque draws use the variant without <code>clip</code>, texture groups without some maps use variants with constants). Debug builds compile shaders without optimization (<code>-Od</code>), which matters for GPU timings.</p>
 
 <h3>Uniform slots</h3>
 <p>At most 4 uniform slots per stage (the SDL GPU limit), 16 KB each on D3D11. Every slot a shader declares must hold data of at least its size before the first draw of a command buffer.</p>
@@ -936,7 +939,7 @@ svg #arrowhead path { fill: var(--muted); }
     <tr><td><kbd>F8</kbd></td><td>Performance panel: FPS, frame time graph (time between presents), CPU and GPU times, draw calls, memory, per-pass GPU bars</td></tr>
     <tr><td><kbd>F10</kbd> / <kbd>F11</kbd></td><td>Previous / next debug page, in tab order: Renderer (Statistics, Portals, Wireframe), Player (Player, Dimensions, Input), Collision (Collision, Collision mesh, Pathfinding), Sky</td></tr>
     <tr><td><kbd>Shift</kbd>+<kbd>F10</kbd>/<kbd>F11</kbd></td><td>First page of the previous / next group</td></tr>
-    <tr><td><kbd>F9</kbd></td><td>Reload shaders from <code>Shaders/Bin</code> (recompile with <code>CompileShaders.ps1</code> first)</td></tr>
+    <tr><td><kbd>F9</kbd></td><td>Recompile the changed shader sources in the background, then rebuild every pipeline (the previous shaders stay on errors, listed in the log)</td></tr>
     <tr><td><kbd>F12</kbd> / <kbd>Print Screen</kbd></td><td>Screenshot of the final target into <code>Screenshots/</code></td></tr>
     <tr><td><kbd>Alt</kbd>+<kbd>Enter</kbd></td><td>Toggle full screen (saved in the configuration)</td></tr>
 </table>
@@ -947,7 +950,7 @@ svg #arrowhead path { fill: var(--muted); }
     <li><b>Validation.</b> Debug builds create the device in debug mode (D3D11 debug layer, SDL GPU debug mode). On Vulkan also count <code>DEVICE_LOST</code> in the output, not only <code>VUID-</code> messages: device losses caused by uniform data do not show up as validation errors.</li>
     <li><b>Graphics debuggers.</b> Every pass is a debug group, so RenderDoc, PIX and Nsight show the frame structure by pass name. RenderDoc per-event replay works on D3D11 and Vulkan.</li>
     <li><b>Per-draw GPU times with RenderDoc.</b> <code>renderdoccmd capture -w -c &lt;file&gt; TombEngine.exe ...</code> records a frame (a temporary call to the RenderDoc in-app API <code>TriggerCapture</code> at a chosen frame makes it reproducible), and <code>qrenderdoc --python script.py</code> can replay it and read <code>GPUCounter.EventGPUDuration</code> per event. Replay timings are useful to compare the same draw across APIs, not as real frame costs: on this machine every draw replays about 3 times slower than in a real run.</li>
-    <li><b>Isolating a cost.</b> Replacing one compiled shader in <code>Shaders/Bin</code> with a variant (empty, or with one input changed) and running the benchmark again measures its real cost without rebuilding the engine. The variant must keep the declared resources of the original, or pipeline creation fails and the game falls back to another API.</li>
+    <li><b>Isolating a cost.</b> Editing one shader source in the game folder (empty, or with one input changed) and pressing <kbd>F9</kbd> or restarting the benchmark measures its real cost without rebuilding the engine. The variant must keep the declared resources of the original, or pipeline creation fails and the game falls back to another API.</li>
     <li><b>Benchmark hygiene.</b> Release builds and Release shaders only; <code>nogputiming</code> for totals across APIs; alternate the APIs between repeated runs; close applications that use video memory; check each log for fallbacks.</li>
     <li><b>Reproducible frames.</b> <code>fixedstep</code> with a level script that drives the player gives byte-identical screenshots between builds; compare with <code>cmp</code> and confirm the feature affects the image by disabling it once.</li>
     <li><b>Backend isolation.</b> <code>rhitest &lt;api&gt;</code> checks the RHI alone; <code>backend</code> switches the main window API without touching the configuration.</li>

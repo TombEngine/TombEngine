@@ -698,6 +698,7 @@
     <ClInclude Include="Renderer\UI\Font.h" />
     <ClInclude Include="Renderer\Structures\Vertex.h" />
     <ClInclude Include="Renderer\UI\ImGuiIntegration.h" />
+    <ClInclude Include="Renderer\UI\ShaderCompileWindow.h" />
     <ClInclude Include="Renderer\Renderer.h" />
     <ClInclude Include="Renderer\RendererEnums.h" />
     <ClInclude Include="Renderer\Structures\RendererDecal.h" />
@@ -730,6 +731,8 @@
     <ClInclude Include="Renderer\RHI\Direct3D11\D3D11Device.h" />
     <ClInclude Include="Renderer\RHI\OpenGL\GLDevice.h" />
     <ClInclude Include="Renderer\RHI\SDLGPU\SDLGPUDevice.h" />
+    <ClInclude Include="Renderer\RHI\ShaderCache.h" />
+    <ClInclude Include="Renderer\RHI\ShaderCompiler.h" />
     <ClInclude Include="Renderer\RHI\ShaderLibrary.h" />
     <ClInclude Include="Renderer\RHI\Test\RHITest.h" />
     <ClInclude Include="Renderer\RHI\MemoryTracker.h" />
@@ -1294,6 +1297,7 @@
     <ClCompile Include="Renderer\UI\Font.cpp" />
     <ClCompile Include="Renderer\Renderer.cpp" />
     <ClCompile Include="Renderer\UI\ImGuiIntegration.cpp" />
+    <ClCompile Include="Renderer\UI\ShaderCompileWindow.cpp" />
     <ClCompile Include="Renderer\Scene\RendererCompatibility.cpp" />
     <ClCompile Include="Renderer\UI\RendererDebug.cpp" />
     <ClCompile Include="Renderer\UI\RendererDebugWindow.cpp" />
@@ -1313,7 +1317,33 @@
     <ClCompile Include="Renderer\RHI\Direct3D11\D3D11Device.cpp" />
     <ClCompile Include="Renderer\RHI\OpenGL\GLDevice.cpp" />
     <ClCompile Include="Renderer\RHI\SDLGPU\SDLGPUDevice.cpp" />
+    <ClCompile Include="Renderer\RHI\ShaderCache.cpp" />
+    <ClCompile Include="Renderer\RHI\ShaderCompiler.cpp" />
     <ClCompile Include="Renderer\RHI\ShaderLibrary.cpp" />
+    <ClCompile Include="..\Libs\spirv-cross\spirv_cfg.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="..\Libs\spirv-cross\spirv_cross.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="..\Libs\spirv-cross\spirv_cross_parsed_ir.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="..\Libs\spirv-cross\spirv_glsl.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="..\Libs\spirv-cross\spirv_msl.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
+    <ClCompile Include="..\Libs\spirv-cross\spirv_parser.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+    </ClCompile>
     <ClCompile Include="Renderer\RHI\Test\RHITest.cpp" />
     <ClCompile Include="Renderer\RHI\MemoryTracker.cpp" />
     <ClCompile Include="Renderer\RHI\TextureCapture.cpp" />
@@ -1470,7 +1500,6 @@
     <None Include="Shaders\CBGodRay.hlsli" />
     <None Include="Shaders\CBVolumetricCloud.hlsli" />
     <None Include="Shaders\Common.hlsli" />
-    <None Include="Shaders\CompileShaders.ps1" />
     <None Include="Shaders\DOF.hlsl" />
     <None Include="Shaders\DebugPrimitives.hlsl" />
     <None Include="Shaders\Decals.hlsli" />

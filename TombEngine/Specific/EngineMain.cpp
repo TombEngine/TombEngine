@@ -6,6 +6,7 @@
 #include "Renderer/Renderer.h"
 #include "Renderer/UI/ImGuiIntegration.h"
 #include "Renderer/Backend/SceneRenderer.h"
+#include "Renderer/RHI/ShaderCache.h"
 #include "Renderer/RHI/Test/RHITest.h"
 #include "resource.h"
 #include "Sound/sound.h"
@@ -347,6 +348,7 @@ int main(int argc, char* argv[])
 	auto rhiTestBackend = std::string();
 	auto gameBackendName = std::string();
 	bool isOnLowPowerGpu = false;
+	bool isShaderCompileOnly = false;
 	bool isVsyncDisabled = false;
 	bool isFixedStep = false;
 	bool isGpuTimingDisabled = false;
@@ -437,6 +439,11 @@ int main(int argc, char* argv[])
 			widthOverride = std::stoi(argv[++i]);
 			heightOverride = std::stoi(argv[++i]);
 		}
+		else if (ArgEquals(arg.c_str(), "compileshaders"))
+		{
+			// Compiles the shaders of every format into the shader cache and quits, to validate shader changes.
+			isShaderCompileOnly = true;
+		}
 		else if (ArgEquals(arg.c_str(), "lowpower"))
 		{
 			// Runs the renderer on the integrated GPU of hybrid systems.
@@ -450,6 +457,13 @@ int main(int argc, char* argv[])
 	// Initialize logging as early as possible so any later failure is captured.
 	InitTENLog(GameDirectory);
 	g_Platform->InstallCrashHandler();
+
+	if (isShaderCompileOnly)
+	{
+		bool isCompiled = TEN::Renderer::RHI::CompileAllShaderFormats(GameDirectory, TEN::Debug::DEBUG_BUILD);
+		ShutdownTENLog();
+		return (isCompiled ? EXIT_SUCCESS : EXIT_FAILURE);
+	}
 
 	if (benchmarkDuration > 0.0f)
 		TEN::Benchmark::InitializeBenchmark(benchmarkDuration, GameDirectory);

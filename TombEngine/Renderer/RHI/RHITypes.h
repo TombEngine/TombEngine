@@ -33,8 +33,8 @@ namespace TEN::Renderer::RHI
         Metal
     };
 
-    // Shader binary formats written by CompileShaders.ps1: DXBC (FXC) for D3D11, SPIR-V for Vulkan,
-    // DXIL for Direct3D 12, GLSL (SPIRV-Cross) for OpenGL and MSL source (SPIRV-Cross) for Metal.
+    // Shader code formats compiled at run time by ShaderCompiler.cpp: DXBC (d3dcompiler_47) for D3D11, SPIR-V (DXC) for
+    // Vulkan, DXIL (DXC) for Direct3D 12, GLSL (SPIRV-Cross) for OpenGL and MSL source (SPIRV-Cross) for Metal.
     enum class ShaderFormat
     {
         None,
@@ -315,8 +315,8 @@ namespace TEN::Renderer::RHI
         std::string Name          = {};
     };
 
-    // Resource counts must match the shader exactly; CompileShaders.ps1 writes them into the .meta file of each
-    // shader, so callers normally get this filled by LoadShader (ShaderLibrary.h).
+    // Resource counts must match the shader exactly; the TEN_SHADER line of each entry point declares them and the
+    // shader cache stores them with the code, so callers normally get this filled by LoadShader (ShaderLibrary.h).
     struct ShaderDesc
     {
         ShaderStage                Stage               = ShaderStage::Vertex;

@@ -2,6 +2,7 @@
 
 #include <condition_variable>
 #include <mutex>
+#include <thread>
 
 #include "Objects/game_object_ids.h"
 #include "Renderer/Backend/DrawSort.h"
@@ -10,6 +11,7 @@
 #include "Renderer/Backend/SkyTypes.h"
 #include "Renderer/RHI/RenderTargetPool.h"
 #include "Renderer/RHI/RHIDevice.h"
+#include "Renderer/RHI/ShaderCache.h"
 #include "Renderer/RHI/TextureCapture.h"
 #include "Renderer/RHI/UploadRing.h"
 #include "Renderer/Scene/Frustum.h"
@@ -500,10 +502,24 @@ namespace TEN::Renderer::Backend
             const std::vector<int>* Indices      = nullptr;
         };
 
-        // RHI device of the selected backend, its window and the compiled shader directory.
-        std::unique_ptr<RHI::IDevice> _device = nullptr;
-        SDL_Window*                   _window = nullptr;
-        std::string                   _shaderDirectory = {};
+        // RHI device of the selected backend, its window, the shader cache of its format and the cache folder the
+        // shaders load from.
+        std::unique_ptr<RHI::IDevice> _device          = nullptr;
+        SDL_Window*                   _window          = nullptr;
+        RHI::ShaderCacheDesc          _shaderCache     = {};
+        std::filesystem::path         _shaderDirectory = {};
+
+        // Shader reload (F9): the stale shaders compile on a worker thread, then the game thread rebuilds the pipelines.
+        enum class ShaderReloadState
+        {
+            Idle,
+            Compiling,
+            Compiled,
+            Failed
+        };
+
+        std::thread                    _shaderReloadThread = {};
+        std::atomic<ShaderReloadState> _shaderReloadState  = ShaderReloadState::Idle;
 
         // Scene shaders and pipelines, the classic sky geometry and the sprite resources.
         std::unique_ptr<RHI::IShader>           _roomsVertexShader   = nullptr;
@@ -1001,6 +1017,10 @@ namespace TEN::Renderer::Backend
         std::string                    _screenshotPath = {};
 
         // Initialization and render targets (SceneRenderer.cpp).
+        bool UpdateShaderCache(const std::string& gameDirectory);
+        void CompileReloadedShaders();
+        void UpdateShaderReload();
+        void JoinShaderReload();
         bool CreatePipelines();
         bool EnsureRenderTargets(int width, int height);
         void ReserveTransientTargets();
@@ -1355,8 +1375,8 @@ namespace TEN::Renderer::Backend
         void EnsureCloudNoise(const CloudNoiseData& noise);
         // Returns true once per completed readback of the layer; used by the lens flares to attenuate the sun.
         bool ReadCloudTransmittance(int layer, float& transmittance);
-        // Development builds only: recompiles the shaders and rebuilds every pipeline after waiting for the GPU.
-        // The previous shaders are kept if compilation fails.
+        // Recompiles the changed shader sources on a worker thread; the next frame then rebuilds every pipeline after
+        // waiting for the GPU. The previous shaders are kept if compilation fails.
         void ReloadShaders();
         // Rewrites the moveable vertex region in place, for player skin and hair changes; the count must match the loaded level.
         void UpdateMoveableVertices(const std::vector<Structures::Vertex>& vertices);
