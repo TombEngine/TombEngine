@@ -321,6 +321,7 @@ void InitializeCamera()
 	Camera.DisableInterpolation = true;
 
 	AlterFOV(ANGLE(DEFAULT_FOV));
+	AlterRoll(0);
 
 	UseForcedFixedCamera = false;
 	CalculateCamera(LaraCollision);
@@ -2098,7 +2099,7 @@ bool CheckItemCollideCamera(ItemInfo* item)
 {
 	bool isCloseEnough = Vector3i::Distance(item->Pose.Position, Camera.pos.ToVector3i()) <= COLL_CHECK_THRESHOLD;
 
-	if (!isCloseEnough || !item->Collidable || item->IsLara() || Objects[item->ObjectNumber].Hidden)
+	if (!isCloseEnough || !item->Collidable || item->Status == ITEM_INVISIBLE || item->IsLara() || Objects[item->ObjectNumber].Hidden)
 		return false;
 
 	// TODO: Find a better way to define objects which are collidable with camera.
