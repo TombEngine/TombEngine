@@ -742,7 +742,7 @@ namespace TEN::Renderer
 		return Vector3::Transform(relOffset, world);
 	}
 
-	Quaternion Renderer::GetMoveableBoneOrientation(int itemNumber, int boneID)
+	Quaternion Renderer::GetMoveableBoneOrientation(int itemNumber, int boneID, bool worldSpace)
 	{
 		const auto* rendererItem = &_items[itemNumber];
 
@@ -755,7 +755,17 @@ namespace TEN::Renderer
 		if (boneID >= BONE_COUNT_MAX)
 			boneID = 0;
 
-		return rendererItem->BoneOrientations[boneID];
+		if (!worldSpace)
+			return rendererItem->BoneOrientations[boneID];
+
+		auto scale = Vector3::Zero;
+		auto orient = Quaternion::Identity;
+		auto translation = Vector3::Zero;
+
+		auto world = rendererItem->AnimationTransforms[boneID] * rendererItem->World;
+		world.Decompose(scale, orient, translation);
+
+		return orient;
 	}
 
 	bool Renderer::IsRoomReflected(RenderView& renderView, int roomNumber)
