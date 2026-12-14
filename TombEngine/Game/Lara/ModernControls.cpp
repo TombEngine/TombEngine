@@ -339,6 +339,12 @@ namespace TEN::Input::Modern
 		}
 	}
 
+	// True in a monkey swing while Walk and Roll are held together. The grip holds, and Roll asks for the stock 180 turn.
+	static bool IsMonkeyTurnHeld(const ItemInfo& item, bool isWalkHeld, bool isRollHeld)
+	{
+		return (IsMonkeySwingState(item) && isWalkHeld && isRollHeld);
+	}
+
 	// The grip in a hanging state. Roll always lets go. With the grab toggle off, releasing the grab button lets go too.
 	static bool GetGrip(bool isGrabHeld, bool isRollHeld)
 	{
@@ -1461,16 +1467,18 @@ namespace TEN::Input::Modern
 		}
 
 		// Hanging states: the grip holds until Roll, or until the grab button is released when the grab toggle is off.
-		// Roll is consumed so it does not also ask for a turn, except on the rope, where it is the drop.
+		// Roll is consumed so it does not also ask for a turn, except on the rope, where it is the drop,
+		// and in a monkey swing with Walk held, where it asks for the stock 180 turn.
 		if (DoesInputOwnGrip(item))
 		{
-			input.Action = IsGripHeld(input.Roll);
+			bool isMonkeyTurn = IsMonkeyTurnHeld(item, input.Walk, input.Roll);
+			input.Action = IsGripHeld(input.Roll && !isMonkeyTurn);
 
 			// Roll lets go of a monkey swing, and Fire is ignored until it is released so she does not grab the ceiling again.
-			if (input.Roll && IsMonkeySwingState(item))
+			if (input.Roll && !isMonkeyTurn && IsMonkeySwingState(item))
 				player.Control.Modern.IsGrabBlocked = true;
 
-			if (item.Animation.ActiveState != LS_ROPE_UP)
+			if (item.Animation.ActiveState != LS_ROPE_UP && !isMonkeyTurn)
 				input.Roll = false;
 
 			if (input.Forward && input.Back)
@@ -1800,7 +1808,10 @@ namespace TEN::Input::Modern
 		}
 
 		if (DoesInputOwnGrip(item))
-			return IsGripHeld(IsHeld(In::Roll));
+		{
+			bool isMonkeyTurn = IsMonkeyTurnHeld(item, IsHeld(In::Walk), IsHeld(In::Roll));
+			return IsGripHeld(IsHeld(In::Roll) && !isMonkeyTurn);
+		}
 
 		return (isHeld || IsGrabHeld());
 	}
