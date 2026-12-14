@@ -21,28 +21,8 @@ GameVars.Engine.RingInventory.SaveSlotSelected = 1 --index of save slot selected
 local function DoSave()
     local slot = Menu.Get("SaveMenu2"):GetCurrentItemIndex()
     GameVars.Engine.RingInventory.SaveSlotSelected = slot
-
-    -- The savegame stores the live view state. While the inventory is open this state is the inventory's own
-    -- (monochrome background, blur), so the level's state captured at opening is applied for the duration of the save.
-    local dofMode, dofFocusDistance, dofRange, dofStrength = TEN.View.GetDOF()
-    local fov = TEN.View.GetFOV()
-    local roll = TEN.View.GetRoll()
-    local postProcessMode, postProcessStrength = TEN.View.GetPostProcess()
-    local postProcessTint = TEN.View.GetPostProcessTint()
-
-    local snapshotApplied = LevelFuncs.Engine.RingInventory.ApplySnapshot()
-
+    LevelFuncs.Engine.RingInventory.RestoreSnapshot()
     Flow.SaveGame(slot - 1)
-
-    -- Put the inventory's own view state back.
-    if snapshotApplied then
-        TEN.View.SetDOF(dofMode, dofFocusDistance, dofRange, dofStrength)
-        TEN.View.SetFOV(fov)
-        TEN.View.SetRoll(roll)
-        TEN.View.SetPostProcess(postProcessMode, postProcessStrength)
-        TEN.View.SetPostProcessTint(postProcessTint)
-    end
-
     saveSelected = true
     local InventoryStates = require("Engine.RingInventory.InventoryStates")
     InventoryStates.SetMode(InventoryStates.MODE.SAVE_CLOSE)
