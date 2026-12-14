@@ -393,6 +393,15 @@ void KillItem(short const itemNumber)
 
 	RemoveFromVector(ActiveItems, itemNumber);
 
+	// Detach the killed item from its own parent, and detach all children.
+	item->Parenting.Detach();
+
+	for (auto& otherItem : g_Level.Items)
+	{
+		if (otherItem.Parenting.ParentObject == itemNumber)
+			otherItem.Parenting.Detach();
+	}
+
 	if (item->RoomNumber != NO_VALUE)
 		RemoveFromVector(g_Level.Rooms[item->RoomNumber].itemNumbers, itemNumber);
 
@@ -544,6 +553,7 @@ void InitializeItem(short itemNumber)
 	item.HitPoints = object.HitPoints;
 
 	item.Effect = {};
+	item.Parenting = {};
 
 	if (item.ObjectNumber == ID_HK_ITEM ||
 		item.ObjectNumber == ID_HK_AMMO_ITEM ||
@@ -601,6 +611,7 @@ short CreateItem()
 
 	g_Level.Items[itemNumber].Flags = 0;
 	g_Level.Items[itemNumber].DisableInterpolation = true;
+	g_Level.Items[itemNumber].Parenting = {};
 
 	return itemNumber;
 }
@@ -622,6 +633,8 @@ void InitializeItemArray(int totalItem)
 		FreeItemSlots.push_back(i);
 
 	RPickups.clear();
+
+	TEN::Parenting::Reset();
 }
 
 short SpawnItem(const ItemInfo& item, GAME_OBJECT_ID objectID)

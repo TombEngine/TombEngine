@@ -5,6 +5,11 @@ TombEngine releases are located in this repository (alongside with Tomb Editor):
 
 ## [Version 2.0.3]
 
+### New features
+
+* Added a parenting system for moveables that allows to parent a moveable to another.
+* Added parenting for HORIZONTAL_BAR & POLEROPE.
+
 ### Bug fixes
 
 * Fixed COG_SWITCH not working properly.
@@ -15,8 +20,8 @@ TombEngine releases are located in this repository (alongside with Tomb Editor):
 * Fixed the camera colliding with objects marked as invisible.
 * Fixed crashes related to carried pickups when loading a savegame of the same level.
 
-### Lua API changes
-
+### Lua API Changes
+* Added `Moveable:Attach`, `Moveable:Detach`, `Moveable:IsAttached` and `Moveable:GetParent` to manage parenting via scripting.
 * Fixed a bug caused by repeatedly opening the combine menu in the ring inventory module.
 * Fixed `Moveable:GetJointRotation` returning incorrect values.
 * Fixed `Collision.Ray` returning false intersections for objects with zero-sized bounding boxes.
