@@ -341,7 +341,8 @@ on Windows. The rules of [AGENTS.md](AGENTS.md) apply; this section collects wha
 - `long` and `unsigned long` are 32 bits on Windows and 64 bits on Linux and macOS: use `int` or `long long` when the
   size matters, for example in saved or loaded data.
 - `wchar_t` is 2 bytes on Windows and 4 bytes elsewhere: keep text in UTF-8 `std::string`, and convert to
-  `std::wstring` only right before a Windows call.
+  `std::wstring` only right before a Windows call. `ToString` and `ToWString` of `Specific/trutils.h` convert
+  between UTF-8 and `wchar_t` on every platform without depending on the C locale.
 - `char` is unsigned on ARM (Apple Silicon, Linux on ARM): write `unsigned char` or `signed char` when the sign matters.
 
 ### Files and paths

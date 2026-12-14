@@ -9,6 +9,107 @@ using TEN::Renderer::g_Renderer;
 
 namespace TEN::Utils
 {
+	// UTF-8 conversion that does not depend on the C locale. wchar_t holds UTF-16 on Windows and UTF-32 elsewhere;
+	// invalid sequences become the replacement character, as with the Windows API.
+
+	constexpr auto REPLACEMENT_CHARACTER = 0xFFFDu;
+
+	static bool IsSurrogate(unsigned int codePoint)
+	{
+		return (codePoint >= 0xD800 && codePoint <= 0xDFFF);
+	}
+
+	static void AppendUtf8(std::string& string, unsigned int codePoint)
+	{
+		if (codePoint > 0x10FFFF || IsSurrogate(codePoint))
+			codePoint = REPLACEMENT_CHARACTER;
+
+		if (codePoint < 0x80)
+		{
+			string += (char)codePoint;
+		}
+		else if (codePoint < 0x800)
+		{
+			string += (char)(0xC0 | (codePoint >> 6));
+			string += (char)(0x80 | (codePoint & 0x3F));
+		}
+		else if (codePoint < 0x10000)
+		{
+			string += (char)(0xE0 | (codePoint >> 12));
+			string += (char)(0x80 | ((codePoint >> 6) & 0x3F));
+			string += (char)(0x80 | (codePoint & 0x3F));
+		}
+		else
+		{
+			string += (char)(0xF0 | (codePoint >> 18));
+			string += (char)(0x80 | ((codePoint >> 12) & 0x3F));
+			string += (char)(0x80 | ((codePoint >> 6) & 0x3F));
+			string += (char)(0x80 | (codePoint & 0x3F));
+		}
+	}
+
+	static void AppendWide(std::wstring& wString, unsigned int codePoint)
+	{
+		if (sizeof(wchar_t) == 2 && codePoint >= 0x10000)
+		{
+			codePoint -= 0x10000;
+			wString += (wchar_t)(0xD800 + (codePoint >> 10));
+			wString += (wchar_t)(0xDC00 + (codePoint & 0x3FF));
+			return;
+		}
+
+		wString += (wchar_t)codePoint;
+	}
+
+	// Decodes the code point at the index and moves the index past it.
+	static unsigned int DecodeUtf8(const std::string& string, int& index)
+	{
+		auto lead = (unsigned char)string[index++];
+		if (lead < 0x80)
+			return lead;
+
+		int continuationCount = 0;
+		unsigned int codePoint = 0;
+		unsigned int minCodePoint = 0;
+
+		if ((lead & 0xE0) == 0xC0)
+		{
+			continuationCount = 1;
+			codePoint = lead & 0x1F;
+			minCodePoint = 0x80;
+		}
+		else if ((lead & 0xF0) == 0xE0)
+		{
+			continuationCount = 2;
+			codePoint = lead & 0x0F;
+			minCodePoint = 0x800;
+		}
+		else if ((lead & 0xF8) == 0xF0)
+		{
+			continuationCount = 3;
+			codePoint = lead & 0x07;
+			minCodePoint = 0x10000;
+		}
+		else
+		{
+			return REPLACEMENT_CHARACTER;
+		}
+
+		for (int i = 0; i < continuationCount; i++)
+		{
+			if (index >= (int)string.size() || ((unsigned char)string[index] & 0xC0) != 0x80)
+				return REPLACEMENT_CHARACTER;
+
+			codePoint = (codePoint << 6) | ((unsigned char)string[index++] & 0x3F);
+		}
+
+		// Overlong encodings, surrogates and values past Unicode are invalid.
+		if (codePoint < minCodePoint || codePoint > 0x10FFFF || IsSurrogate(codePoint))
+			return REPLACEMENT_CHARACTER;
+
+		return codePoint;
+	}
+
 	float ToMegabytes(unsigned long long bytes)
 	{
 		return (float)bytes / (1024.0f * 1024.0f);
@@ -173,55 +274,38 @@ namespace TEN::Utils
 
 	std::string ToString(const wchar_t* wString)
 	{
-#ifdef SDL_PLATFORM_WIN32
-		if (!wString || !*wString)
+		if (wString == nullptr)
 			return {};
 
-		int len = WideCharToMultiByte(CP_UTF8, 0, wString, -1, nullptr, 0, nullptr, nullptr);
-		if (len <= 0)
-			return {};
+		auto result = std::string();
+		for (int i = 0; wString[i] != L'\0'; i++)
+		{
+			auto codePoint = (unsigned int)wString[i];
 
-		auto result = std::string(len - 1, '\0');
-		WideCharToMultiByte(CP_UTF8, 0, wString, -1, result.data(), len, nullptr, nullptr);
+			// UTF-16 surrogate pair, which only occurs where wchar_t is 16-bit.
+			auto nextUnit = (unsigned int)wString[i + 1];
+			if (codePoint >= 0xD800 && codePoint <= 0xDBFF && nextUnit >= 0xDC00 && nextUnit <= 0xDFFF)
+			{
+				codePoint = 0x10000 + ((codePoint - 0xD800) << 10) + (nextUnit - 0xDC00);
+				i++;
+			}
+
+			AppendUtf8(result, codePoint);
+		}
+
 		return result;
-#else
-		if (!wString || !*wString)
-			return {};
-
-		auto state = std::mbstate_t{};
-		auto len = std::wcsrtombs(nullptr, &wString, 0, &state);
-		if (len == static_cast<std::size_t>(-1))
-			return {};
-
-		auto result = std::string(len, '\0');
-		std::wcsrtombs(result.data(), &wString, len + 1, &state);
-		return result;
-#endif
 	}
 
 	std::wstring ToWString(const std::string& string)
 	{
-#ifdef SDL_PLATFORM_WIN32
-		auto cString = string.c_str();
-		int size = MultiByteToWideChar(CP_UTF8, 0, cString, (int)string.size(), nullptr, 0);
-		auto wString = std::wstring(size, 0);
-		MultiByteToWideChar(CP_UTF8, 0, cString, (int)string.size(), &wString[0], size);
-		return wString;
-#else
-		if (string.empty())
-			return {};
+		auto result = std::wstring();
+		result.reserve(string.size());
 
-		auto cString = string.c_str();
-		auto state = std::mbstate_t{};
-		auto len = std::mbsrtowcs(nullptr, &cString, 0, &state);
-		if (len == static_cast<std::size_t>(-1))
-			return {};
+		int index = 0;
+		while (index < (int)string.size())
+			AppendWide(result, DecodeUtf8(string, index));
 
-		auto wString = std::wstring(len, L'\0');
-		cString = string.c_str();
-		std::mbsrtowcs(wString.data(), &cString, len + 1, &state);
-		return wString;
-#endif
+		return result;
 	}
 
 	std::wstring ToWString(const char* cString)
