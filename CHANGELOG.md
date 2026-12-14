@@ -5,6 +5,11 @@ TombEngine releases are located in this repository (alongside with Tomb Editor):
 
 ## [Version 2.0.3]
 
+### New features
+
+* Added a parenting system for moveables that allows to parent a moveable to another.
+* Added parenting for HORIZONTAL_BAR & POLEROPE.
+
 ### Bug fixes
 
 * Fixed COG_SWITCH not working properly.
@@ -13,11 +18,16 @@ TombEngine releases are located in this repository (alongside with Tomb Editor):
 * Fixed several types of vehicles still being controlled after player's death.
 * Fixed buoyant pushables not rising after the room above them is flooded.
 * Fixed flyby camera roll persisting after the player dies or leaves the level during a flyby.
+* Fixed the camera colliding with objects marked as invisible.
 * Fixed crashes related to carried pickups when loading a savegame of the same level.
 
 ### Lua API changes
 
+* Added `Moveable:Attach`, `Moveable:Detach`, `Moveable:IsAttached` and `Moveable:GetParent` to manage parenting via scripting.
+* Added `Objects.InteractionBasisType` enum to allow setting type of Interaction in Lara:Interact.
+* Added optional `InteractionBasisType` argument to Lara:Interact function.
 * Fixed a bug caused by repeatedly opening the combine menu in the ring inventory module.
+* Fixed post-process, DoF and Roll not being saved in Ring Inventory.
 * Fixed `Moveable:GetJointRotation` returning incorrect values.
 * Fixed `Collision.Ray` returning false intersections for objects with zero-sized bounding boxes.
 * Fixed `Objects.IsNameInUse` still reporting names of moveables destroyed before loading a savegame.
