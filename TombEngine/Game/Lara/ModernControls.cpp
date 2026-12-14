@@ -81,6 +81,11 @@ namespace TEN::Input::Modern
 		return (IsHeld(In::Fire) && !GetLaraInfo(*LaraItem).Control.Modern.IsGrabBlocked);
 	}
 
+	bool IsPlayerInVehicle()
+	{
+		return (LaraItem != nullptr && GetLaraInfo(*LaraItem).Context.Vehicle != NO_VALUE);
+	}
+
 	// Vehicle gun button: Action under Remastered controls, where Accelerate and Fire share the gamepad's right trigger.
 	// Fire under Classic controls. A script clear of Fire holds it off, and a script push of Fire presses it.
 	bool IsVehicleFireHeld()

@@ -123,8 +123,8 @@ namespace TEN::Input
 		{ In::Draw,           MK_RCLICK },
 		{ In::Look,           SDL_SCANCODE_KP_0 },
 
-		{ In::Accelerate,     SDL_SCANCODE_W },
-		{ In::Reverse,        SDL_SCANCODE_S },
+		{ In::Accelerate,     KEY_UNASSIGNED },
+		{ In::Reverse,        KEY_UNASSIGNED },
 		{ In::Faster,         SDL_SCANCODE_RSHIFT },
 		{ In::Slower,         SDL_SCANCODE_RSHIFT },
 		{ In::Brake,          SDL_SCANCODE_RCTRL },
@@ -390,6 +390,15 @@ namespace TEN::Input
 
 		int defaultKeyID = GetBoundKeyID(defaultProfileID, actionID);
 		int userKeyID = GetBoundKeyID(customProfileID, actionID);
+
+		// Remastered controls: a vehicle direction without a key names its General action's key. -- divezzi, 14.12.26
+		if (defaultKeyID == KEY_UNASSIGNED && userKeyID == KEY_UNASSIGNED)
+		{
+			auto followActionID = GetRemasteredFollowActionID(actionID);
+			defaultKeyID = GetBoundKeyID(defaultProfileID, followActionID);
+			userKeyID = GetBoundKeyID(customProfileID, followActionID);
+		}
+
 		int boundKey = (userKeyID != KEY_UNASSIGNED) ? userKeyID : defaultKeyID;
 
 		return GetKeyName(boundKey);

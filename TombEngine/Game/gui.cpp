@@ -150,6 +150,9 @@ namespace TEN::Gui
 				// Remastered controls fix: without it, the Faster and Slower rows rebind keys the vehicles no longer read. -- divezzi, 02.11.26
 				std::replace(actionIDs.begin(), actionIDs.end(), In::Faster, In::Sprint);
 				std::replace(actionIDs.begin(), actionIDs.end(), In::Slower, In::Walk);
+
+				// Remastered controls: the Vehicle page adds the steering rows after Reverse. -- divezzi, 14.12.26
+				actionIDs.insert(actionIDs.begin() + 2, { In::VehicleLeft, In::VehicleRight });
 			}
 
 			return actionIDs;
@@ -178,7 +181,13 @@ namespace TEN::Gui
 		switch (menu)
 		{
 		case Menu::VehicleActions:
-			return VehicleActionStrings;
+		{
+			auto strings = VehicleActionStrings;
+			if (g_Configuration.IsUsingRemasteredControls())
+				strings.insert(strings.begin() + 2, { STRING_ACTIONS_LEFT, STRING_ACTIONS_RIGHT });
+
+			return strings;
+		}
 
 		case Menu::QuickActions:
 			return QuickActionStrings;
@@ -949,6 +958,9 @@ namespace TEN::Gui
 							auto profileID = isRemasteredGamepadKey ? BindingProfileID::CustomGamepad : BindingProfileID::Custom;
 
 							g_Bindings.SetKeyBinding(profileID, pageActionIDs[SelectedOption], selectedKeyID);
+
+							// Remastered controls: a vehicle direction set to its General action's key follows it again. -- divezzi, 14.12.26
+							NormalizeRemasteredVehicleBindings();
 							DefaultConflict();
 
 							CurrentSettings.NewKeyWaitTimer = 0;

@@ -5,6 +5,7 @@
 #include "Game/control/box.h"
 #include "Game/gui.h"
 #include "Game/items.h"
+#include "Game/Lara/ModernControls.h"
 #include "Game/savegame.h"
 #include "Math/Math.h"
 #include "Renderer/Renderer.h"
@@ -941,7 +942,33 @@ namespace TEN::Input
 		}
 	}
 
-	// Action whose binding an action reads. Under Remastered controls, Faster reads Sprint's key and Slower reads Walk's.
+	// General action that a vehicle direction reads while it has no key of its own. -- divezzi, 14.12.26
+	ActionID GetRemasteredFollowActionID(ActionID actionID)
+	{
+		if (!g_Configuration.IsUsingRemasteredControls())
+			return actionID;
+
+		switch (actionID)
+		{
+		case In::Accelerate:
+			return In::Forward;
+
+		case In::Reverse:
+			return In::Back;
+
+		case In::VehicleLeft:
+			return In::Left;
+
+		case In::VehicleRight:
+			return In::Right;
+
+		default:
+			return actionID;
+		}
+	}
+
+	// Action whose binding an action reads. Under Remastered controls, Faster reads Sprint's key and Slower reads Walk's,
+	// and Left and Right read the vehicle steering keys while the player is in a vehicle.
 	ActionID GetRemasteredKeyActionID(ActionID actionID)
 	{
 		if (!g_Configuration.IsUsingRemasteredControls())
@@ -954,6 +981,12 @@ namespace TEN::Input
 
 		case In::Slower:
 			return In::Walk;
+
+		case In::Left:
+			return Modern::IsPlayerInVehicle() ? In::VehicleLeft : In::Left;
+
+		case In::Right:
+			return Modern::IsPlayerInVehicle() ? In::VehicleRight : In::Right;
 
 		default:
 			return actionID;
@@ -985,14 +1018,20 @@ namespace TEN::Input
 		for (int i = (int)BindingProfileID::Count - 1; i >= 0; i--)
 		{
 			auto profileID = (BindingProfileID)i;
-			if (profileID == BindingProfileID::Default && g_Bindings.TestConflict(actionID))
+
+			// Remastered controls: a vehicle direction without a key on this profile reads its General action's key. -- divezzi, 14.12.26
+			auto sourceActionID = actionID;
+			if (g_Bindings.GetBoundKeyID(profileID, actionID) == KEY_UNASSIGNED)
+				sourceActionID = GetRemasteredFollowActionID(actionID);
+
+			if (profileID == BindingProfileID::Default && g_Bindings.TestConflict(sourceActionID))
 				continue;
 
 			// Remastered controls: skips a gamepad default overridden by a custom gamepad binding. -- divezzi, 08.10.26
-			if (profileID == BindingProfileID::DefaultGamepad && g_Bindings.TestConflict(actionID, BindingProfileID::DefaultGamepad))
+			if (profileID == BindingProfileID::DefaultGamepad && g_Bindings.TestConflict(sourceActionID, BindingProfileID::DefaultGamepad))
 				continue;
 
-			int newKeyID = g_Bindings.GetBoundKeyID(profileID, actionID);
+			int newKeyID = g_Bindings.GetBoundKeyID(profileID, sourceActionID);
 			if (newKeyID == KEY_UNASSIGNED)
 				continue;
 
@@ -1009,7 +1048,7 @@ namespace TEN::Input
 
 		// Remastered controls: the D-pad moves Lara like the movement keys. -- divezzi, 08.10.26
 		if (keyID == KEY_UNASSIGNED)
-			keyID = GetRemasteredDPadKeyID(actionID);
+			keyID = GetRemasteredDPadKeyID((actionID == In::VehicleLeft) ? In::Left : ((actionID == In::VehicleRight) ? In::Right : actionID));
 
 		// Remastered controls: modifier button plus shortcut button triggers a quick action. -- divezzi, 09.11.26
 		if (keyID == KEY_UNASSIGNED)
@@ -1209,6 +1248,25 @@ namespace TEN::Input
 		return RestoreDefaultBindings(bindingType, false);
 	}
 
+	// Remastered controls: a vehicle binding equal to its General action's binding goes back to following it. -- divezzi, 14.12.26
+	void NormalizeRemasteredVehicleBindings()
+	{
+		if (!g_Configuration.IsUsingRemasteredControls())
+			return;
+
+		const auto VEHICLE_ACTION_IDS = std::array<ActionID, 4>{ In::Accelerate, In::Reverse, In::VehicleLeft, In::VehicleRight };
+
+		for (auto profileID : { BindingProfileID::Custom, BindingProfileID::CustomGamepad })
+		{
+			for (auto actionID : VEHICLE_ACTION_IDS)
+			{
+				int keyID = g_Bindings.GetBoundKeyID(profileID, actionID);
+				if (keyID != KEY_UNASSIGNED && keyID == g_Bindings.GetBoundKeyID(profileID, GetRemasteredFollowActionID(actionID)))
+					g_Bindings.SetKeyBinding(profileID, actionID, KEY_UNASSIGNED);
+			}
+		}
+	}
+
 	void RefreshBindingsForControlMode()
 	{
 		if (g_Configuration.IsUsingRemasteredControls())
@@ -1222,6 +1280,7 @@ namespace TEN::Input
 			g_Bindings.SetBindingProfile(BindingProfileID::Custom, bindings);
 			g_Bindings.SetBindingProfile(BindingProfileID::DefaultGamepad, DEFAULT_GAMEPAD_REMASTERED_BINDING_PROFILE);
 			g_Bindings.SetBindingProfile(BindingProfileID::CustomGamepad, gamepadBindings);
+			NormalizeRemasteredVehicleBindings();
 		}
 		else
 		{

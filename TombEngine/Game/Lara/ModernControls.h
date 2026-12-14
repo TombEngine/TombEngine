@@ -18,6 +18,7 @@ namespace TEN::Input::Modern
 	constexpr auto SPRINT_LEAN_CLAMP = ANGLE(16.1f);
 
 	bool  IsGrabHeld();
+	bool  IsPlayerInVehicle();
 	bool  IsVehicleFireHeld();
 	bool  IsUnderwaterVehicleAccelerateHeld();
 	bool  IsUnderwaterVehicleFireHeld();

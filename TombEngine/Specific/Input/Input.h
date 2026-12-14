@@ -124,6 +124,8 @@ namespace TEN::Input
 	bool		 IsCleared(ActionID actionID);
 	bool		 IsPushed(ActionID actionID);
 	ActionID	 GetRemasteredKeyActionID(ActionID actionID);
+	ActionID	 GetRemasteredFollowActionID(ActionID actionID);
+	void		 NormalizeRemasteredVehicleBindings();
 
 	PlayerInput ReadPlayerInput();
 	void		ApplyClearedActions(PlayerInput& input);
