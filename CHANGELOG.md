@@ -20,8 +20,11 @@ TombEngine releases are located in this repository (alongside with Tomb Editor):
 * Fixed the camera colliding with objects marked as invisible.
 * Fixed crashes related to carried pickups when loading a savegame of the same level.
 
-### Lua API Changes
+### Lua API changes
+
 * Added `Moveable:Attach`, `Moveable:Detach`, `Moveable:IsAttached` and `Moveable:GetParent` to manage parenting via scripting.
+* Added `Objects.InteractionBasisType` enum to allow setting type of Interaction in Lara:Interact.
+* Added optional `InteractionBasisType` argument to Lara:Interact function.
 * Fixed a bug caused by repeatedly opening the combine menu in the ring inventory module.
 * Fixed `Moveable:GetJointRotation` returning incorrect values.
 * Fixed `Collision.Ray` returning false intersections for objects with zero-sized bounding boxes.

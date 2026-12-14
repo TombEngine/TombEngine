@@ -74,6 +74,18 @@ struct MutatorData {
 	scale: TEN.Serialization.Common.Vector3;
 }
 
+struct OffsetBlendData {
+	mode: int32;
+	is_active: bool;
+	time_active: int32;
+	time_delay: int32;
+	pos_offset: TEN.Serialization.Common.Vector3;
+	orient_offset: TEN.Serialization.Common.EulerAngles;
+	alpha: float;
+	vel: float;
+	turn_rate: int32;
+}
+
 table Item {
 	anim_object_id: int32;
 	active_state: int32;
@@ -123,6 +135,7 @@ table Item {
 	lua_name: string;
 	properties: PropertyMapData;
 	lua_callbacks: [ItemCallback];
+	offset_blend: OffsetBlendData;
 }
 
 table FXInfo {
@@ -339,6 +352,7 @@ table PlayerContextData {
 	water_current_active: int32;
 	water_current_pull: TEN.Serialization.Common.Vector3;
 	water_surface_dist: int32;
+	walk_interaction_time_active: int32;
 }
 
 table CollisionInfoData {
