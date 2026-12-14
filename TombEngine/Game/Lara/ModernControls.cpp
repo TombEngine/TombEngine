@@ -66,7 +66,7 @@ namespace TEN::Input::Modern
 
 	// Grab and weapon button: Fire under Remastered controls, Action under Classic controls.
 	// A script clear of Action holds it off, and a script push of Action presses it.
-	// After Roll lets go of a monkey swing, Fire is ignored until it is released.
+	// After Roll lets go of a grip, Fire is ignored until it is released.
 	bool IsGrabHeld()
 	{
 		if (!g_Configuration.IsUsingRemasteredControls())
@@ -1418,7 +1418,7 @@ namespace TEN::Input::Modern
 
 		auto& player = GetLaraInfo(item);
 
-		// Releasing Fire ends the block that Roll sets when it lets go of a monkey swing.
+		// Releasing Fire ends the block that Roll sets when it lets go of a grip.
 		if (!IsHeld(In::Fire))
 			player.Control.Modern.IsGrabBlocked = false;
 
@@ -1479,8 +1479,8 @@ namespace TEN::Input::Modern
 			bool isMonkeyTurn = IsMonkeyTurnHeld(item, input.Walk, input.Roll);
 			input.Action = IsGripHeld(input.Roll && !isMonkeyTurn);
 
-			// Roll lets go of a monkey swing, and Fire is ignored until it is released so she does not grab the ceiling again.
-			if (input.Roll && !isMonkeyTurn && IsMonkeySwingState(item))
+			// Roll lets go of the grip, and Fire is ignored until it is released so she does not grab again.
+			if (input.Roll && !isMonkeyTurn && IsHeld(In::Fire))
 				player.Control.Modern.IsGrabBlocked = true;
 
 			if (item.Animation.ActiveState != LS_ROPE_UP && !isMonkeyTurn)
