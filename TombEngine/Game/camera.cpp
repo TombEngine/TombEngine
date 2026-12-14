@@ -1098,6 +1098,34 @@ namespace TEN::Input::Modern
 		lookAt.RoomNumber = GetPointCollision(lookAt.ToVector3i(), lookAt.RoomNumber).GetRoomNumber();
 	}
 
+	// Moves pos out of the cylinder around the player, straight back along the orbit angle.
+	// Leaves pos unchanged if the new point is not open space.
+	static void PushCameraOutOfPlayer(GameVector& pos, const ItemInfo& item)
+	{
+		constexpr auto RADIUS_MARGIN = 32;
+
+		float radius = LARA_RADIUS + RADIUS_MARGIN;
+		float offsetX = pos.x - item.Pose.Position.x;
+		float offsetZ = pos.z - item.Pose.Position.z;
+		if (std::sqrt((offsetX * offsetX) + (offsetZ * offsetZ)) >= radius)
+			return;
+
+		auto bounds = GameBoundingBox(&item);
+		if (pos.y < (item.Pose.Position.y + bounds.Y1) || pos.y > (item.Pose.Position.y + bounds.Y2))
+			return;
+
+		auto toPos = Vector3i(
+			item.Pose.Position.x - (int)std::round(phd_sin(Camera.actualAngle) * radius),
+			pos.y,
+			item.Pose.Position.z - (int)std::round(phd_cos(Camera.actualAngle) * radius));
+		if (IsCameraPointBlocked(toPos, pos.RoomNumber))
+			return;
+
+		pos.x = toPos.x;
+		pos.z = toPos.z;
+		pos.RoomNumber = GetPointCollision(toPos, pos.RoomNumber).GetRoomNumber();
+	}
+
 	// Chase camera held at the player's orbit angle. Tests only that angle, then clips the ideal
 	// position against room geometry and pushes it off walls.
 	static void OrbitCamera(ItemInfo& item)
@@ -1138,8 +1166,11 @@ namespace TEN::Input::Modern
 		if (TestEnvironment(ENV_FLAG_SWAMP, pointColl.GetRoomNumber()))
 			Camera.target.y = g_Level.Rooms[pointColl.GetRoomNumber()].TopHeight - CLICK(1);
 
-		// Lift the look-at toward the player's head when a wall shortens the camera ray.
-		LiftCameraLookAtToHead(item, Camera.target, HEAD_SETUP);
+		bool isMonkeySwinging = GetLaraInfo(item).Control.IsMonkeySwinging;
+
+		// Lift the look-at toward the player's head when a wall shortens the camera ray, except while monkey swinging.
+		if (!isMonkeySwinging)
+			LiftCameraLookAtToHead(item, Camera.target, HEAD_SETUP);
 
 		bool isLookAtClamped = ClampCameraLookAtHeight(Camera.target);
 
@@ -1153,6 +1184,10 @@ namespace TEN::Input::Modern
 		ideal.RoomNumber = Camera.target.RoomNumber;
 
 		ClipCameraToRoomGeometry(Camera.target, ideal, isLookAtClamped ? CLIP_SETUP_LOOK_AT_CLAMPED : CLIP_SETUP);
+
+		// While monkey swinging, the ceiling can clip the ray down to nothing, so the camera is moved out of the player.
+		if (isMonkeySwinging)
+			PushCameraOutOfPlayer(ideal, item);
 
 		// The next tick lifts the look-at by how much this clip shortened the ray.
 		CameraClipRatio = (Camera.targetDistance > 0) ?
@@ -1176,6 +1211,9 @@ namespace TEN::Input::Modern
 
 		// MoveCamera() eases toward the ideal, so the drawn position gets the same diagonal push.
 		ApplyCameraDiagonalPush(Camera.pos, Camera.target);
+
+		if (isMonkeySwinging)
+			PushCameraOutOfPlayer(Camera.pos, item);
 	}
 
 	// The orbit camera is used under Remastered controls, except in the title level, which keeps the stock camera.
