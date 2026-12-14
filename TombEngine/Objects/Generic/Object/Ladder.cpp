@@ -207,13 +207,22 @@ namespace TEN::Entities::Generic
 		auto& ladderItem = g_Level.Items[itemNumber];
 		auto bounds = GetLadderBounds(ladderItem);
 
-		int topY = bounds.Y1;
-		int bottomY = bounds.Y2;
-		short lowestItemNumber = itemNumber;
+		// Every ladder segment that shares this item's column, in this item's local space.
+		struct StackSegment
+		{
+			int TopY;
+			int BottomY;
+			short ItemNumber;
+		};
+
+		auto segments = std::vector<StackSegment>{ StackSegment{ bounds.Y1, bounds.Y2, (short)itemNumber } };
 
 		// The stack is probed from the item list directly
 		for (int i = 0; i < g_Level.NumItems; i++)
 		{
+			if (i == itemNumber)
+				continue;
+
 			auto& item = g_Level.Items[i];
 
 			if (item.ObjectNumber != ID_LADDER_ONE_SIDED &&
@@ -244,14 +253,58 @@ namespace TEN::Entities::Generic
 			if (!isAligned)
 				continue;
 
-			// Merge the neighbour's vertical extents into this ladder's local space.
 			auto itemBounds = GetLadderBounds(item);
-			topY = std::min(topY, relY + itemBounds.Y1);
+			segments.push_back(StackSegment{ relY + itemBounds.Y1, relY + itemBounds.Y2, (short)item.Index });
+		}
 
-			if ((relY + itemBounds.Y2) > bottomY)
+		// Grow the stack only through segments that touch or overlap vertically, so two aligned ladders
+		// separated by an empty gap stay independent stacks.
+		auto isMerged = std::vector<bool>(segments.size(), false);
+		isMerged[0] = true;
+
+		bool hasChanged = true;
+		while (hasChanged)
+		{
+			hasChanged = false;
+
+			for (int i = 1; i < (int)segments.size(); i++)
 			{
-				bottomY = relY + itemBounds.Y2;
-				lowestItemNumber = item.Index;
+				if (isMerged[i])
+					continue;
+
+				for (int j = 0; j < (int)segments.size(); j++)
+				{
+					if (!isMerged[j])
+						continue;
+
+					// Y grows down: the segment is connected when its extents reach a merged one.
+					bool isSeparated = (segments[i].TopY > segments[j].BottomY ||
+						segments[i].BottomY < segments[j].TopY);
+					if (isSeparated)
+						continue;
+
+					isMerged[i] = true;
+					hasChanged = true;
+					break;
+				}
+			}
+		}
+
+		int topY = segments[0].TopY;
+		int bottomY = segments[0].BottomY;
+		short lowestItemNumber = (short)itemNumber;
+
+		for (int i = 1; i < (int)segments.size(); i++)
+		{
+			if (!isMerged[i])
+				continue;
+
+			topY = std::min(topY, segments[i].TopY);
+
+			if (segments[i].BottomY > bottomY)
+			{
+				bottomY = segments[i].BottomY;
+				lowestItemNumber = segments[i].ItemNumber;
 			}
 		}
 
@@ -311,6 +364,11 @@ namespace TEN::Entities::Generic
 		// Re-anchor the result to the grid.
 		int output = (int)RoundToStep((float)targetY, (float)STEP);
 
+		// Rounding can land above the permitted top (Y grows down), so clamp to the first grid step at or
+		// below it.
+		int topStepY = (int)CeilToStep((float)topGrabY, (float)STEP);
+		output = std::max(output, topStepY);
+
 		// Global height. Callers convert it to the collided item's space via (result - itemY).
 		return output;
 	}
@@ -357,10 +415,14 @@ namespace TEN::Entities::Generic
 
 	static InteractionRoutine MakeLadderMountRoutine(int animNumber, bool leavesWater, int blendFrameCount = 0)
 	{
-		return [animNumber, leavesWater, blendFrameCount](ItemInfo& interactor, ItemInfo&)
+		return [animNumber, leavesWater, blendFrameCount](ItemInfo& interactor, ItemInfo& interactable)
 		{
 			SetAnimation(interactor, animNumber, 0, blendFrameCount);
 			interactor.Animation.IsAirborne = false;
+
+			// Attach only when the mount actually starts. A Walk mount has merely been queued before this runs,
+			// so attaching earlier would leave her parented if the approach is aborted.
+			interactor.Parenting.Attach(interactable);
 
 			// She is leaving the water to grab the ladder.
 			if (leavesWater)
@@ -646,7 +708,6 @@ namespace TEN::Entities::Generic
 		auto extraPosOffset = Vector3i(0, *offsetY, offsetZ);
 		SetInteraction(playerItem, ladderItem, mount.Basis, mount.Routine, mount.BasisType, extraPosOffset);
 
-		playerItem.Parenting.Attach(ladderItem);
 		player.Control.IsMoving = false;
 		player.Control.HandStatus = HandStatus::Busy;
 

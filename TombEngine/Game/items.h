@@ -200,6 +200,7 @@ struct ItemInfo
 
 	ParentingInfo Parenting   = {};
 	void HandleOffsetBlend();
+
 	PropertyMap Properties = {};
 
 	// Getters
@@ -272,7 +273,6 @@ void InitializeItemArray(int totalItems);
 void KillItem(short itemNumber);
 bool UpdateItemRoom(short itemNumber);
 void UpdateAllItems();
-void UpdateItemParenting();
 const std::string& GetObjectName(GAME_OBJECT_ID objectID);
 std::vector<int> FindAllItems(GAME_OBJECT_ID objectID);
 std::vector<int> FindCreatedItems(GAME_OBJECT_ID objectID);
