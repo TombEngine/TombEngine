@@ -28,17 +28,12 @@ using namespace TEN::Math;
 using namespace TEN::Renderer;
 using namespace TEN::Utils;
 
-// NOTES:
-// TriggerFlags:
-//	1: is double-sided.
-
 namespace TEN::Entities::Generic
 {
 	constexpr auto LADDER_STEP_HEIGHT = CLICK(0.5f);
 	constexpr auto PLAYER_MOUNT_LEAN_ANGLE_THRESHOLD = LARA_LEAN_MAX;
 
-	// Largest vertical offset an air grab may apply. The grab bypasses gravity and snaps her straight onto
-	// the rung, so a bigger offset would read as a teleport.
+	// Largest vertical offset an air grab may apply.
 	constexpr auto AIR_GRAB_SNAP_DIST_MAX = CLICK(1);
 
 	// Sentinel state for a mount row that accepts any player state.
@@ -70,9 +65,9 @@ namespace TEN::Entities::Generic
 
 	enum class LadderAttachHeight
 	{
-		PlayerOrigin, // Keep the player's current height.
-		StackTop, // Top of the ladder stack.
-		Rung // Snap to the rung nearest the player.
+		PlayerOrigin, 	// Keep the player's current height.
+		StackTop, 		// Top of the ladder stack.
+		Rung 			// Snap to the rung nearest the player.
 	};
 
 	const auto LadderMountedPlayerStates = std::vector<int>
@@ -120,8 +115,7 @@ namespace TEN::Entities::Generic
 		-BLOCK(3 / 8.0f), BLOCK(3 / 8.0f));
 	const auto LadderInteractBox2D = LadderInteractBounds2D.ToBoundingOrientedBox(Pose::Zero);
 
-	// Side mount interaction box. Sits beside the ladder (local +X) so a player standing
-	// against the ladder's edge is picked up instead of one standing in front of it.
+	// Side mount interaction box. Sits beside the ladder (local +X).
 	const auto LadderInteractRightBounds2D = GameBoundingBox(
 		BLOCK(0.25f), BLOCK(0.75f),
 		-CLICK(2), -CLICK(1),
@@ -164,8 +158,7 @@ namespace TEN::Entities::Generic
 		}
 	}
 
-	// A back-face basis is the front-face basis rotated 180 degrees about Y. Only the offset and box centre
-	// need mirroring because every mount box is axis-aligned and TestInteraction ignores box orientation.
+	// A back-face basis is the front-face basis rotated 180 degrees about Y.
 	static InteractionBasis MakeLadderMountBasis(LadderMountShape shape, LadderFace face)
 	{
 		auto def = GetLadderMountShapeDef(shape);
@@ -191,9 +184,7 @@ namespace TEN::Entities::Generic
 				EulerAngles(PLAYER_MOUNT_LEAN_ANGLE_THRESHOLD, yawMax, PLAYER_MOUNT_LEAN_ANGLE_THRESHOLD)));
 	}
 
-	// Bounds must be queried from the object rather than the item: an item's AnimObjectID is only armed by
-	// its own Initialize() call, so probing a neighbour that hasn't been initialized yet would return empty
-	// bounds, silently dropping it from the stack.
+	// Bounds must be queried from the object rather than the item.
 	static GameBoundingBox GetLadderBounds(const ItemInfo& ladderItem)
 	{
 		return GameBoundingBox(ladderItem.ObjectNumber);
@@ -236,8 +227,7 @@ namespace TEN::Entities::Generic
 			int relZ = item.Pose.Position.z - ladderItem.Pose.Position.z;
 			int relYaw = Geometry::GetShortestAngle(item.Pose.Orientation.y, ladderItem.Pose.Orientation.y);
 
-			// Only merge ladders that are horizontally aligned. A double-sided ladder is symmetric, so a
-			// stacked item flipped 180 degrees still occupies the same column; a one-sided ladder is not.
+			// Only merge ladders that are horizontally aligned.
 			bool isDoubleSidedPair = (item.ObjectNumber == ID_LADDER_DOUBLE_SIDED &&
 				ladderItem.ObjectNumber == ID_LADDER_DOUBLE_SIDED);
 
@@ -257,8 +247,7 @@ namespace TEN::Entities::Generic
 			segments.push_back(StackSegment{ relY + itemBounds.Y1, relY + itemBounds.Y2, (short)item.Index });
 		}
 
-		// Grow the stack only through segments that touch or overlap vertically, so two aligned ladders
-		// separated by an empty gap stay independent stacks.
+		// Grow the stack only through segments that touch or overlap vertically.
 		auto isMerged = std::vector<bool>(segments.size(), false);
 		isMerged[0] = true;
 
@@ -316,9 +305,7 @@ namespace TEN::Entities::Generic
 		_bottomY = bottomY - baseShift;
 		_isDoubleSided = (ladderItem.ObjectNumber == ID_LADDER_DOUBLE_SIDED);
 
-		// A double-sided ladder is symmetric under 180 degrees, so a stacked item may be flipped and its
-		// own yaw is ambiguous. Normalize it to the base item's yaw so front/back mounts resolve against a
-		// single consistent reference.
+		// A double-sided ladder is symmetric under 180 degrees.
 		if (_isDoubleSided)
 			ladderItem.Pose.Orientation.y = g_Level.Items[_baseItemNumber].Pose.Orientation.y;
 	}
@@ -356,16 +343,14 @@ namespace TEN::Entities::Generic
 	{
 		constexpr int STEP = (int)LADDER_STEP_HEIGHT;
 
-		// Never grab above the height where the top dismount can fire. Both values are in the same (world)
-		// space, so the limit does not need to be rebased onto the requested position.
+		// Never grab above the height where the top dismount can fire.
 		int topGrabY = GetTopPosition().y + topOffset;
 		int targetY = std::max(positionY, topGrabY);
 
 		// Re-anchor the result to the grid.
 		int output = (int)RoundToStep((float)targetY, (float)STEP);
 
-		// Rounding can land above the permitted top (Y grows down), so clamp to the first grid step at or
-		// below it.
+		// Rounding can land above the permitted top (Y grows down), so clamp to the first grid step at or below it.
 		int topStepY = (int)CeilToStep((float)topGrabY, (float)STEP);
 		output = std::max(output, topStepY);
 
@@ -420,8 +405,7 @@ namespace TEN::Entities::Generic
 			SetAnimation(interactor, animNumber, 0, blendFrameCount);
 			interactor.Animation.IsAirborne = false;
 
-			// Attach only when the mount actually starts. A Walk mount has merely been queued before this runs,
-			// so attaching earlier would leave her parented if the approach is aborted.
+			// Attach only when the mount actually starts.
 			interactor.Parenting.Attach(interactable);
 
 			// She is leaving the water to grab the ladder.
@@ -555,10 +539,7 @@ namespace TEN::Entities::Generic
 			break;
 		}
 
-		// 4) Test for input action. Grounded and water mounts need a FRESH Action press, so simply
-		// holding Action (e.g. straight after a top dismount or after surfacing) doesn't immediately
-		// re-mount. An airborne grab may hold Action from the jump, and an in-progress walk-to-ladder
-		// interaction keeps its mount.
+		// 4) Test for input action.
 		bool isInteracting = (context == LadderMountContext::Ground &&
 			player.Control.IsMoving && player.Context.InteractedItem == ladderItem.Index);
 		if (!isInteracting)
@@ -568,13 +549,10 @@ namespace TEN::Entities::Generic
 				return false;
 		}
 
-		// TODO: Assess whether ladder is in front.
-
 		return true;
 	}
 
-	// The air grab snaps her onto the rung resolved by GetAttachmentHeight, so only allow it while that
-	// rung is close enough to her current height.
+	// The air grab snaps her onto the rung resolved by GetAttachmentHeight.
 	static bool TestLadderAirGrabReach(const LadderObject& ladder, const ItemInfo& playerItem)
 	{
 		int attachmentY = ladder.GetAttachmentHeight(playerItem.Pose.Position.y, LARA_HEIGHT_STRETCH + LADDER_STEP_HEIGHT);
@@ -600,8 +578,7 @@ namespace TEN::Entities::Generic
 	{
 		auto bounds = GameBoundingBox(&ladderItem);
 
-		// A hang grab holds the lowest rung with her hands while her feet dangle a full stretch height below
-		// it, so airborne mounts need a taller test box.
+		// A hang grab holds the lowest rung with her hands while her feet dangle a full stretch height.
 		int extensionY2 = (context == LadderMountContext::Air) ?
 			(int)(bounds.Y2 + LARA_HEIGHT_STRETCH - LADDER_STEP_HEIGHT) :
 			(int)(bounds.Y2 + LADDER_STEP_HEIGHT);
@@ -662,8 +639,7 @@ namespace TEN::Entities::Generic
 		return nullptr;
 	}
 
-	// Resolve the vertical attach offset in the ladder item's space. Returns nothing when the mount would
-	// place the player below her current height.
+	// Resolve the vertical attach offset in the ladder item's space.
 	static std::optional<int> GetLadderMountOffsetY(const LadderObject& ladder, const ItemInfo& ladderItem,
 		const ItemInfo& playerItem, const LadderMountDef& mount)
 	{
@@ -730,7 +706,7 @@ namespace TEN::Entities::Generic
 
 		// Player is not mounting the ladder; do regular object collision.
 		if (!TestState(playerItem->Animation.ActiveState, LadderMountedPlayerStates) &&
-			playerItem->Animation.ActiveState != LS_JUMP_BACK) // TODO: Player can jump through ladders.
+			playerItem->Animation.ActiveState != LS_JUMP_BACK)
 		{
 			ObjectCollision(itemNumber, playerItem, coll);
 		}

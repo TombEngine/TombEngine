@@ -1967,8 +1967,7 @@ bool CanClimbLadderDown(ItemInfo* item, CollisionInfo* coll)
 	return ((pointColl.GetFloorHeight() - vPos) > LOWER_FLOOR_BOUND);
 }
 
-// While she hangs, her hands are at the top of her bounding box and her feet dangle far below them, so
-// the climb down bound must be measured against the hands instead of the feet.
+// While she hangs, her hands are at the top of her bounding box, so the climb down bound must be measured against the hands.
 bool CanHandClimbLadderDown(ItemInfo* item, CollisionInfo* coll)
 {
 	constexpr auto PROBE_DIST = BLOCK(1 / 4.0f);
@@ -2131,8 +2130,7 @@ bool TestLaraLadderSwitchSide(ItemInfo* item, CollisionInfo* coll)
 	if (ladder == nullptr || !ladder->IsDoubleSided())
 		return false;
 
-	// Probe the far face at both the head and the feet; a wall or closed sector blocking either would
-	// leave her inside geometry after the flip.
+	// Probe the far face at both the head and the feet; a wall or closed sector.
 	return (TestLadderSideClearance(*item, 0.0f + CLICK(0.5f)) &&
 			TestLadderSideClearance(*item, (- LARA_HEIGHT - CLICK(0.5f))));
 }

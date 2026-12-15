@@ -459,7 +459,6 @@ void StartTraps(ObjectInfo* object)
 	if (object->loaded)
 	{
 		object->Initialize = InitializeLadder;
-		//object->control = ControlLadder;
 		object->collision = CollideLadder;
 	}
 
@@ -467,7 +466,6 @@ void StartTraps(ObjectInfo* object)
 	if (object->loaded)
 	{
 		object->Initialize = InitializeLadder;
-		//object->control = ControlLadder;
 		object->collision = CollideLadder;
 	}
 }
