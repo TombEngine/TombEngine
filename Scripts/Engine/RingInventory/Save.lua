@@ -21,6 +21,7 @@ GameVars.Engine.RingInventory.SaveSlotSelected = 1 --index of save slot selected
 local function DoSave()
     local slot = Menu.Get("SaveMenu2"):GetCurrentItemIndex()
     GameVars.Engine.RingInventory.SaveSlotSelected = slot
+    LevelFuncs.Engine.RingInventory.RestoreSnapshot()
     Flow.SaveGame(slot - 1)
     saveSelected = true
     local InventoryStates = require("Engine.RingInventory.InventoryStates")

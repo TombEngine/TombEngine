@@ -6,9 +6,9 @@ TombEngine releases are located in this repository (alongside with Tomb Editor):
 ## [Version 2.0.3]
 
 ### New features
-
+* Added [LADDER] and [LADDER_DOUBLE_SIDED] object.
 * Added a parenting system for moveables that allows to parent a moveable to another.
-* Added parenting for HORIZONTAL_BAR & POLEROPE.
+* Added parenting for LADDER, LADDER_DOUBLE_SIDED, HORIZONTAL_BAR & POLEROPE.
 
 ### Bug fixes
 
@@ -26,6 +26,7 @@ TombEngine releases are located in this repository (alongside with Tomb Editor):
 * Added `Objects.InteractionBasisType` enum to allow setting type of Interaction in Lara:Interact.
 * Added optional `InteractionBasisType` argument to Lara:Interact function.
 * Fixed a bug caused by repeatedly opening the combine menu in the ring inventory module.
+* Fixed post-process, DoF and Roll not being saved in Ring Inventory.
 * Fixed `Moveable:GetJointRotation` returning incorrect values.
 * Fixed `Collision.Ray` returning false intersections for objects with zero-sized bounding boxes.
 * Fixed `Objects.IsNameInUse` still reporting names of moveables destroyed before loading a savegame.
@@ -33,7 +34,6 @@ TombEngine releases are located in this repository (alongside with Tomb Editor):
 ## [Version 2.0.2]
 
 ### New features
-
 * Added Discord integration.
 * Added [BATS_EMITTER_TR3] (https://tombengine.com/asset/traps/bats-emitter-tr3/) object from TR3.
 * Added re-worked and expanded [WRECKING_BALL](https://tombengine.com/asset/traps/wrecking-ball/) object from TR5.

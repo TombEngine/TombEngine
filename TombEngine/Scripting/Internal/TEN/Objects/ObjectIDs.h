@@ -2175,6 +2175,12 @@ static const std::unordered_map<std::string, GAME_OBJECT_ID> GAME_OBJECT_IDS {
 	/// Object ID.
 	// @mem BREAKABLE_WALL
 	{ "BREAKABLE_WALL", ID_BREAKABLE_WALL },
+	/// Object ID.
+	// @mem LADDER_ONE_SIDED
+	{ "LADDER_ONE_SIDED", ID_LADDER_ONE_SIDED },
+	/// Object ID.
+	// @mem LADDER_DOUBLE_SIDED
+	{ "LADDER_DOUBLE_SIDED", ID_LADDER_DOUBLE_SIDED },
 	/// Pickup Object ID.
 	// @mem PISTOLS_ITEM
 	{ "PISTOLS_ITEM", ID_PISTOLS_ITEM },
