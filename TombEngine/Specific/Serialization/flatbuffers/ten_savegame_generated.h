@@ -29,6 +29,8 @@ struct ItemCallbackT;
 
 struct MutatorData;
 
+struct OffsetBlendData;
+
 struct Item;
 struct ItemBuilder;
 struct ItemT;
@@ -810,6 +812,90 @@ FLATBUFFERS_STRUCT_END(MutatorData, 32);
 
 struct MutatorData::Traits {
   using type = MutatorData;
+};
+
+FLATBUFFERS_MANUALLY_ALIGNED_STRUCT(4) OffsetBlendData FLATBUFFERS_FINAL_CLASS {
+ private:
+  int32_t mode_;
+  uint8_t is_active_;
+  int8_t padding0__;  int16_t padding1__;
+  int32_t time_active_;
+  int32_t time_delay_;
+  TEN::Serialization::Common::Vector3 pos_offset_;
+  TEN::Serialization::Common::EulerAngles orient_offset_;
+  int16_t padding2__;
+  float alpha_;
+  float vel_;
+  int32_t turn_rate_;
+
+ public:
+  struct Traits;
+  OffsetBlendData()
+      : mode_(0),
+        is_active_(0),
+        padding0__(0),
+        padding1__(0),
+        time_active_(0),
+        time_delay_(0),
+        pos_offset_(),
+        orient_offset_(),
+        padding2__(0),
+        alpha_(0),
+        vel_(0),
+        turn_rate_(0) {
+    (void)padding0__;
+    (void)padding1__;
+    (void)padding2__;
+  }
+  OffsetBlendData(int32_t _mode, bool _is_active, int32_t _time_active, int32_t _time_delay, const TEN::Serialization::Common::Vector3 &_pos_offset, const TEN::Serialization::Common::EulerAngles &_orient_offset, float _alpha, float _vel, int32_t _turn_rate)
+      : mode_(flatbuffers::EndianScalar(_mode)),
+        is_active_(flatbuffers::EndianScalar(static_cast<uint8_t>(_is_active))),
+        padding0__(0),
+        padding1__(0),
+        time_active_(flatbuffers::EndianScalar(_time_active)),
+        time_delay_(flatbuffers::EndianScalar(_time_delay)),
+        pos_offset_(_pos_offset),
+        orient_offset_(_orient_offset),
+        padding2__(0),
+        alpha_(flatbuffers::EndianScalar(_alpha)),
+        vel_(flatbuffers::EndianScalar(_vel)),
+        turn_rate_(flatbuffers::EndianScalar(_turn_rate)) {
+    (void)padding0__;
+    (void)padding1__;
+    (void)padding2__;
+  }
+  int32_t mode() const {
+    return flatbuffers::EndianScalar(mode_);
+  }
+  bool is_active() const {
+    return flatbuffers::EndianScalar(is_active_) != 0;
+  }
+  int32_t time_active() const {
+    return flatbuffers::EndianScalar(time_active_);
+  }
+  int32_t time_delay() const {
+    return flatbuffers::EndianScalar(time_delay_);
+  }
+  const TEN::Serialization::Common::Vector3 &pos_offset() const {
+    return pos_offset_;
+  }
+  const TEN::Serialization::Common::EulerAngles &orient_offset() const {
+    return orient_offset_;
+  }
+  float alpha() const {
+    return flatbuffers::EndianScalar(alpha_);
+  }
+  float vel() const {
+    return flatbuffers::EndianScalar(vel_);
+  }
+  int32_t turn_rate() const {
+    return flatbuffers::EndianScalar(turn_rate_);
+  }
+};
+FLATBUFFERS_STRUCT_END(OffsetBlendData, 48);
+
+struct OffsetBlendData::Traits {
+  using type = OffsetBlendData;
 };
 
 FLATBUFFERS_MANUALLY_ALIGNED_STRUCT(4) KeyValPair FLATBUFFERS_FINAL_CLASS {
@@ -1603,6 +1689,7 @@ struct ItemT : public flatbuffers::NativeTable {
   int32_t flags = 0;
   int32_t trigger_flags = 0;
   int32_t carried_item = 0;
+  int32_t parent_object = 0;
   int32_t after_death = 0;
   std::vector<int32_t> item_flags{};
   std::unique_ptr<TEN::Serialization::Common::Pose> pose{};
@@ -1626,6 +1713,7 @@ struct ItemT : public flatbuffers::NativeTable {
   std::string lua_name{};
   std::unique_ptr<TEN::Serialization::Save::PropertyMapDataT> properties{};
   std::vector<std::unique_ptr<TEN::Serialization::Save::ItemCallbackT>> lua_callbacks{};
+  std::unique_ptr<TEN::Serialization::Save::OffsetBlendData> offset_blend{};
 };
 
 struct Item FLATBUFFERS_FINAL_CLASS : private flatbuffers::Table {
@@ -1653,30 +1741,32 @@ struct Item FLATBUFFERS_FINAL_CLASS : private flatbuffers::Table {
     VT_FLAGS = 38,
     VT_TRIGGER_FLAGS = 40,
     VT_CARRIED_ITEM = 42,
-    VT_AFTER_DEATH = 44,
-    VT_ITEM_FLAGS = 46,
-    VT_POSE = 48,
-    VT_ACTIVE = 50,
-    VT_STATUS = 52,
-    VT_HIT_STAUTS = 54,
-    VT_COLLIDABLE = 56,
-    VT_LOOKED_AT = 58,
-    VT_AI_BITS = 60,
-    VT_DATA_TYPE = 62,
-    VT_DATA = 64,
-    VT_BASE_MESH = 66,
-    VT_MESH_INDEX = 68,
-    VT_MUTATORS = 70,
-    VT_SKIN_OBJECT_ID = 72,
-    VT_SKIN_SWAP_INDEX = 74,
-    VT_EFFECT_TYPE = 76,
-    VT_EFFECT_LIGHT_COLOUR = 78,
-    VT_EFFECT_PRIMARY_COLOUR = 80,
-    VT_EFFECT_SECONDARY_COLOUR = 82,
-    VT_EFFECT_COUNT = 84,
-    VT_LUA_NAME = 86,
-    VT_PROPERTIES = 88,
-    VT_LUA_CALLBACKS = 90
+    VT_PARENT_OBJECT = 44,
+    VT_AFTER_DEATH = 46,
+    VT_ITEM_FLAGS = 48,
+    VT_POSE = 50,
+    VT_ACTIVE = 52,
+    VT_STATUS = 54,
+    VT_HIT_STAUTS = 56,
+    VT_COLLIDABLE = 58,
+    VT_LOOKED_AT = 60,
+    VT_AI_BITS = 62,
+    VT_DATA_TYPE = 64,
+    VT_DATA = 66,
+    VT_BASE_MESH = 68,
+    VT_MESH_INDEX = 70,
+    VT_MUTATORS = 72,
+    VT_SKIN_OBJECT_ID = 74,
+    VT_SKIN_SWAP_INDEX = 76,
+    VT_EFFECT_TYPE = 78,
+    VT_EFFECT_LIGHT_COLOUR = 80,
+    VT_EFFECT_PRIMARY_COLOUR = 82,
+    VT_EFFECT_SECONDARY_COLOUR = 84,
+    VT_EFFECT_COUNT = 86,
+    VT_LUA_NAME = 88,
+    VT_PROPERTIES = 90,
+    VT_LUA_CALLBACKS = 92,
+    VT_OFFSET_BLEND = 94
   };
   int32_t anim_object_id() const {
     return GetField<int32_t>(VT_ANIM_OBJECT_ID, 0);
@@ -1737,6 +1827,9 @@ struct Item FLATBUFFERS_FINAL_CLASS : private flatbuffers::Table {
   }
   int32_t carried_item() const {
     return GetField<int32_t>(VT_CARRIED_ITEM, 0);
+  }
+  int32_t parent_object() const {
+    return GetField<int32_t>(VT_PARENT_OBJECT, 0);
   }
   int32_t after_death() const {
     return GetField<int32_t>(VT_AFTER_DEATH, 0);
@@ -1877,6 +1970,9 @@ struct Item FLATBUFFERS_FINAL_CLASS : private flatbuffers::Table {
   const flatbuffers::Vector<flatbuffers::Offset<TEN::Serialization::Save::ItemCallback>> *lua_callbacks() const {
     return GetPointer<const flatbuffers::Vector<flatbuffers::Offset<TEN::Serialization::Save::ItemCallback>> *>(VT_LUA_CALLBACKS);
   }
+  const TEN::Serialization::Save::OffsetBlendData *offset_blend() const {
+    return GetStruct<const TEN::Serialization::Save::OffsetBlendData *>(VT_OFFSET_BLEND);
+  }
   bool Verify(flatbuffers::Verifier &verifier) const {
     return VerifyTableStart(verifier) &&
            VerifyField<int32_t>(verifier, VT_ANIM_OBJECT_ID) &&
@@ -1899,6 +1995,7 @@ struct Item FLATBUFFERS_FINAL_CLASS : private flatbuffers::Table {
            VerifyField<int32_t>(verifier, VT_FLAGS) &&
            VerifyField<int32_t>(verifier, VT_TRIGGER_FLAGS) &&
            VerifyField<int32_t>(verifier, VT_CARRIED_ITEM) &&
+           VerifyField<int32_t>(verifier, VT_PARENT_OBJECT) &&
            VerifyField<int32_t>(verifier, VT_AFTER_DEATH) &&
            VerifyOffset(verifier, VT_ITEM_FLAGS) &&
            verifier.VerifyVector(item_flags()) &&
@@ -1931,6 +2028,7 @@ struct Item FLATBUFFERS_FINAL_CLASS : private flatbuffers::Table {
            VerifyOffset(verifier, VT_LUA_CALLBACKS) &&
            verifier.VerifyVector(lua_callbacks()) &&
            verifier.VerifyVectorOfTables(lua_callbacks()) &&
+           VerifyField<TEN::Serialization::Save::OffsetBlendData>(verifier, VT_OFFSET_BLEND) &&
            verifier.EndTable();
   }
   ItemT *UnPack(const flatbuffers::resolver_function_t *_resolver = nullptr) const;
@@ -2090,6 +2188,9 @@ struct ItemBuilder {
   void add_carried_item(int32_t carried_item) {
     fbb_.AddElement<int32_t>(Item::VT_CARRIED_ITEM, carried_item, 0);
   }
+  void add_parent_object(int32_t parent_object) {
+    fbb_.AddElement<int32_t>(Item::VT_PARENT_OBJECT, parent_object, 0);
+  }
   void add_after_death(int32_t after_death) {
     fbb_.AddElement<int32_t>(Item::VT_AFTER_DEATH, after_death, 0);
   }
@@ -2162,6 +2263,9 @@ struct ItemBuilder {
   void add_lua_callbacks(flatbuffers::Offset<flatbuffers::Vector<flatbuffers::Offset<TEN::Serialization::Save::ItemCallback>>> lua_callbacks) {
     fbb_.AddOffset(Item::VT_LUA_CALLBACKS, lua_callbacks);
   }
+  void add_offset_blend(const TEN::Serialization::Save::OffsetBlendData *offset_blend) {
+    fbb_.AddStruct(Item::VT_OFFSET_BLEND, offset_blend);
+  }
   explicit ItemBuilder(flatbuffers::FlatBufferBuilder &_fbb)
         : fbb_(_fbb) {
     start_ = fbb_.StartTable();
@@ -2195,6 +2299,7 @@ inline flatbuffers::Offset<Item> CreateItem(
     int32_t flags = 0,
     int32_t trigger_flags = 0,
     int32_t carried_item = 0,
+    int32_t parent_object = 0,
     int32_t after_death = 0,
     flatbuffers::Offset<flatbuffers::Vector<int32_t>> item_flags = 0,
     const TEN::Serialization::Common::Pose *pose = 0,
@@ -2218,8 +2323,10 @@ inline flatbuffers::Offset<Item> CreateItem(
     int32_t effect_count = 0,
     flatbuffers::Offset<flatbuffers::String> lua_name = 0,
     flatbuffers::Offset<TEN::Serialization::Save::PropertyMapData> properties = 0,
-    flatbuffers::Offset<flatbuffers::Vector<flatbuffers::Offset<TEN::Serialization::Save::ItemCallback>>> lua_callbacks = 0) {
+    flatbuffers::Offset<flatbuffers::Vector<flatbuffers::Offset<TEN::Serialization::Save::ItemCallback>>> lua_callbacks = 0,
+    const TEN::Serialization::Save::OffsetBlendData *offset_blend = 0) {
   ItemBuilder builder_(_fbb);
+  builder_.add_offset_blend(offset_blend);
   builder_.add_lua_callbacks(lua_callbacks);
   builder_.add_properties(properties);
   builder_.add_lua_name(lua_name);
@@ -2239,6 +2346,7 @@ inline flatbuffers::Offset<Item> CreateItem(
   builder_.add_pose(pose);
   builder_.add_item_flags(item_flags);
   builder_.add_after_death(after_death);
+  builder_.add_parent_object(parent_object);
   builder_.add_carried_item(carried_item);
   builder_.add_trigger_flags(trigger_flags);
   builder_.add_flags(flags);
@@ -2294,6 +2402,7 @@ inline flatbuffers::Offset<Item> CreateItemDirect(
     int32_t flags = 0,
     int32_t trigger_flags = 0,
     int32_t carried_item = 0,
+    int32_t parent_object = 0,
     int32_t after_death = 0,
     const std::vector<int32_t> *item_flags = nullptr,
     const TEN::Serialization::Common::Pose *pose = 0,
@@ -2317,7 +2426,8 @@ inline flatbuffers::Offset<Item> CreateItemDirect(
     int32_t effect_count = 0,
     const char *lua_name = nullptr,
     flatbuffers::Offset<TEN::Serialization::Save::PropertyMapData> properties = 0,
-    const std::vector<flatbuffers::Offset<TEN::Serialization::Save::ItemCallback>> *lua_callbacks = nullptr) {
+    const std::vector<flatbuffers::Offset<TEN::Serialization::Save::ItemCallback>> *lua_callbacks = nullptr,
+    const TEN::Serialization::Save::OffsetBlendData *offset_blend = 0) {
   auto item_flags__ = item_flags ? _fbb.CreateVector<int32_t>(*item_flags) : 0;
   auto mesh_index__ = mesh_index ? _fbb.CreateVector<int32_t>(*mesh_index) : 0;
   auto mutators__ = mutators ? _fbb.CreateVectorOfStructs<TEN::Serialization::Save::MutatorData>(*mutators) : 0;
@@ -2345,6 +2455,7 @@ inline flatbuffers::Offset<Item> CreateItemDirect(
       flags,
       trigger_flags,
       carried_item,
+      parent_object,
       after_death,
       item_flags__,
       pose,
@@ -2368,7 +2479,8 @@ inline flatbuffers::Offset<Item> CreateItemDirect(
       effect_count,
       lua_name__,
       properties,
-      lua_callbacks__);
+      lua_callbacks__,
+      offset_blend);
 }
 
 flatbuffers::Offset<Item> CreateItem(flatbuffers::FlatBufferBuilder &_fbb, const ItemT *_o, const flatbuffers::rehasher_function_t *_rehasher = nullptr);
@@ -4943,6 +5055,7 @@ struct PlayerContextDataT : public flatbuffers::NativeTable {
   int32_t water_current_active = 0;
   std::unique_ptr<TEN::Serialization::Common::Vector3> water_current_pull{};
   int32_t water_surface_dist = 0;
+  int32_t walk_interaction_time_active = 0;
 };
 
 struct PlayerContextData FLATBUFFERS_FINAL_CLASS : private flatbuffers::Table {
@@ -4958,7 +5071,8 @@ struct PlayerContextData FLATBUFFERS_FINAL_CLASS : private flatbuffers::Table {
     VT_VEHICLE_ITEM_NUMBER = 14,
     VT_WATER_CURRENT_ACTIVE = 16,
     VT_WATER_CURRENT_PULL = 18,
-    VT_WATER_SURFACE_DIST = 20
+    VT_WATER_SURFACE_DIST = 20,
+    VT_WALK_INTERACTION_TIME_ACTIVE = 22
   };
   int32_t calc_jump_velocity() const {
     return GetField<int32_t>(VT_CALC_JUMP_VELOCITY, 0);
@@ -4987,6 +5101,9 @@ struct PlayerContextData FLATBUFFERS_FINAL_CLASS : private flatbuffers::Table {
   int32_t water_surface_dist() const {
     return GetField<int32_t>(VT_WATER_SURFACE_DIST, 0);
   }
+  int32_t walk_interaction_time_active() const {
+    return GetField<int32_t>(VT_WALK_INTERACTION_TIME_ACTIVE, 0);
+  }
   bool Verify(flatbuffers::Verifier &verifier) const {
     return VerifyTableStart(verifier) &&
            VerifyField<int32_t>(verifier, VT_CALC_JUMP_VELOCITY) &&
@@ -4998,6 +5115,7 @@ struct PlayerContextData FLATBUFFERS_FINAL_CLASS : private flatbuffers::Table {
            VerifyField<int32_t>(verifier, VT_WATER_CURRENT_ACTIVE) &&
            VerifyField<TEN::Serialization::Common::Vector3>(verifier, VT_WATER_CURRENT_PULL) &&
            VerifyField<int32_t>(verifier, VT_WATER_SURFACE_DIST) &&
+           VerifyField<int32_t>(verifier, VT_WALK_INTERACTION_TIME_ACTIVE) &&
            verifier.EndTable();
   }
   PlayerContextDataT *UnPack(const flatbuffers::resolver_function_t *_resolver = nullptr) const;
@@ -5036,6 +5154,9 @@ struct PlayerContextDataBuilder {
   void add_water_surface_dist(int32_t water_surface_dist) {
     fbb_.AddElement<int32_t>(PlayerContextData::VT_WATER_SURFACE_DIST, water_surface_dist, 0);
   }
+  void add_walk_interaction_time_active(int32_t walk_interaction_time_active) {
+    fbb_.AddElement<int32_t>(PlayerContextData::VT_WALK_INTERACTION_TIME_ACTIVE, walk_interaction_time_active, 0);
+  }
   explicit PlayerContextDataBuilder(flatbuffers::FlatBufferBuilder &_fbb)
         : fbb_(_fbb) {
     start_ = fbb_.StartTable();
@@ -5057,8 +5178,10 @@ inline flatbuffers::Offset<PlayerContextData> CreatePlayerContextData(
     int32_t vehicle_item_number = 0,
     int32_t water_current_active = 0,
     const TEN::Serialization::Common::Vector3 *water_current_pull = 0,
-    int32_t water_surface_dist = 0) {
+    int32_t water_surface_dist = 0,
+    int32_t walk_interaction_time_active = 0) {
   PlayerContextDataBuilder builder_(_fbb);
+  builder_.add_walk_interaction_time_active(walk_interaction_time_active);
   builder_.add_water_surface_dist(water_surface_dist);
   builder_.add_water_current_pull(water_current_pull);
   builder_.add_water_current_active(water_current_active);
@@ -10303,6 +10426,7 @@ struct SaveGameT : public flatbuffers::NativeTable {
   std::vector<int32_t> free_item_slots{};
   std::vector<std::unique_ptr<TEN::Serialization::Save::TypePropertyMapT>> moveable_type_properties{};
   std::vector<std::unique_ptr<TEN::Serialization::Save::TypePropertyMapT>> static_type_properties{};
+  std::vector<std::unique_ptr<TEN::Serialization::Save::SwarmObjectInfoT>> tr3_bats{};
 };
 
 struct SaveGame FLATBUFFERS_FINAL_CLASS : private flatbuffers::Table {
@@ -10367,7 +10491,8 @@ struct SaveGame FLATBUFFERS_FINAL_CLASS : private flatbuffers::Table {
     VT_ACTIVE_ITEMS = 112,
     VT_FREE_ITEM_SLOTS = 114,
     VT_MOVEABLE_TYPE_PROPERTIES = 116,
-    VT_STATIC_TYPE_PROPERTIES = 118
+    VT_STATIC_TYPE_PROPERTIES = 118,
+    VT_TR3_BATS = 120
   };
   const TEN::Serialization::Save::SaveGameHeader *header() const {
     return GetPointer<const TEN::Serialization::Save::SaveGameHeader *>(VT_HEADER);
@@ -10543,6 +10668,9 @@ struct SaveGame FLATBUFFERS_FINAL_CLASS : private flatbuffers::Table {
   const flatbuffers::Vector<flatbuffers::Offset<TEN::Serialization::Save::TypePropertyMap>> *static_type_properties() const {
     return GetPointer<const flatbuffers::Vector<flatbuffers::Offset<TEN::Serialization::Save::TypePropertyMap>> *>(VT_STATIC_TYPE_PROPERTIES);
   }
+  const flatbuffers::Vector<flatbuffers::Offset<TEN::Serialization::Save::SwarmObjectInfo>> *tr3_bats() const {
+    return GetPointer<const flatbuffers::Vector<flatbuffers::Offset<TEN::Serialization::Save::SwarmObjectInfo>> *>(VT_TR3_BATS);
+  }
   bool Verify(flatbuffers::Verifier &verifier) const {
     return VerifyTableStart(verifier) &&
            VerifyOffset(verifier, VT_HEADER) &&
@@ -10667,6 +10795,9 @@ struct SaveGame FLATBUFFERS_FINAL_CLASS : private flatbuffers::Table {
            VerifyOffset(verifier, VT_STATIC_TYPE_PROPERTIES) &&
            verifier.VerifyVector(static_type_properties()) &&
            verifier.VerifyVectorOfTables(static_type_properties()) &&
+           VerifyOffset(verifier, VT_TR3_BATS) &&
+           verifier.VerifyVector(tr3_bats()) &&
+           verifier.VerifyVectorOfTables(tr3_bats()) &&
            verifier.EndTable();
   }
   SaveGameT *UnPack(const flatbuffers::resolver_function_t *_resolver = nullptr) const;
@@ -10852,6 +10983,9 @@ struct SaveGameBuilder {
   void add_static_type_properties(flatbuffers::Offset<flatbuffers::Vector<flatbuffers::Offset<TEN::Serialization::Save::TypePropertyMap>>> static_type_properties) {
     fbb_.AddOffset(SaveGame::VT_STATIC_TYPE_PROPERTIES, static_type_properties);
   }
+  void add_tr3_bats(flatbuffers::Offset<flatbuffers::Vector<flatbuffers::Offset<TEN::Serialization::Save::SwarmObjectInfo>>> tr3_bats) {
+    fbb_.AddOffset(SaveGame::VT_TR3_BATS, tr3_bats);
+  }
   explicit SaveGameBuilder(flatbuffers::FlatBufferBuilder &_fbb)
         : fbb_(_fbb) {
     start_ = fbb_.StartTable();
@@ -10922,8 +11056,10 @@ inline flatbuffers::Offset<SaveGame> CreateSaveGame(
     flatbuffers::Offset<flatbuffers::Vector<int32_t>> active_items = 0,
     flatbuffers::Offset<flatbuffers::Vector<int32_t>> free_item_slots = 0,
     flatbuffers::Offset<flatbuffers::Vector<flatbuffers::Offset<TEN::Serialization::Save::TypePropertyMap>>> moveable_type_properties = 0,
-    flatbuffers::Offset<flatbuffers::Vector<flatbuffers::Offset<TEN::Serialization::Save::TypePropertyMap>>> static_type_properties = 0) {
+    flatbuffers::Offset<flatbuffers::Vector<flatbuffers::Offset<TEN::Serialization::Save::TypePropertyMap>>> static_type_properties = 0,
+    flatbuffers::Offset<flatbuffers::Vector<flatbuffers::Offset<TEN::Serialization::Save::SwarmObjectInfo>>> tr3_bats = 0) {
   SaveGameBuilder builder_(_fbb);
+  builder_.add_tr3_bats(tr3_bats);
   builder_.add_static_type_properties(static_type_properties);
   builder_.add_moveable_type_properties(moveable_type_properties);
   builder_.add_free_item_slots(free_item_slots);
@@ -11049,7 +11185,8 @@ inline flatbuffers::Offset<SaveGame> CreateSaveGameDirect(
     const std::vector<int32_t> *active_items = nullptr,
     const std::vector<int32_t> *free_item_slots = nullptr,
     const std::vector<flatbuffers::Offset<TEN::Serialization::Save::TypePropertyMap>> *moveable_type_properties = nullptr,
-    const std::vector<flatbuffers::Offset<TEN::Serialization::Save::TypePropertyMap>> *static_type_properties = nullptr) {
+    const std::vector<flatbuffers::Offset<TEN::Serialization::Save::TypePropertyMap>> *static_type_properties = nullptr,
+    const std::vector<flatbuffers::Offset<TEN::Serialization::Save::SwarmObjectInfo>> *tr3_bats = nullptr) {
   auto rooms__ = rooms ? _fbb.CreateVector<flatbuffers::Offset<TEN::Serialization::Save::Room>>(*rooms) : 0;
   auto box_flags__ = box_flags ? _fbb.CreateVector<int32_t>(*box_flags) : 0;
   auto items__ = items ? _fbb.CreateVector<flatbuffers::Offset<TEN::Serialization::Save::Item>>(*items) : 0;
@@ -11080,6 +11217,7 @@ inline flatbuffers::Offset<SaveGame> CreateSaveGameDirect(
   auto free_item_slots__ = free_item_slots ? _fbb.CreateVector<int32_t>(*free_item_slots) : 0;
   auto moveable_type_properties__ = moveable_type_properties ? _fbb.CreateVector<flatbuffers::Offset<TEN::Serialization::Save::TypePropertyMap>>(*moveable_type_properties) : 0;
   auto static_type_properties__ = static_type_properties ? _fbb.CreateVector<flatbuffers::Offset<TEN::Serialization::Save::TypePropertyMap>>(*static_type_properties) : 0;
+  auto tr3_bats__ = tr3_bats ? _fbb.CreateVector<flatbuffers::Offset<TEN::Serialization::Save::SwarmObjectInfo>>(*tr3_bats) : 0;
   return TEN::Serialization::Save::CreateSaveGame(
       _fbb,
       header,
@@ -11139,7 +11277,8 @@ inline flatbuffers::Offset<SaveGame> CreateSaveGameDirect(
       active_items__,
       free_item_slots__,
       moveable_type_properties__,
-      static_type_properties__);
+      static_type_properties__,
+      tr3_bats__);
 }
 
 flatbuffers::Offset<SaveGame> CreateSaveGame(flatbuffers::FlatBufferBuilder &_fbb, const SaveGameT *_o, const flatbuffers::rehasher_function_t *_rehasher = nullptr);
@@ -11374,6 +11513,7 @@ inline void Item::UnPackTo(ItemT *_o, const flatbuffers::resolver_function_t *_r
   { auto _e = flags(); _o->flags = _e; }
   { auto _e = trigger_flags(); _o->trigger_flags = _e; }
   { auto _e = carried_item(); _o->carried_item = _e; }
+  { auto _e = parent_object(); _o->parent_object = _e; }
   { auto _e = after_death(); _o->after_death = _e; }
   { auto _e = item_flags(); if (_e) { _o->item_flags.resize(_e->size()); for (flatbuffers::uoffset_t _i = 0; _i < _e->size(); _i++) { _o->item_flags[_i] = _e->Get(_i); } } }
   { auto _e = pose(); if (_e) _o->pose = std::unique_ptr<TEN::Serialization::Common::Pose>(new TEN::Serialization::Common::Pose(*_e)); }
@@ -11398,6 +11538,7 @@ inline void Item::UnPackTo(ItemT *_o, const flatbuffers::resolver_function_t *_r
   { auto _e = lua_name(); if (_e) _o->lua_name = _e->str(); }
   { auto _e = properties(); if (_e) _o->properties = std::unique_ptr<TEN::Serialization::Save::PropertyMapDataT>(_e->UnPack(_resolver)); }
   { auto _e = lua_callbacks(); if (_e) { _o->lua_callbacks.resize(_e->size()); for (flatbuffers::uoffset_t _i = 0; _i < _e->size(); _i++) { _o->lua_callbacks[_i] = std::unique_ptr<TEN::Serialization::Save::ItemCallbackT>(_e->Get(_i)->UnPack(_resolver)); } } }
+  { auto _e = offset_blend(); if (_e) _o->offset_blend = std::unique_ptr<TEN::Serialization::Save::OffsetBlendData>(new TEN::Serialization::Save::OffsetBlendData(*_e)); }
 }
 
 inline flatbuffers::Offset<Item> Item::Pack(flatbuffers::FlatBufferBuilder &_fbb, const ItemT* _o, const flatbuffers::rehasher_function_t *_rehasher) {
@@ -11428,6 +11569,7 @@ inline flatbuffers::Offset<Item> CreateItem(flatbuffers::FlatBufferBuilder &_fbb
   auto _flags = _o->flags;
   auto _trigger_flags = _o->trigger_flags;
   auto _carried_item = _o->carried_item;
+  auto _parent_object = _o->parent_object;
   auto _after_death = _o->after_death;
   auto _item_flags = _fbb.CreateVector(_o->item_flags);
   auto _pose = _o->pose ? _o->pose.get() : 0;
@@ -11452,6 +11594,7 @@ inline flatbuffers::Offset<Item> CreateItem(flatbuffers::FlatBufferBuilder &_fbb
   auto _lua_name = _o->lua_name.empty() ? _fbb.CreateSharedString("") : _fbb.CreateString(_o->lua_name);
   auto _properties = _o->properties ? CreatePropertyMapData(_fbb, _o->properties.get(), _rehasher) : 0;
   auto _lua_callbacks = _fbb.CreateVector<flatbuffers::Offset<TEN::Serialization::Save::ItemCallback>> (_o->lua_callbacks.size(), [](size_t i, _VectorArgs *__va) { return CreateItemCallback(*__va->__fbb, __va->__o->lua_callbacks[i].get(), __va->__rehasher); }, &_va );
+  auto _offset_blend = _o->offset_blend ? _o->offset_blend.get() : 0;
   return TEN::Serialization::Save::CreateItem(
       _fbb,
       _anim_object_id,
@@ -11474,6 +11617,7 @@ inline flatbuffers::Offset<Item> CreateItem(flatbuffers::FlatBufferBuilder &_fbb
       _flags,
       _trigger_flags,
       _carried_item,
+      _parent_object,
       _after_death,
       _item_flags,
       _pose,
@@ -11497,7 +11641,8 @@ inline flatbuffers::Offset<Item> CreateItem(flatbuffers::FlatBufferBuilder &_fbb
       _effect_count,
       _lua_name,
       _properties,
-      _lua_callbacks);
+      _lua_callbacks,
+      _offset_blend);
 }
 
 inline FXInfoT *FXInfo::UnPack(const flatbuffers::resolver_function_t *_resolver) const {
@@ -12361,6 +12506,7 @@ inline void PlayerContextData::UnPackTo(PlayerContextDataT *_o, const flatbuffer
   { auto _e = water_current_active(); _o->water_current_active = _e; }
   { auto _e = water_current_pull(); if (_e) _o->water_current_pull = std::unique_ptr<TEN::Serialization::Common::Vector3>(new TEN::Serialization::Common::Vector3(*_e)); }
   { auto _e = water_surface_dist(); _o->water_surface_dist = _e; }
+  { auto _e = walk_interaction_time_active(); _o->walk_interaction_time_active = _e; }
 }
 
 inline flatbuffers::Offset<PlayerContextData> PlayerContextData::Pack(flatbuffers::FlatBufferBuilder &_fbb, const PlayerContextDataT* _o, const flatbuffers::rehasher_function_t *_rehasher) {
@@ -12380,6 +12526,7 @@ inline flatbuffers::Offset<PlayerContextData> CreatePlayerContextData(flatbuffer
   auto _water_current_active = _o->water_current_active;
   auto _water_current_pull = _o->water_current_pull ? _o->water_current_pull.get() : 0;
   auto _water_surface_dist = _o->water_surface_dist;
+  auto _walk_interaction_time_active = _o->walk_interaction_time_active;
   return TEN::Serialization::Save::CreatePlayerContextData(
       _fbb,
       _calc_jump_velocity,
@@ -12390,7 +12537,8 @@ inline flatbuffers::Offset<PlayerContextData> CreatePlayerContextData(flatbuffer
       _vehicle_item_number,
       _water_current_active,
       _water_current_pull,
-      _water_surface_dist);
+      _water_surface_dist,
+      _walk_interaction_time_active);
 }
 
 inline CollisionInfoDataT *CollisionInfoData::UnPack(const flatbuffers::resolver_function_t *_resolver) const {
@@ -14234,6 +14382,7 @@ inline void SaveGame::UnPackTo(SaveGameT *_o, const flatbuffers::resolver_functi
   { auto _e = free_item_slots(); if (_e) { _o->free_item_slots.resize(_e->size()); for (flatbuffers::uoffset_t _i = 0; _i < _e->size(); _i++) { _o->free_item_slots[_i] = _e->Get(_i); } } }
   { auto _e = moveable_type_properties(); if (_e) { _o->moveable_type_properties.resize(_e->size()); for (flatbuffers::uoffset_t _i = 0; _i < _e->size(); _i++) { _o->moveable_type_properties[_i] = std::unique_ptr<TEN::Serialization::Save::TypePropertyMapT>(_e->Get(_i)->UnPack(_resolver)); } } }
   { auto _e = static_type_properties(); if (_e) { _o->static_type_properties.resize(_e->size()); for (flatbuffers::uoffset_t _i = 0; _i < _e->size(); _i++) { _o->static_type_properties[_i] = std::unique_ptr<TEN::Serialization::Save::TypePropertyMapT>(_e->Get(_i)->UnPack(_resolver)); } } }
+  { auto _e = tr3_bats(); if (_e) { _o->tr3_bats.resize(_e->size()); for (flatbuffers::uoffset_t _i = 0; _i < _e->size(); _i++) { _o->tr3_bats[_i] = std::unique_ptr<TEN::Serialization::Save::SwarmObjectInfoT>(_e->Get(_i)->UnPack(_resolver)); } } }
 }
 
 inline flatbuffers::Offset<SaveGame> SaveGame::Pack(flatbuffers::FlatBufferBuilder &_fbb, const SaveGameT* _o, const flatbuffers::rehasher_function_t *_rehasher) {
@@ -14302,6 +14451,7 @@ inline flatbuffers::Offset<SaveGame> CreateSaveGame(flatbuffers::FlatBufferBuild
   auto _free_item_slots = _fbb.CreateVector(_o->free_item_slots);
   auto _moveable_type_properties = _fbb.CreateVector<flatbuffers::Offset<TEN::Serialization::Save::TypePropertyMap>> (_o->moveable_type_properties.size(), [](size_t i, _VectorArgs *__va) { return CreateTypePropertyMap(*__va->__fbb, __va->__o->moveable_type_properties[i].get(), __va->__rehasher); }, &_va );
   auto _static_type_properties = _fbb.CreateVector<flatbuffers::Offset<TEN::Serialization::Save::TypePropertyMap>> (_o->static_type_properties.size(), [](size_t i, _VectorArgs *__va) { return CreateTypePropertyMap(*__va->__fbb, __va->__o->static_type_properties[i].get(), __va->__rehasher); }, &_va );
+  auto _tr3_bats = _fbb.CreateVector<flatbuffers::Offset<TEN::Serialization::Save::SwarmObjectInfo>> (_o->tr3_bats.size(), [](size_t i, _VectorArgs *__va) { return CreateSwarmObjectInfo(*__va->__fbb, __va->__o->tr3_bats[i].get(), __va->__rehasher); }, &_va );
   return TEN::Serialization::Save::CreateSaveGame(
       _fbb,
       _header,
@@ -14361,7 +14511,8 @@ inline flatbuffers::Offset<SaveGame> CreateSaveGame(flatbuffers::FlatBufferBuild
       _active_items,
       _free_item_slots,
       _moveable_type_properties,
-      _static_type_properties);
+      _static_type_properties,
+      _tr3_bats);
 }
 
 inline bool VerifyPropertyValueUnion(flatbuffers::Verifier &verifier, const void *obj, PropertyValueUnion type) {
