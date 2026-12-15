@@ -29,6 +29,21 @@ extern "C"
 
 namespace TEN::Platform
 {
+	// The first query of the GPU performance counters loads their provider, which takes about a third of a second.
+	// Querying them once at startup on a thread of its own keeps that wait out of the first frame that reads them.
+	static void WarmUpGpuCounters()
+	{
+		auto query = PDH_HQUERY{};
+		if (PdhOpenQueryW(nullptr, 0, &query) != ERROR_SUCCESS)
+			return;
+
+		auto counter = PDH_HCOUNTER{};
+		if (PdhAddEnglishCounterW(query, L"\\GPU Adapter Memory(*)\\Dedicated Usage", 0, &counter) == ERROR_SUCCESS)
+			PdhCollectQueryData(query);
+
+		PdhCloseQuery(query);
+	}
+
 	// Free function to show error via external crashmsg.exe.
 	// Must be a free function (not an instance method) because it is called
 	// from the static SEH handler where no object instance is available.
@@ -239,6 +254,7 @@ namespace TEN::Platform
 		}
 
 		CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+		std::thread(WarmUpGpuCounters).detach();
 	}
 
 	void WindowsSubsystem::CheckVcRedist()

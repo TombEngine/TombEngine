@@ -304,7 +304,10 @@ namespace TEN::Video
 		_fileName = fullVideoName;
 		_needRender = _updateInput = false;
 
-		auto* media = libvlc_media_new_path(_vlcInstance, _fileName.c_str());
+		// libVLC 3 on Windows rejects absolute paths with forward slashes after the drive letter.
+		auto nativePath = _fileName;
+		std::replace(nativePath.begin(), nativePath.end(), '/', (char)std::filesystem::path::preferred_separator);
+		auto* media = libvlc_media_new_path(_vlcInstance, nativePath.c_str());
 		if (media == nullptr)
 		{
 			TENLog("Failed to create media from path: " + _fileName, LogLevel::Error);
