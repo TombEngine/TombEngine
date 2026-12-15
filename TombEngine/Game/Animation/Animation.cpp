@@ -351,11 +351,14 @@ namespace TEN::Animation
 				item.Pose.Translate(player.Control.MoveAngle, item.Animation.Velocity.z, vertVelocity, item.Animation.Velocity.x);
 				item.Pose.Orientation += rootMotion.Rotation;
 			}
+
+			item.HandleOffsetBlend();
 		}
 		else
 		{
 			item.Pose.Translate(item.Pose.Orientation.y, item.Animation.Velocity.z, vertVelocity, item.Animation.Velocity.x);
 			item.Pose.Orientation += rootMotion.Rotation;
+			item.HandleOffsetBlend();
 		}
 
 		// Draw debug.
