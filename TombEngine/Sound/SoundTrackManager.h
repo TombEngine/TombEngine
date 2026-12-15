@@ -20,8 +20,7 @@ enum class TrackFlags : int
     Crossfade    = 1 << 1,
     AutoFree     = 1 << 2,
     ShuffleStart = 1 << 3,
-    DampBGM      = 1 << 4,
-    RestoreBGM   = 1 << 5
+    DampBGM      = 1 << 4
 };
 
 inline TrackFlags  operator| (TrackFlags a, TrackFlags b) { return (TrackFlags)((int)a | (int)b); }
@@ -79,9 +78,8 @@ private:
     std::string         ResolveTrackPath(const std::string& track) const;
     void                AddBuiltin(const std::string& name, TrackPreset preset);
     void                ConfigureFromPreset(TrackChannel& channel, TrackPreset preset);
-    void                RestoreBGMVolume();
-
-    static void CALLBACK OnTrackFinished(HSYNC handle, DWORD channel, DWORD data, void* userData);
+    float               GetDampFactor() const;
+    void                ApplyBGMVolumes();
 
 public:
     SoundTrackManager(const std::string& audioDirectory);

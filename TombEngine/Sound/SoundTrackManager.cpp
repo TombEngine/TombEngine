@@ -76,7 +76,7 @@ void SoundTrackManager::ConfigureFromPreset(TrackChannel& channel, TrackPreset p
         break;
 
     case TrackPreset::OneShot:
-        channel.Flags       = TrackFlags::AutoFree | TrackFlags::DampBGM | TrackFlags::RestoreBGM;
+        channel.Flags       = TrackFlags::AutoFree | TrackFlags::DampBGM;
         channel.FadeOutTime = SOUND_XFADETIME_ONESHOT;
         break;
 
@@ -99,23 +99,33 @@ void SoundTrackManager::AddBuiltin(const std::string& name, TrackPreset preset)
     _channels[name] = std::move(channel);
 }
 
-void SoundTrackManager::RestoreBGMVolume()
+float SoundTrackManager::GetDampFactor() const
 {
+    float factor = 1.0f;
+
+    for (const auto& [name, ch] : _channels)
+    {
+        if (!HasTrackFlag(ch.Flags, TrackFlags::DampBGM) || !BASS_ChannelIsActive(ch.Stream))
+            continue;
+
+        factor = std::min(factor, ch.DampVolume);
+    }
+
+    return factor;
+}
+
+void SoundTrackManager::ApplyBGMVolumes()
+{
+    float dampFactor = GetDampFactor();
+
     for (auto& [name, ch] : _channels)
     {
         if (ch.Preset != TrackPreset::BGM || !BASS_ChannelIsActive(ch.Stream))
             continue;
 
-        float masterVol = ((float)_globalVolume / 100.0f) * ch.Volume;
+        float masterVol = ((float)_globalVolume / 100.0f) * ch.Volume * dampFactor;
         BASS_ChannelSlideAttribute(ch.Stream, BASS_ATTRIB_VOL, masterVol, SOUND_XFADETIME_BGM_START);
     }
-}
-
-// NOTE: DWORD here is BASS's own cross-platform type (uint32_t on Linux/macOS, unsigned long on Windows).
-void CALLBACK SoundTrackManager::OnTrackFinished(HSYNC, DWORD, DWORD, void*)
-{
-    if (g_SoundTrackManager)
-        g_SoundTrackManager->RestoreBGMVolume();
 }
 
 // -- SoundTrackManager public methods ---------------------------------------
@@ -226,24 +236,14 @@ bool SoundTrackManager::Play(const std::string& channelName, std::optional<std::
     if (Sound_CheckBASSError("Opening soundtrack '%s'", false, trackName.c_str()))
         return false;
 
-    float masterVol = ((float)_globalVolume / 100.0f) * channel->Volume;
-
-    // DampBGM: lower all BGM-type channel volumes while this channel is playing.
+    // BGM channels are additionally attenuated by any active DampBGM channel.
+    float dampFactor = GetDampFactor();
     if (HasTrackFlag(channel->Flags, TrackFlags::DampBGM))
-    {
-        for (auto& [name, ch] : _channels)
-        {
-            if (ch.Preset != TrackPreset::BGM || !BASS_ChannelIsActive(ch.Stream))
-                continue;
+        dampFactor = std::min(dampFactor, channel->DampVolume);
 
-            float dampedVol = ((float)_globalVolume / 100.0f) * ch.Volume * channel->DampVolume;
-            BASS_ChannelSlideAttribute(ch.Stream, BASS_ATTRIB_VOL, dampedVol, SOUND_XFADETIME_BGM_START);
-        }
-    }
-
-    // RestoreBGM: register a one-shot callback to restore BGM volume when this stream frees.
-    if (HasTrackFlag(channel->Flags, TrackFlags::RestoreBGM))
-        BASS_ChannelSetSync(stream, BASS_SYNC_FREE | BASS_SYNC_ONETIME | BASS_SYNC_MIXTIME, 0, OnTrackFinished, nullptr);
+    float masterVol = ((float)_globalVolume / 100.0f) * channel->Volume;
+    if (channel->Preset == TrackPreset::BGM)
+        masterVol *= dampFactor;
 
     // Set initial volume with optional fade-in.
     if (fadeInDuration > 0)
@@ -276,6 +276,10 @@ bool SoundTrackManager::Play(const std::string& channelName, std::optional<std::
     channel->Stream = stream;
     channel->Track  = trackName;
     channel->Status = TrackStatus::Playing;
+
+    // Starting a DampBGM channel attenuates all BGM channels; recompute from live state.
+    if (HasTrackFlag(channel->Flags, TrackFlags::DampBGM))
+        ApplyBGMVolumes();
 
     // Load subtitles for the voice channel.
     if (channel->Name == SOUND_TRACK_CHANNEL_VOICE)
@@ -316,12 +320,17 @@ void SoundTrackManager::Stop(const std::string& channelName, std::optional<int> 
     if (!channel || channel->Stream == 0)
         return;
 
+    bool wasDamping = HasTrackFlag(channel->Flags, TrackFlags::DampBGM);
+
     int fadeTime = fadeOutTime.has_value() ? fadeOutTime.value() : channel->FadeOutTime;
     BASS_ChannelSlideAttribute(channel->Stream, BASS_ATTRIB_VOL | BASS_SLIDE_LOG, -1.0f, fadeTime);
 
     channel->Track  = {};
     channel->Stream = 0;
     channel->Status = TrackStatus::Inactive;
+
+    if (wasDamping)
+        ApplyBGMVolumes();
 
     if (g_GameScript)
         g_GameScript->OnAudioChannelStopped(channelName);
@@ -384,6 +393,7 @@ void SoundTrackManager::ResumeAll()
 void SoundTrackManager::SetGlobalVolume(int volume)
 {
     _globalVolume = volume;
+    float dampFactor = GetDampFactor();
 
     for (auto& [name, channel] : _channels)
     {
@@ -391,6 +401,9 @@ void SoundTrackManager::SetGlobalVolume(int volume)
             continue;
 
         float vol = ((float)volume / 100.0f) * channel.Volume;
+        if (channel.Preset == TrackPreset::BGM)
+            vol *= dampFactor;
+
         BASS_ChannelSetAttribute(channel.Stream, BASS_ATTRIB_VOL, vol);
     }
 }
@@ -411,6 +424,9 @@ void SoundTrackManager::SetChannelVolume(const std::string& channelName, float v
     if (BASS_ChannelIsActive(channel->Stream))
     {
         float vol = ((float)_globalVolume / 100.0f) * channel->Volume;
+        if (channel->Preset == TrackPreset::BGM)
+            vol *= GetDampFactor();
+
         BASS_ChannelSetAttribute(channel->Stream, BASS_ATTRIB_VOL, vol);
     }
 }
@@ -444,12 +460,14 @@ void SoundTrackManager::SetDampBGM(const std::string& channelName, float volume)
 
     channel->DampVolume = std::clamp(volume, 0.0f, 1.0f);
 
-    // Damping (and the matching restore) is active whenever the target volume is below full.
-    auto dampFlags = TrackFlags::DampBGM | TrackFlags::RestoreBGM;
     if (channel->DampVolume < 1.0f)
-        channel->Flags = channel->Flags | dampFlags;
+        channel->Flags |= TrackFlags::DampBGM;
     else
-        channel->Flags = channel->Flags & ~dampFlags;
+        channel->Flags = channel->Flags & ~TrackFlags::DampBGM;
+
+    // Apply immediately if this channel is currently contributing to the damp factor.
+    if (BASS_ChannelIsActive(channel->Stream))
+        ApplyBGMVolumes();
 }
 
 float SoundTrackManager::GetDampBGM(const std::string& channelName) const
@@ -635,10 +653,14 @@ void SoundTrackManager::Clear(const std::string& channelName)
         return;
 
     bool wasActive = (channel->Stream != 0);
+    bool wasDamping = HasTrackFlag(channel->Flags, TrackFlags::DampBGM);
     if (wasActive)
         BASS_ChannelStop(channel->Stream);
 
     _channels.erase(channelName);
+
+    if (wasActive && wasDamping)
+        ApplyBGMVolumes();
 
     if (wasActive && g_GameScript)
         g_GameScript->OnAudioChannelStopped(channelName);
@@ -664,6 +686,7 @@ void SoundTrackManager::Update()
 {
     // Collect names first: firing callbacks may run Lua that mutates the channel map.
     auto stopped = std::vector<std::string>{};
+    bool dampChanged = false;
 
     for (auto& [name, channel] : _channels)
     {
@@ -673,11 +696,17 @@ void SoundTrackManager::Update()
         auto bassStatus = BASS_ChannelIsActive(channel.Stream);
         if (bassStatus == BASS_ACTIVE_STOPPED || bassStatus == BASS_ACTIVE_STALLED)
         {
+            if (HasTrackFlag(channel.Flags, TrackFlags::DampBGM))
+                dampChanged = true;
+
             channel.Status = TrackStatus::Inactive;
             channel.Stream = 0;
             stopped.push_back(channel.Name);
         }
     }
+
+    if (dampChanged)
+        ApplyBGMVolumes();
 
     if (g_GameScript)
     {
