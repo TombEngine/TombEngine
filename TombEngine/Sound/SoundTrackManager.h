@@ -67,8 +67,21 @@ struct TrackChannel
 class SoundTrackManager
 {
 private:
+    enum class ChannelEventType
+    {
+        Started,
+        Stopped
+    };
+
+    struct ChannelEvent
+    {
+        ChannelEventType Type;
+        std::string      Name;
+    };
+
     // Keyed by channel name (case-sensitive).
     std::unordered_map<std::string, TrackChannel> _channels = {};
+    std::vector<ChannelEvent> _pendingEvents = {};
     int         _globalVolume   = 100;
     std::string _audioDirectory = {};
 
@@ -80,6 +93,8 @@ private:
     void                ConfigureFromPreset(TrackChannel& channel, TrackPreset preset);
     float               GetDampFactor() const;
     void                ApplyBGMVolumes();
+    void                QueueEvent(ChannelEventType type, const std::string& channelName);
+    void                DispatchEvents();
 
 public:
     SoundTrackManager(const std::string& audioDirectory);

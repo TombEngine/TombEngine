@@ -128,6 +128,35 @@ void SoundTrackManager::ApplyBGMVolumes()
     }
 }
 
+void SoundTrackManager::QueueEvent(ChannelEventType type, const std::string& channelName)
+{
+    if (IsBuiltinName(channelName))
+        return;
+
+    _pendingEvents.push_back({ type, channelName });
+}
+
+void SoundTrackManager::DispatchEvents()
+{
+    if (_pendingEvents.empty())
+        return;
+
+    // Swap out the queue so callbacks can safely queue further events.
+    auto events = std::move(_pendingEvents);
+    _pendingEvents.clear();
+
+    if (!g_GameScript)
+        return;
+
+    for (const auto& event : events)
+    {
+        if (event.Type == ChannelEventType::Started)
+            g_GameScript->OnAudioChannelStarted(event.Name);
+        else
+            g_GameScript->OnAudioChannelStopped(event.Name);
+    }
+}
+
 // -- SoundTrackManager public methods ---------------------------------------
 
 SoundTrackManager::SoundTrackManager(const std::string& audioDirectory)
@@ -285,9 +314,9 @@ bool SoundTrackManager::Play(const std::string& channelName, std::optional<std::
     if (channel->Name == SOUND_TRACK_CHANNEL_VOICE)
         LoadSubtitles(trackName);
 
-    // Notify scripts that the channel started playing (fires PRE_AUDIO_CHANNEL once).
-    if (fireCallbacks && g_GameScript)
-        g_GameScript->OnAudioChannelStarted(channel->Name);
+    // Queue PRE_AUDIO_CHANNEL only on the transition from inactive to playing.
+    if (fireCallbacks && !channelActive)
+        QueueEvent(ChannelEventType::Started, channel->Name);
 
     return true;
 }
@@ -332,19 +361,13 @@ void SoundTrackManager::Stop(const std::string& channelName, std::optional<int> 
     if (wasDamping)
         ApplyBGMVolumes();
 
-    if (g_GameScript)
-        g_GameScript->OnAudioChannelStopped(channelName);
+    QueueEvent(ChannelEventType::Stopped, channelName);
 }
 
 void SoundTrackManager::StopAll(std::optional<int> fadeOutTime)
 {
-    // Collect names first: firing stop callbacks may run Lua that mutates the channel map.
-    auto names = std::vector<std::string>{};
     for (const auto& [name, channel] : _channels)
-        names.push_back(channel.Name);
-
-    for (const auto& name : names)
-        Stop(name, fadeOutTime);
+        Stop(channel.Name, fadeOutTime);
 }
 
 void SoundTrackManager::Pause(const std::string& channelName)
@@ -662,8 +685,8 @@ void SoundTrackManager::Clear(const std::string& channelName)
     if (wasActive && wasDamping)
         ApplyBGMVolumes();
 
-    if (wasActive && g_GameScript)
-        g_GameScript->OnAudioChannelStopped(channelName);
+    if (wasActive)
+        QueueEvent(ChannelEventType::Stopped, channelName);
 }
 
 void SoundTrackManager::ClearUserChannels()
@@ -712,8 +735,6 @@ void SoundTrackManager::ClearAll()
 
 void SoundTrackManager::Update()
 {
-    // Collect names first: firing callbacks may run Lua that mutates the channel map.
-    auto stopped = std::vector<std::string>{};
     bool dampChanged = false;
 
     for (auto& [name, channel] : _channels)
@@ -729,18 +750,14 @@ void SoundTrackManager::Update()
 
             channel.Status = TrackStatus::Inactive;
             channel.Stream = 0;
-            stopped.push_back(channel.Name);
+            QueueEvent(ChannelEventType::Stopped, channel.Name);
         }
     }
 
     if (dampChanged)
         ApplyBGMVolumes();
 
-    if (g_GameScript)
-    {
-        for (const auto& name : stopped)
-            g_GameScript->OnAudioChannelStopped(name);
-    }
+    DispatchEvents();
 }
 
 std::vector<HSTREAM> SoundTrackManager::GetActiveStreams() const

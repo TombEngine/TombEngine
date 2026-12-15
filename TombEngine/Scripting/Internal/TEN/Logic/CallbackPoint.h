@@ -158,11 +158,11 @@ namespace TEN::Scripting
 		// @mem POST_FREEZE
 		{ ScriptReserved_PostFreeze, CallbackPoint::PostFreeze },
 
-		/// Will be called once when an audio channel starts playing.
+		/// Will be called once when a user-created audio channel starts playing.
 		// @mem PRE_AUDIO_CHANNEL
 		{ ScriptReserved_PreAudioChannel, CallbackPoint::PreAudioChannel },
 
-		/// Will be called once when an audio channel stops playing, whether it ended naturally or was stopped manually.
+		/// Will be called once when a user-created audio channel stops playing, whether it ended naturally or was stopped manually.
 		// @mem POST_AUDIO_CHANNEL
 		{ ScriptReserved_PostAudioChannel, CallbackPoint::PostAudioChannel },
 
