@@ -2768,6 +2768,22 @@ namespace TEN::Renderer::Backend
         return uniforms;
     }
 
+    // True when a horizon mesh of the level is drawn, which hides what is behind it from the god rays and lens flares.
+    bool SceneRenderer::HasVisibleHorizon() const
+    {
+        auto* level = g_GameFlow->GetLevel(CurrentLevel);
+        for (int layer = 0; layer < 2; layer++)
+        {
+            if (level->GetHorizonEnabled(layer) && level->GetHorizonTransparency(layer) > EPSILON &&
+                (*_levelGeometry.MoveableObjects)[level->GetHorizonObjectID(layer)].has_value())
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     // Horizon meshes of the level. The god ray mask draws them opaque and without fog bulbs, as a silhouette.
     void SceneRenderer::DrawHorizonMeshes(ICommandBuffer& commandBuffer, IRenderPass& renderPass, const RenderView& view, float interpolationFactor, int hemisphere, bool isMask)
     {
@@ -3157,6 +3173,12 @@ namespace TEN::Renderer::Backend
             RestoreSceneUniforms(*commandBuffer);
             commandBuffer->PopDebugGroup();
             _frameStats.Passes.push_back(ScenePassStats{ pass.Name, GetMilliseconds(passStartTime, std::chrono::steady_clock::now()), _frameStats.DrawCalls - passDrawCalls });
+        }
+
+        if (_horizonMask != nullptr)
+        {
+            _targetPool.Release(_horizonMask);
+            _horizonMask = nullptr;
         }
 
         CollectFrameStats(view, environment);

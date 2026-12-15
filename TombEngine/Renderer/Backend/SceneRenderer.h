@@ -628,6 +628,7 @@ namespace TEN::Renderer::Backend
 
         SmaaPreset                              _smaaPresets[SMAA_PRESET_COUNT] = {};
         RHI::ITexture*                          _deferredSmaaWeights            = nullptr; // Held from the pool until the scene is replaced or resolved.
+        RHI::ITexture*                          _horizonMask                    = nullptr; // Held from the pool for the god rays and lens flares of the frame.
         RHI::ITexture*                          _deferredSmaaSource             = nullptr;
         int                                     _deferredSmaaMode               = 0;
         bool                                    _deferredSmaaOpaque             = false;
@@ -1186,6 +1187,8 @@ namespace TEN::Renderer::Backend
         void CompositeCloudLayer(RHI::ICommandBuffer& commandBuffer, int layer);
         void QueryCloudOcclusion(RHI::ICommandBuffer& commandBuffer, const CloudLayerDraw& draw);
         bool CreateGodRayResources();
+        RHI::ITexture* GetHorizonMask(RHI::ICommandBuffer& commandBuffer);
+        bool HasVisibleHorizon() const;
         void DrawGodRays(RHI::ICommandBuffer& commandBuffer);
         bool CreateDustStormResources();
         void DrawDustStorm(RHI::ICommandBuffer& commandBuffer, RHI::IRenderPass& renderPass);

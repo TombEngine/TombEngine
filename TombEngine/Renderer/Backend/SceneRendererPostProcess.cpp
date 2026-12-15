@@ -172,6 +172,9 @@ namespace TEN::Renderer::Backend
             uniforms.LensFlareCount++;
         }
 
+        // The sky pass draws the horizon meshes without depth, so the flares also test their silhouette.
+        auto* horizonMask = (uniforms.LensFlareCount > 0 && HasVisibleHorizon()) ? GetHorizonMask(commandBuffer) : nullptr;
+
         // With antialiasing the compose result goes to an intermediate source and the AA pass writes outputTarget;
         // the final destination is the upscale source when the FSR 1 pass follows, otherwise the frame target.
         bool isAntialiased = (environment.AntialiasingMode != 0);
@@ -206,16 +209,17 @@ namespace TEN::Renderer::Backend
         renderPass->BindPipeline(useSimplePostProcess ? _simplePostProcessPipeline.get() : _postProcessPipeline.get());
 
         // The depth target is never sampled: occlusion tests of the distortion and lens flares read the prepass copy.
-        TextureSamplerBinding bindings[6] =
+        TextureSamplerBinding bindings[7] =
         {
             { _sceneTarget.get(), _linearClampSampler.get() },
             { _distortionTarget.get(), _linearClampSampler.get() },
             { _sceneDepthCopy.get(), _pointClampSampler.get() },
             { _glowTarget.get(), _linearClampSampler.get() },
             { _dofTargets[0].get(), _linearClampSampler.get() },
-            { _dofTargets[1].get(), _linearClampSampler.get() }
+            { _dofTargets[1].get(), _linearClampSampler.get() },
+            { (horizonMask != nullptr) ? horizonMask : _blackTexture.get(), _linearClampSampler.get() }
         };
-        renderPass->BindPixelSamplers(0, bindings, useSimplePostProcess ? 1 : 6);
+        renderPass->BindPixelSamplers(0, bindings, useSimplePostProcess ? 1 : 7);
 
         CountDraw(DrawCategory::Fullscreen, 1);
         renderPass->Draw(3, 1, 0, 0);

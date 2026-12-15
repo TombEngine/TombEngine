@@ -475,6 +475,33 @@ namespace TEN::Renderer::Backend
         return (_godRayPipeline != nullptr && _godRayCompositePipeline != nullptr);
     }
 
+    // Horizon silhouette at half resolution, drawn once per frame for the god rays and the lens flares, which test
+    // it because the sky pass draws the horizon meshes without depth. The frame releases it after the post-process.
+    ITexture* SceneRenderer::GetHorizonMask(ICommandBuffer& commandBuffer)
+    {
+        if (_horizonMask != nullptr)
+            return _horizonMask;
+
+        const auto& sceneDesc = _sceneTarget->GetDesc();
+
+        auto desc = TextureDesc{};
+        desc.Width = std::max(sceneDesc.Width / 2, 1);
+        desc.Height = std::max(sceneDesc.Height / 2, 1);
+        desc.Format = PixelFormat::R11G11B10Float;
+        desc.Usage = TextureUsage::ColorTarget | TextureUsage::Sampler;
+        desc.Name = "Sky.HorizonMask";
+        _horizonMask = _targetPool.Acquire(desc);
+        if (_horizonMask == nullptr)
+            return nullptr;
+
+        auto colorTarget = ColorTargetInfo{};
+        colorTarget.Texture = _horizonMask;
+        auto* renderPass = commandBuffer.BeginRenderPass(&colorTarget, 1, nullptr);
+        DrawHorizonMeshes(commandBuffer, *renderPass, *_frameView, _frameEnvironment->InterpolationFactor, 0, true);
+        commandBuffer.EndRenderPass();
+        return _horizonMask;
+    }
+
     // God rays: a horizon silhouette and a radial blur at half resolution, then an additive composite. The blur
     // reads both cloud layers, the silhouette and a copy of the sky.
     void SceneRenderer::DrawGodRays(ICommandBuffer& commandBuffer)
@@ -493,25 +520,18 @@ namespace TEN::Renderer::Backend
         desc.Height = std::max(sceneDesc.Height / 2, 1);
         desc.Format = PixelFormat::R11G11B10Float;
         desc.Usage = TextureUsage::ColorTarget | TextureUsage::Sampler;
-        desc.Name = "Sky.HorizonMask";
-        auto* maskTarget = _targetPool.Acquire(desc);
         desc.Name = "Sky.GodRays";
+        auto* maskTarget = GetHorizonMask(commandBuffer);
         auto* rayTarget = _targetPool.Acquire(desc);
         if (maskTarget != nullptr && rayTarget != nullptr)
         {
             commandBuffer.PushDebugGroup("God rays");
 
-            // Horizon silhouette.
-            auto colorTarget = ColorTargetInfo{};
-            colorTarget.Texture = maskTarget;
-            auto* renderPass = commandBuffer.BeginRenderPass(&colorTarget, 1, nullptr);
-            DrawHorizonMeshes(commandBuffer, *renderPass, *_frameView, _frameEnvironment->InterpolationFactor, 0, true);
-            commandBuffer.EndRenderPass();
-
             // Radial blur.
             commandBuffer.PushUniforms(RHI::ShaderStage::Pixel, 2, &godRays.Uniforms, sizeof(godRays.Uniforms));
+            auto colorTarget = ColorTargetInfo{};
             colorTarget.Texture = rayTarget;
-            renderPass = commandBuffer.BeginRenderPass(&colorTarget, 1, nullptr);
+            auto* renderPass = commandBuffer.BeginRenderPass(&colorTarget, 1, nullptr);
             renderPass->BindPipeline(_godRayPipeline.get());
 
             TextureSamplerBinding bindings[4] =
@@ -535,7 +555,6 @@ namespace TEN::Renderer::Backend
             commandBuffer.PopDebugGroup();
         }
 
-        _targetPool.Release(maskTarget);
         _targetPool.Release(rayTarget);
     }
 

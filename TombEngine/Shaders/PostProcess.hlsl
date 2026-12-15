@@ -1,5 +1,5 @@
 // TEN_SHADER: Vertex VS samplers=0 storage_textures=0 storage_buffers=0 uniform_buffers=0
-// TEN_SHADER: Pixel PS samplers=6 storage_textures=0 storage_buffers=0 uniform_buffers=3
+// TEN_SHADER: Pixel PS samplers=7 storage_textures=0 storage_buffers=0 uniform_buffers=3
 // TEN_SHADER: Pixel PSSimple samplers=1 storage_textures=0 storage_buffers=0 uniform_buffers=3
 // TEN_SHADER: Pixel PSFXAA samplers=1 storage_textures=0 storage_buffers=0 uniform_buffers=3
 
@@ -57,6 +57,7 @@ TEN_PS_TEXTURE(Texture2D, DepthMap, 2);
 TEN_PS_TEXTURE(Texture2D, GlowMap, 3);
 TEN_PS_TEXTURE(Texture2D, NearBlurMap, 4); // Depth of field, half resolution, alpha is the circle of confusion.
 TEN_PS_TEXTURE(Texture2D, FarBlurMap, 5);
+TEN_PS_TEXTURE(Texture2D, HorizonMaskMap, 6); // Horizon silhouette at half resolution, black without horizon or flares.
 
 #define DISTORTION_MIN_WEIGHT                       0.001f
 #define DISTORTION_REFERENCE_DEPTH                  1024.0f
@@ -196,7 +197,7 @@ float3 GetLensFlare(float2 uv, float2 position)
     return color * 1.3f - length(uvd) * 0.05f;
 }
 
-// Soft visibility of a flare from 9 depth taps around it: sky texels (cleared depth) are visible.
+// Soft visibility of a flare from 9 taps around it: sky texels (cleared depth) outside the horizon meshes are visible.
 float GetLensFlareVisibility(float2 position)
 {
     if (abs(position.x) > 1.0f || abs(position.y) > 1.0f)
@@ -213,8 +214,10 @@ float GetLensFlareVisibility(float2 position)
         [unroll]
         for (int x = -1; x <= 1; x++)
         {
-            float depth = DepthMap.SampleLevel(DepthMapSampler, saturate(flareUV + float2(x, y) * KERNEL_RADIUS), 0.0f).x;
-            visibility += (depth >= 0.9999f) ? 1.0f : 0.0f;
+            float2 tapUV = saturate(flareUV + float2(x, y) * KERNEL_RADIUS);
+            float depth = DepthMap.SampleLevel(DepthMapSampler, tapUV, 0.0f).x;
+            float horizon = HorizonMaskMap.SampleLevel(HorizonMaskMapSampler, tapUV, 0.0f).x;
+            visibility += (depth >= 0.9999f && horizon < 0.5f) ? 1.0f : 0.0f;
         }
     }
 
