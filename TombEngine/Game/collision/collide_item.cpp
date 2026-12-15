@@ -354,13 +354,12 @@ bool TestMovingTrapCollision(ItemInfo& item, bool shatterStatics, bool killEnemi
 		if (collidingItem->IsBridge())
 			continue;
 
+		// Check status.
 		if (collidingItem->Status == ITEM_DEACTIVATED)
 			continue;
 
-		// Check status.
-		const auto& object = Objects[collidingItem->ObjectNumber];
-
 		// Pickups are also not processed.
+		const auto& object = Objects[collidingItem->ObjectNumber];
 		if (object.isPickup)
 			continue;
 
