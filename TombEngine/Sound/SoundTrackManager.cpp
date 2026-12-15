@@ -256,8 +256,8 @@ bool SoundTrackManager::Play(const std::string& channelName, std::optional<std::
         BASS_ChannelSetAttribute(stream, BASS_ATTRIB_VOL, masterVol);
     }
 
-    // ShuffleStart: randomize playhead for looped tracks when no explicit position is given.
-    if (HasTrackFlag(channel->Flags, TrackFlags::ShuffleStart) && !startPos.has_value())
+    // ShuffleStart: randomize playhead only when crossfading from an active track.
+    if (HasTrackFlag(channel->Flags, TrackFlags::ShuffleStart) && channelActive && !startPos.has_value())
     {
         auto trackLen = BASS_ChannelGetLength(stream, BASS_POS_BYTE);
         auto newPos   = (QWORD)(trackLen * ((float)GetRandomControl() / (float)RAND_MAX));
@@ -360,11 +360,11 @@ void SoundTrackManager::Pause(const std::string& channelName)
     }
 }
 
-void SoundTrackManager::PauseAll(bool excludeVoice)
+void SoundTrackManager::PauseAll(bool onlyVoice)
 {
     for (auto& [name, channel] : _channels)
     {
-        if (excludeVoice && channel.Name == SOUND_TRACK_CHANNEL_VOICE)
+        if (onlyVoice && channel.Name != SOUND_TRACK_CHANNEL_VOICE)
             continue;
 
         Pause(channel.Name);
@@ -664,6 +664,34 @@ void SoundTrackManager::Clear(const std::string& channelName)
 
     if (wasActive && g_GameScript)
         g_GameScript->OnAudioChannelStopped(channelName);
+}
+
+void SoundTrackManager::ClearUserChannels()
+{
+    bool dampChanged = false;
+
+    for (auto channelIt = _channels.begin(); channelIt != _channels.end(); )
+    {
+        auto& channel = channelIt->second;
+        if (IsBuiltinName(channel.Name))
+        {
+            ++channelIt;
+            continue;
+        }
+
+        if (channel.Stream != 0)
+        {
+            BASS_ChannelStop(channel.Stream);
+
+            if (HasTrackFlag(channel.Flags, TrackFlags::DampBGM))
+                dampChanged = true;
+        }
+
+        channelIt = _channels.erase(channelIt);
+    }
+
+    if (dampChanged)
+        ApplyBGMVolumes();
 }
 
 void SoundTrackManager::ClearAll()

@@ -99,7 +99,7 @@ public:
     void Stop(const std::string& channelName, std::optional<int> fadeOutTime = std::nullopt);
     void StopAll(std::optional<int> fadeOutTime = std::nullopt);
     void Pause(const std::string& channelName);
-    void PauseAll(bool excludeVoice = false);
+    void PauseAll(bool onlyVoice = false);
     void Resume(const std::string& channelName);
     void ResumeAll();
 
@@ -129,6 +129,7 @@ public:
     float       GetLoudness(const std::string& channelName) const;
 
     void Clear(const std::string& channelName);
+    void ClearUserChannels();
     void ClearAll();
     void Update();
 

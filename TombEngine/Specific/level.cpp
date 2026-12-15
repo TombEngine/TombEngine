@@ -1224,7 +1224,7 @@ void FreeLevel(bool partial)
 	g_GameScriptEntities->FreeEntities();
 
 	if (g_SoundTrackManager)
-		g_SoundTrackManager->ClearAll();
+		g_SoundTrackManager->ClearUserChannels();
 
 	if (partial)
 		return;

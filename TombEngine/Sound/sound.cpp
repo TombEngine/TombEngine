@@ -343,8 +343,8 @@ void PauseAllSounds(SoundPauseMode mode)
 
 	if (g_SoundTrackManager)
 	{
-		bool excludeVoice = (mode == SoundPauseMode::Inventory);
-		g_SoundTrackManager->PauseAll(excludeVoice);
+		bool onlyVoice = (mode == SoundPauseMode::Inventory);
+		g_SoundTrackManager->PauseAll(onlyVoice);
 	}
 }
 
