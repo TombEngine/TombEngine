@@ -6,9 +6,9 @@ TombEngine releases are located in this repository (alongside with Tomb Editor):
 ## [Version 2.0.3]
 
 ### New features
-
+* Added [LADDER] and [LADDER_DOUBLE_SIDED] object.
 * Added a parenting system for moveables that allows to parent a moveable to another.
-* Added parenting for HORIZONTAL_BAR & POLEROPE.
+* Added parenting for LADDER, LADDER_DOUBLE_SIDED, HORIZONTAL_BAR & POLEROPE.
 
 ### Bug fixes
 
@@ -34,7 +34,6 @@ TombEngine releases are located in this repository (alongside with Tomb Editor):
 ## [Version 2.0.2]
 
 ### New features
-
 * Added Discord integration.
 * Added [BATS_EMITTER_TR3] (https://tombengine.com/asset/traps/bats-emitter-tr3/) object from TR3.
 * Added re-worked and expanded [WRECKING_BALL](https://tombengine.com/asset/traps/wrecking-ball/) object from TR5.
