@@ -9,36 +9,6 @@ TombEngine releases are located in this repository (alongside with Tomb Editor):
 
 * Added a parenting system for moveables that allows to parent a moveable to another.
 * Added parenting for HORIZONTAL_BAR & POLEROPE.
-
-### Bug fixes
-
-* Fixed COG_SWITCH not working properly.
-* Fixed LASERHEAD not working properly at world coordinates above or below 32 sectors.
-* Fixed several types of vehicles still being controlled after player's death.
-* Fixed buoyant pushables not rising after the room above them is flooded.
-* Fixed flyby camera roll persisting after the player dies or leaves the level during a flyby.
-* Fixed the camera colliding with objects marked as invisible.
-* Fixed crashes related to carried pickups when loading a savegame of the same level.
-
-### Lua API changes
-
-* Added `Moveable:Attach`, `Moveable:Detach`, `Moveable:IsAttached` and `Moveable:GetParent` to manage parenting via scripting.
-* Added `Objects.InteractionBasisType` enum to allow setting type of Interaction in Lara:Interact.
-* Added optional `InteractionBasisType` argument to Lara:Interact function.
-* Fixed a bug caused by repeatedly opening the combine menu in the ring inventory module.
-* Fixed post-process, DoF and Roll not being saved in Ring Inventory.
-* Fixed `Moveable:GetJointRotation` returning incorrect values.
-* Fixed `Collision.Ray` returning false intersections for objects with zero-sized bounding boxes.
-* Fixed `Objects.IsNameInUse` still reporting names of moveables destroyed before loading a savegame.
-
-## [Version 2.0.2]
-
-### New features
-
-* Added Discord integration.
-* Added [BATS_EMITTER_TR3] (https://tombengine.com/asset/traps/bats-emitter-tr3/) object from TR3.
-* Added re-worked and expanded [WRECKING_BALL](https://tombengine.com/asset/traps/wrecking-ball/) object from TR5.
-* Added the [turn switch and obelisk puzzle from TR4](https://tombengine.com/docs/tr4-obelisk-puzzle-tomb-engine-setup-guide/).
 * Added I-III Remastered control mode, selectable in the Gameplay options menu:
   * Camera-relative player movement on land, in water and in fly mode in I-III Remastered control mode.
   * Orbit camera with mouse look, camera collision and vertical axis inversion option, reset behind the player with Look input action in I-III Remastered control mode.
@@ -65,6 +35,37 @@ TombEngine releases are located in this repository (alongside with Tomb Editor):
 
 ### Bug fixes
 
+* Fixed COG_SWITCH not working properly.
+* Fixed LASERHEAD not working properly at world coordinates above or below 32 sectors.
+* Fixed several types of vehicles still being controlled after player's death.
+* Fixed buoyant pushables not rising after the room above them is flooded.
+* Fixed flyby camera roll persisting after the player dies or leaves the level during a flyby.
+* Fixed the camera colliding with objects marked as invisible.
+* Fixed crashes related to carried pickups when loading a savegame of the same level.
+
+### Lua API changes
+
+* Added `Moveable:Attach`, `Moveable:Detach`, `Moveable:IsAttached` and `Moveable:GetParent` to manage parenting via scripting.
+* Added `Objects.InteractionBasisType` enum to allow setting type of Interaction in Lara:Interact.
+* Added optional `InteractionBasisType` argument to Lara:Interact function.
+* Fixed a bug caused by repeatedly opening the combine menu in the ring inventory module.
+* Fixed post-process, DoF and Roll not being saved in Ring Inventory.
+* Fixed `Moveable:GetJointRotation` returning incorrect values.
+* Fixed `Collision.Ray` returning false intersections for objects with zero-sized bounding boxes.
+* Fixed `Objects.IsNameInUse` still reporting names of moveables destroyed before loading a savegame.
+* Added `Flow.SetControlMode` and `Flow.GetControlMode` functions, `Flow.ControlMode` constants, and `controlMode` fields in `Flow.Level` and `Flow.Settings.Gameplay` to set Classic or I-III Remastered control mode from scripts.
+
+## [Version 2.0.2]
+
+### New features
+
+* Added Discord integration.
+* Added [BATS_EMITTER_TR3] (https://tombengine.com/asset/traps/bats-emitter-tr3/) object from TR3.
+* Added re-worked and expanded [WRECKING_BALL](https://tombengine.com/asset/traps/wrecking-ball/) object from TR5.
+* Added the [turn switch and obelisk puzzle from TR4](https://tombengine.com/docs/tr4-obelisk-puzzle-tomb-engine-setup-guide/).
+
+### Bug fixes
+
 * Fixed GUARD enemies not being alerted by player gunfire.
 * Fixed TURN_SWITCH interaction highlight icon position.
 * Fixed SPIKY_WALL default speed and collision with floor room geometry.
@@ -85,7 +86,6 @@ TombEngine releases are located in this repository (alongside with Tomb Editor):
 * Added `Flow.Settings.System.discordIntegration` setting to toggle Discord status updates.
 * Fixed `Flow.DoesSaveGameExist` returning false for savegames of other levels, which prevented ring inventory from loading them.
 * Fixed ring inventory menus and `CustomDiary` page turning using movement actions instead of menu navigation actions.
-* Added `Flow.SetControlMode` and `Flow.GetControlMode` functions, `Flow.ControlMode` constants, and `controlMode` fields in `Flow.Level` and `Flow.Settings.Gameplay` to set Classic or I-III Remastered control mode from scripts.
 
 ## [Version 2.0.1]
 
