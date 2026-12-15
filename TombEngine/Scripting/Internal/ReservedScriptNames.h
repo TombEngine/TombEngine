@@ -49,6 +49,7 @@ static constexpr char ScriptReserved_InteractionType[]	= "InteractionType";
 // Player object
 static constexpr char ScriptReserved_Lara[]							= "Lara";
 static constexpr char ScriptReserved_GetPlayerInteractedMoveable[]	= "GetInteractedMoveable";
+static constexpr char ScriptReserved_InteractionBasisType[]			= "InteractionBasisType";
 
 // DisplaySprite object
 static constexpr char ScriptReserved_DisplaySprite[]				= "DisplaySprite";
@@ -261,6 +262,10 @@ static constexpr char ScriptReserved_SetOnHit[]					= "SetOnHit";
 static constexpr char ScriptReserved_SetOnLoop[]				= "SetOnLoop";
 static constexpr char ScriptReserved_ToVec2[]					= "ToVec2";
 static constexpr char ScriptReserved_AttachObjCamera[]			= "AttachObjCamera";
+static constexpr char ScriptReserved_Attach[]					= "Attach";
+static constexpr char ScriptReserved_Detach[]					= "Detach";
+static constexpr char ScriptReserved_IsAttached[]				= "IsAttached";
+static constexpr char ScriptReserved_GetParent[]				= "GetParent";
 static constexpr char ScriptReserved_AnimFromObject[]			= "AnimFromObject";
 static constexpr char ScriptReserved_ClearActivators[]			= "ClearActivators";
 static constexpr char ScriptReserved_IsMoveableInside[]			= "IsMoveableInside";
@@ -458,6 +463,8 @@ static constexpr char ScriptReserved_ParticleGroupSetSubIndex[]				= "SetSubInde
 static constexpr char ScriptReserved_ParticleGroupGetSubIndex[]				= "GetSubIndex";
 static constexpr char ScriptReserved_ParticleGroupGetObjectID[]				= "GetObjectID";
 static constexpr char ScriptReserved_ParticleGroupIsMeshGroup[]				= "IsMeshGroup";
+static constexpr char ScriptReserved_ParticleGroupIsActive[]				= "IsActive";
+static constexpr char ScriptReserved_ParticleGroupIsValid[]					= "IsValid";
 static constexpr char ScriptReserved_ParticleGroupSetInitialOrientation[]	= "SetInitialOrientation";
 static constexpr char ScriptReserved_ParticleGroupSetContactRadius[]		= "SetContactRadius";
 static constexpr char ScriptReserved_ParticleGroupGetParticle[]				= "GetParticle";

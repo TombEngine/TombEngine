@@ -3,7 +3,67 @@
 The dates are in European standard format where date is presented as **YYYY-MM-DD**.
 TombEngine releases are located in this repository (alongside with Tomb Editor): <https://github.com/TombEngine/TombEditorReleases>
 
-## [Version 2.0]
+## [Version 2.0.3]
+
+### New features
+
+* Added a parenting system for moveables that allows to parent a moveable to another.
+* Added parenting for HORIZONTAL_BAR & POLEROPE.
+
+### Bug fixes
+
+* Fixed COG_SWITCH not working properly.
+* Fixed LASERHEAD not working properly at world coordinates above or below 32 sectors.
+* Fixed several types of vehicles still being controlled after player's death.
+* Fixed buoyant pushables not rising after the room above them is flooded.
+* Fixed flyby camera roll persisting after the player dies or leaves the level during a flyby.
+* Fixed the camera colliding with objects marked as invisible.
+* Fixed crashes related to carried pickups when loading a savegame of the same level.
+
+### Lua API changes
+
+* Added `Moveable:Attach`, `Moveable:Detach`, `Moveable:IsAttached` and `Moveable:GetParent` to manage parenting via scripting.
+* Added `Objects.InteractionBasisType` enum to allow setting type of Interaction in Lara:Interact.
+* Added optional `InteractionBasisType` argument to Lara:Interact function.
+* Fixed a bug caused by repeatedly opening the combine menu in the ring inventory module.
+* Fixed post-process, DoF and Roll not being saved in Ring Inventory.
+* Fixed `Moveable:GetJointRotation` returning incorrect values.
+* Fixed `Collision.Ray` returning false intersections for objects with zero-sized bounding boxes.
+* Fixed `Objects.IsNameInUse` still reporting names of moveables destroyed before loading a savegame.
+
+## [Version 2.0.2]
+
+### New features
+
+* Added Discord integration.
+* Added [BATS_EMITTER_TR3] (https://tombengine.com/asset/traps/bats-emitter-tr3/) object from TR3.
+* Added re-worked and expanded [WRECKING_BALL](https://tombengine.com/asset/traps/wrecking-ball/) object from TR5.
+* Added the [turn switch and obelisk puzzle from TR4](https://tombengine.com/docs/tr4-obelisk-puzzle-tomb-engine-setup-guide/).
+
+### Bug fixes
+
+* Fixed GUARD enemies not being alerted by player gunfire.
+* Fixed TURN_SWITCH interaction highlight icon position.
+* Fixed SPIKY_WALL default speed and collision with floor room geometry.
+* Fixed UPV water surface dismount.
+* Fixed missing splash when SPEEDBOAT, RUBBER_BOAT or KAYAK falls into water from a height.
+* Fixed missing water effects for KAYAK.
+* Fixed JEEP turning grip depending on the Action key instead of the Accelerate key.
+* Fixed static meshes in flipped rooms being lit with ambient light of the original room.
+* Fixed flyby camera roll persisting after the sequence ends.
+* Fixed dynamic lights disappearing during freeze mode.
+* Fixed named dynamic lights spawning at a random point for the first frame.
+
+### Lua API changes
+
+* Added `ParticleGroup:IsActive` method to check if the group's emitter is currently running.
+* Added `ParticleGroup:IsValid` method to check if the group still exists and is usable.
+* Added `Flow.Settings.Effects.waterEffectStrength` and `Flow.Settings.Effects.waterEffectDepth` settings to customize underwater wave effect.
+* Added `Flow.Settings.System.discordIntegration` setting to toggle Discord status updates.
+* Fixed `Flow.DoesSaveGameExist` returning false for savegames of other levels, which prevented ring inventory from loading them.
+* Fixed ring inventory menus and `CustomDiary` page turning using movement actions instead of menu navigation actions.
+
+## [Version 2.0.1]
 
 ### New features
 
@@ -51,6 +111,8 @@ TombEngine releases are located in this repository (alongside with Tomb Editor):
 * Added spark effect to [SLAMMING_DOORS](https://tombengine.com/asset/traps/slamming-doors/) if property is set and when the sound ID 681 (SFX_TR2_SLAM_DOOR_CLOSE) is playing.
 * Added hit sounds for TR1 enemies when shot.
 * Added splash and bubble effects for CRUMBLING_FLOOR if it falls into water.
+* Added correct depth sorting of overlapping transparent objects, such as alpha blended meshes placed behind one another.
+* Increased renderer performance for alpha blended and other transparent geometry, and for static meshes in scenes with dynamic shadows.
 * Removed [FIRE_PENDULUM](https://tombengine.com/asset/traps/fire-pendulum/) fog effect if OCB value is 0.
 
 ### Bug fixes
@@ -98,6 +160,7 @@ TombEngine releases are located in this repository (alongside with Tomb Editor):
 * Fixed incorrect slide directions and projectile physics around steep slopes.
 * Fixed pickup of underwater items in vertically narrow passages.
 * Fixed pickup of items placed on a pedestal (OCB 4) while Lara is underwater.
+* Fixed pickups with OCB 128 not regenerating and allowed more than 16 such pickups per level.
 * Fixed pickups taking priority over binocular mode.
 * Fixed flares being selected from inventory whilst riding the kayak.
 * Fixed kayak paddle and minecart wrench not being drawn when starting a level.
@@ -111,7 +174,9 @@ TombEngine releases are located in this repository (alongside with Tomb Editor):
 * Fixed UI bars being affected by the postprocess mode.
 * Fixed Z-fighting on DisplayItems.
 * Fixed crashes when shooting if the gunflash object is missing.
+* Fixed crashes and missing textures while rendering swarm objects with alpha blended textures.
 * Fixed vertex move effect speed in water rooms while turning camera on the x-axis.
+* Fixed `TURN_SWITCH` not rotating the `OBELISK` correctly.
 
 ### Lua API changes
 
