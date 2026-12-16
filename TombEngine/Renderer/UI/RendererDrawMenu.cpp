@@ -943,7 +943,17 @@ namespace TEN::Renderer
 		{
 			int animNumber = item.GetAnimNumber();
 			int frameNumber = item.GetFrameNumber();
-			UpdateAnimation(*moveableObject, GetAnimData(object, animNumber).Frames[frameNumber], UINT_MAX);
+
+			const auto& frame = GetFrame(objectNumber, animNumber, frameNumber);
+			if (item.GetPrevAnimNumber() == animNumber)
+			{
+				const auto& prevFrame = GetFrame(objectNumber, item.GetPrevAnimNumber(), item.GetPrevFrameNumber());
+				UpdateAnimation(*moveableObject, prevFrame, UINT_MAX, false, nullptr, nullptr, &frame, alpha);
+			}
+			else
+			{
+				UpdateAnimation(*moveableObject, frame, UINT_MAX);
+			}
 		}
 
 		auto translationMatrix = Matrix::CreateTranslation(pos.x, pos.y, pos.z);
