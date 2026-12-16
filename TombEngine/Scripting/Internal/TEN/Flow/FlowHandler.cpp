@@ -1,6 +1,7 @@
 #include "framework.h"
 #include "Scripting/Internal/TEN/Flow/FlowHandler.h"
 
+#include <algorithm>
 #include <filesystem>
 
 #include "Game/gui.h"
@@ -465,19 +466,32 @@ void FlowHandler::SetSettings(Settings const& src)
 	InitializeConsumables(_settings);
 }
 
+// Gameflow scripts are authored on Windows and use backslashes as path separators.
+// On macOS/Linux a backslash is a regular filename character, so convert them to forward slashes
+// (which Windows also accepts).
+static std::string NormalizePathSeparators(std::string path)
+{
+	std::replace(path.begin(), path.end(), '\\', '/');
+	return path;
+}
+
 void FlowHandler::AddLevel(Level const& level)
 {
-	Levels.push_back(new Level{ level });
+	auto* newLevel = new Level{ level };
+	newLevel->FileName = NormalizePathSeparators(newLevel->FileName);
+	newLevel->ScriptFileName = NormalizePathSeparators(newLevel->ScriptFileName);
+	newLevel->LoadScreenFileName = NormalizePathSeparators(newLevel->LoadScreenFileName);
+	Levels.push_back(newLevel);
 }
 
 void FlowHandler::SetIntroImagePath(const std::string& path)
 {
-	IntroImagePath = path;
+	IntroImagePath = NormalizePathSeparators(path);
 }
 
 void FlowHandler::SetIntroVideoPath(const std::string& path)
 {
-	IntroVideoPath = path;
+	IntroVideoPath = NormalizePathSeparators(path);
 }
 
 void FlowHandler::SetTitleScreenImagePath(const std::string& path)

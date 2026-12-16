@@ -25,6 +25,10 @@ get_target_property(TEN_TARGET_DEFINITIONS TombEngine COMPILE_DEFINITIONS)
 list(REMOVE_ITEM TEN_TARGET_DEFINITIONS WIN32 _WINDOWS _USRDLL _MBCS _CRT_SECURE_NO_WARNINGS TombEngine_EXPORTS)
 set_property(TARGET TombEngine PROPERTY COMPILE_DEFINITIONS ${TEN_TARGET_DEFINITIONS})
 
+# sol disables sol::nil_t on Apple platforms by default (to avoid clashing with Objective-C's nil), but ScriptUtil.h
+# needs it. The engine has no Objective-C++ sources, so it is safe to force it on.
+target_compile_definitions(TombEngine PRIVATE SOL_NO_NIL=0)
+
 # MSVC defines _DEBUG with the debug runtime, and the engine tests it for debug-only code.
 target_compile_definitions(TombEngine PRIVATE "$<$<CONFIG:Debug>:_DEBUG>")
 
