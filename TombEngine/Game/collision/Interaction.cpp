@@ -203,7 +203,7 @@ namespace TEN::Collision::Interaction
 	{
 		constexpr auto INTERACT_BOX_COLOR = Color(0.0f, 1.0f, 1.0f, 1.0f);
 
-		if (!DebugMode)
+		if (g_Renderer.GetDebugPage() != RendererDebugPage::CollisionStats)
 			return;
 
 		// Resolve interaction box in interactable space.
