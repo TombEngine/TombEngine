@@ -1,7 +1,6 @@
 #include "framework.h"
 #include "Scripting/Internal/TEN/Flow/FlowHandler.h"
 
-#include <algorithm>
 #include <filesystem>
 
 #include "Game/gui.h"
@@ -466,37 +465,28 @@ void FlowHandler::SetSettings(Settings const& src)
 	InitializeConsumables(_settings);
 }
 
-// Gameflow scripts are authored on Windows and use backslashes as path separators.
-// On macOS/Linux a backslash is a regular filename character, so convert them to forward slashes
-// (which Windows also accepts).
-static std::string NormalizePathSeparators(std::string path)
-{
-	std::replace(path.begin(), path.end(), '\\', '/');
-	return path;
-}
-
 void FlowHandler::AddLevel(Level const& level)
 {
 	auto* newLevel = new Level{ level };
-	newLevel->FileName = NormalizePathSeparators(newLevel->FileName);
-	newLevel->ScriptFileName = NormalizePathSeparators(newLevel->ScriptFileName);
-	newLevel->LoadScreenFileName = NormalizePathSeparators(newLevel->LoadScreenFileName);
+	newLevel->FileName = TEN::Utils::ToForwardSlashes(newLevel->FileName);
+	newLevel->ScriptFileName = TEN::Utils::ToForwardSlashes(newLevel->ScriptFileName);
+	newLevel->LoadScreenFileName = TEN::Utils::ToForwardSlashes(newLevel->LoadScreenFileName);
 	Levels.push_back(newLevel);
 }
 
 void FlowHandler::SetIntroImagePath(const std::string& path)
 {
-	IntroImagePath = NormalizePathSeparators(path);
+	IntroImagePath = TEN::Utils::ToForwardSlashes(path);
 }
 
 void FlowHandler::SetIntroVideoPath(const std::string& path)
 {
-	IntroVideoPath = NormalizePathSeparators(path);
+	IntroVideoPath = TEN::Utils::ToForwardSlashes(path);
 }
 
 void FlowHandler::SetTitleScreenImagePath(const std::string& path)
 {
-	TitleScreenImagePath = path;
+	TitleScreenImagePath = TEN::Utils::ToForwardSlashes(path);
 }
 
 int FlowHandler::GetTotalSecretCount()
@@ -594,13 +584,12 @@ int FlowHandler::GetLevelNumber(const std::string& fileName)
 	if (fileName.empty())
 		return NO_VALUE;
 
-	auto fileNameWithForwardSlashes = fileName;
-	std::replace(fileNameWithForwardSlashes.begin(), fileNameWithForwardSlashes.end(), '\\', '/');
+	auto fileNameWithForwardSlashes = TEN::Utils::ToForwardSlashes(fileName);
 
-	auto requestedPath = std::filesystem::path{ fileName };
+	auto requestedPath = std::filesystem::path{ fileNameWithForwardSlashes };
 	bool isAbsolute = requestedPath.is_absolute();
 	if (!isAbsolute)
-		requestedPath = std::filesystem::path{ GetGameDir() + fileName };
+		requestedPath = std::filesystem::path{ GetGameDir() + fileNameWithForwardSlashes };
 
 	if (std::filesystem::is_regular_file(requestedPath))
 	{
@@ -611,7 +600,6 @@ int FlowHandler::GetLevelNumber(const std::string& fileName)
 			for (int i = 0; i < Levels.size(); i++)
 			{
 				auto lcFullLevelPathFromFlow = TEN::Utils::ToLower(GetGameDir() + GetLevel(i)->FileName);
-				std::replace(lcFullLevelPathFromFlow.begin(), lcFullLevelPathFromFlow.end(), '\\', '/');
 
 				if (lcFullLevelPathFromFlow == lcFileName)
 					return i;
@@ -622,7 +610,6 @@ int FlowHandler::GetLevelNumber(const std::string& fileName)
 			for (int i = 0; i < Levels.size(); i++)
 			{
 				auto lcLevelNameFromFlow = TEN::Utils::ToLower(GetLevel(i)->FileName);
-				std::replace(lcLevelNameFromFlow.begin(), lcLevelNameFromFlow.end(), '\\', '/');
 
 				if (lcLevelNameFromFlow == lcFileName)
 					return i;
