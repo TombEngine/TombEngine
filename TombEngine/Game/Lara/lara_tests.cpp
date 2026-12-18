@@ -507,10 +507,11 @@ bool TestLaraHangOnClimbableWall(ItemInfo* item, CollisionInfo* coll)
 
 	if (lara->Control.MoveAngle != item->Pose.Orientation.y)
 	{
-		short l = LaraCeilingFront(item, item->Pose.Orientation.y, 0, 0);
-		short r = LaraCeilingFront(item, lara->Control.MoveAngle, CLICK(0.5f), 0);
+		int l = LaraCeilingFront(item, item->Pose.Orientation.y, 0, 0);
+		int r = LaraCeilingFront(item, lara->Control.MoveAngle, CLICK(0.5f), 0);
 
-		if (abs(l - r) > SLOPE_DIFFERENCE)
+		// Only consider a sloped ceiling if it is within reach of Lara while shimmying.
+		if (abs(l - r) > SLOPE_DIFFERENCE && (l > bounds.Y1 || r > bounds.Y1))
 			return false;
 	}
 
