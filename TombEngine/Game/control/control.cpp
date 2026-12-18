@@ -34,7 +34,6 @@
 #include "Game/Lara/lara_fire.h"
 #include "Game/Lara/lara_helpers.h"
 #include "Game/Lara/lara_one_gun.h"
-#include "Game/Lara/ModernControls.h"
 #include "Game/items.h"
 #include "Game/pickup/pickup.h"
 #include "Game/room.h"
@@ -69,6 +68,7 @@
 #include "Specific/Discord.h"
 #include "Specific/EngineMain.h"
 #include "Specific/Input/Input.h"
+#include "Specific/Input/ModernControls.h"
 #include "Specific/level.h"
 #include "Specific/Video/Video.h"
 

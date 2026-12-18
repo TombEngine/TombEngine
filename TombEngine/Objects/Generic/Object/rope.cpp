@@ -1,4 +1,5 @@
 #include "framework.h"
+#include "Specific/Input/ModernControls.h"
 #include "Specific/level.h"
 #include "Game/control/control.h"
 #include "Game/control/box.h"
@@ -8,7 +9,6 @@
 #include "Game/Lara/lara_helpers.h"
 #include "Game/Lara/lara_struct.h"
 #include "Game/Lara/lara.h"
-#include "Game/Lara/ModernControls.h"
 #include "Math/Math.h"
 #include "Game/collision/collide_room.h"
 #include "Objects/Generic/Object/rope.h"

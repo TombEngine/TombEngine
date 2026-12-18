@@ -6,7 +6,6 @@
 #include "Game/collision/collide_room.h"
 #include "Game/control/control.h"
 #include "Game/items.h"
-#include "Game/Lara/ModernControls.h"
 #include "Game/Lara/PlayerContext.h"
 #include "Game/Lara/lara.h"
 #include "Game/Lara/lara_collide.h"
@@ -16,6 +15,7 @@
 #include "Sound/sound.h"
 #include "Specific/configuration.h"
 #include "Specific/Input/Input.h"
+#include "Specific/Input/ModernControls.h"
 #include "Specific/level.h"
 
 using namespace TEN::Animation;

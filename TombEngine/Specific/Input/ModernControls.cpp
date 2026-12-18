@@ -1,5 +1,5 @@
 #include "framework.h"
-#include "Game/Lara/ModernControls.h"
+#include "Specific/Input/ModernControls.h"
 
 #include "Game/camera.h"
 #include "Game/collision/collide_room.h"
@@ -319,12 +319,12 @@ namespace TEN::Input::Modern
 		case LS_SHIMMY_45_OUTER_RIGHT:
 		case LS_SHIMMY_45_INNER_LEFT:
 		case LS_SHIMMY_45_INNER_RIGHT:
-		case LS_LADDER_IDLE:
-		case LS_LADDER_STOP:
-		case LS_LADDER_UP:
-		case LS_LADDER_DOWN:
-		case LS_LADDER_LEFT:
-		case LS_LADDER_RIGHT:
+		case LS_WALL_CLIMB_IDLE:
+		case LS_WALL_CLIMB_STOP:
+		case LS_WALL_CLIMB_UP:
+		case LS_WALL_CLIMB_DOWN:
+		case LS_WALL_CLIMB_LEFT:
+		case LS_WALL_CLIMB_RIGHT:
 		case LS_ROPE_IDLE:
 		case LS_ROPE_UP:
 		case LS_ROPE_SWING:

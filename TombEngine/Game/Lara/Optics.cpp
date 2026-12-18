@@ -11,10 +11,10 @@
 #include "Game/Lara/lara_one_gun.h"
 #include "Game/Lara/lara_struct.h"
 #include "Game/Lara/lara_two_guns.h"
-#include "Game/Lara/ModernControls.h"
 #include "Game/Setup.h"
 #include "Scripting/Include/Flow/ScriptInterfaceFlowHandler.h"
 #include "Specific/Input/Input.h"
+#include "Specific/Input/ModernControls.h"
 
 using namespace TEN::Input;
 

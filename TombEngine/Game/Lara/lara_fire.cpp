@@ -18,7 +18,6 @@
 #include "Game/Lara/lara_struct.h"
 #include "Game/Lara/lara_tests.h"
 #include "Game/Lara/lara_two_guns.h"
-#include "Game/Lara/ModernControls.h"
 #include "Game/misc.h"
 #include "Game/savegame.h"
 #include "Game/Setup.h"
@@ -32,6 +31,7 @@
 #include "Sound/sound.h"
 #include "Specific/configuration.h"
 #include "Specific/Input/Input.h"
+#include "Specific/Input/ModernControls.h"
 #include "Specific/level.h"
 #include "Specific/trutils.h"
 

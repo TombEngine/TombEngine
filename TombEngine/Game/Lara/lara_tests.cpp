@@ -9,7 +9,6 @@
 #include "Game/control/control.h"
 #include "Game/control/los.h"
 #include "Game/items.h"
-#include "Game/Lara/ModernControls.h"
 #include "Game/Lara/PlayerContext.h"
 #include "Game/Lara/lara.h"
 #include "Game/Lara/lara_climb.h"
@@ -21,6 +20,7 @@
 #include "Objects/Generic/Object/Ladder.h"
 #include "Specific/configuration.h"
 #include "Specific/Input/Input.h"
+#include "Specific/Input/ModernControls.h"
 #include "Specific/level.h"
 #include "Specific/trutils.h"
 

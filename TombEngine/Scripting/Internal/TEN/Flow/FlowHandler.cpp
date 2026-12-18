@@ -5,7 +5,6 @@
 
 #include "Game/gui.h"
 #include "Game/Lara/lara_fire.h"
-#include "Game/Lara/ModernControls.h"
 #include "Game/pickup/pickup_ammo.h"
 #include "Game/pickup/pickup_consumable.h"
 #include "Game/savegame.h"
@@ -31,6 +30,7 @@
 #include "Scripting/Internal/TEN/Types/Vec3/Vec3.h"
 #include "Sound/sound.h"
 #include "Specific/configuration.h"
+#include "Specific/Input/ModernControls.h"
 #include "Specific/trutils.h"
 
 using namespace TEN::Gui;

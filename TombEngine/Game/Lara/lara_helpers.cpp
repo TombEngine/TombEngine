@@ -11,7 +11,6 @@
 #include "Game/effects/bubble.h"
 #include "Game/effects/drip.h"
 #include "Game/GuiObjects.h"
-#include "Game/Lara/ModernControls.h"
 #include "Game/Lara/PlayerContext.h"
 #include "Game/Lara/lara.h"
 #include "Game/Lara/lara_collide.h"
@@ -26,6 +25,7 @@
 #include "Sound/sound.h"
 #include "Specific/configuration.h"
 #include "Specific/Input/Input.h"
+#include "Specific/Input/ModernControls.h"
 #include "Specific/level.h"
 #include "Specific/trutils.h"
 

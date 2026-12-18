@@ -15,7 +15,6 @@
 #include "Game/Lara/lara_struct.h"
 #include "Game/Lara/lara_one_gun.h"
 #include "Game/Lara/lara_two_guns.h"
-#include "Game/Lara/ModernControls.h"
 #include "Game/Setup.h"
 #include "Objects/Generic/Object/burning_torch.h"
 #include "Renderer/Renderer.h"
@@ -31,6 +30,7 @@
 #include "Specific/Input/Input.h"
 #include "Specific/Input/InputAction.h"
 #include "Specific/clock.h"
+#include "Specific/Input/ModernControls.h"
 #include "Specific/level.h"
 
 using namespace TEN::Effects::Hair;

@@ -32,7 +32,6 @@
 #include "Game/Lara/lara_surface.h"
 #include "Game/Lara/lara_swim.h"
 #include "Game/Lara/lara_tests.h"
-#include "Game/Lara/ModernControls.h"
 #include "Game/Lara/PlayerStateMachine.h"
 #include "Game/misc.h"
 #include "Game/savegame.h"
@@ -42,6 +41,7 @@
 #include "Scripting/Include/ScriptInterfaceLevel.h"
 #include "Sound/sound.h"
 #include "Specific/Input/Input.h"
+#include "Specific/Input/ModernControls.h"
 
 using namespace TEN::Animation;
 using namespace TEN::Collision::Floordata;

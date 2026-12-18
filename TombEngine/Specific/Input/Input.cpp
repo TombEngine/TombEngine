@@ -5,7 +5,6 @@
 #include "Game/control/box.h"
 #include "Game/gui.h"
 #include "Game/items.h"
-#include "Game/Lara/ModernControls.h"
 #include "Game/savegame.h"
 #include "Math/Math.h"
 #include "Renderer/Renderer.h"
@@ -13,6 +12,7 @@
 #include "Sound/sound.h"
 #include "Specific/clock.h"
 #include "Specific/EngineMain.h"
+#include "Specific/Input/ModernControls.h"
 #include "Specific/trutils.h"
 
 using namespace TEN::Gui;

@@ -9,11 +9,11 @@
 #include "Game/items.h"
 #include "Game/Lara/lara.h"
 #include "Game/Lara/lara_helpers.h"
-#include "Game/Lara/ModernControls.h"
 #include "Game/Setup.h"
 #include "Math/Math.h"
 #include "Sound/sound.h"
 #include "Specific/Input/Input.h"
+#include "Specific/Input/ModernControls.h"
 
 using namespace TEN::Animation;
 using namespace TEN::Collision::Point;
