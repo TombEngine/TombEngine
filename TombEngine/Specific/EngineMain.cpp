@@ -583,6 +583,13 @@ int main(int argc, char* argv[])
 	auto windowBackend = !rhiTestBackend.empty() ? ParseRHIBackend(rhiTestBackend) :
 		(!gameBackendName.empty() ? ParseRHIBackend(gameBackendName) : GetConfiguredRHIBackend(g_Configuration.GraphicsBackend));
 	unsigned int windowFlags = SDL_WINDOW_RESIZABLE | TEN::Renderer::RHI::GetWindowFlags(windowBackend);
+
+#ifdef SDL_PLATFORM_MACOS
+	// Render at the native resolution of Retina displays. The configured resolution stays in points, like the mouse
+	// position, and the renderer sizes its targets from the window size in pixels.
+	windowFlags |= SDL_WINDOW_HIGH_PIXEL_DENSITY;
+#endif
+
 	if (!g_Configuration.EnableWindowedMode)
 		windowFlags |= SDL_WINDOW_FULLSCREEN;
 

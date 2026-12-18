@@ -125,6 +125,8 @@ target_link_libraries(TombEngine PRIVATE
 # executable also applies to the libraries of plugins loaded by libVLC.
 if(APPLE)
     set_target_properties(TombEngine PROPERTIES BUILD_RPATH "@executable_path" INSTALL_RPATH "@executable_path")
+    # MacOSSubsystem queries the video memory of the Metal device.
+    target_link_libraries(TombEngine PRIVATE "-framework Metal")
 else()
     set_target_properties(TombEngine PROPERTIES BUILD_RPATH "$ORIGIN" INSTALL_RPATH "$ORIGIN")
     target_link_options(TombEngine PRIVATE "-Wl,--disable-new-dtags")

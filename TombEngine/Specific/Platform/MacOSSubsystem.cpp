@@ -6,6 +6,11 @@
 #ifdef SDL_PLATFORM_MACOS
 
 #include <mach-o/dyld.h>
+#include <objc/message.h>
+#include <objc/runtime.h>
+
+// Declared by Metal/MTLDevice.h, which is an Objective-C header.
+extern "C" void* MTLCreateSystemDefaultDevice();
 
 namespace TEN::Platform
 {
@@ -13,6 +18,10 @@ namespace TEN::Platform
 	{
 		// Inherit UTF-8 locale from the environment (standard on macOS).
 		setlocale(LC_ALL, "");
+
+		// Force C numeric locale so printf-family functions, ImGui sliders and Lua always use '.' as the decimal
+		// separator regardless of system locale.
+		setlocale(LC_NUMERIC, "C");
 	}
 
 	void MacOSSubsystem::Tick()
@@ -65,10 +74,32 @@ namespace TEN::Platform
 		return (pos != std::string::npos) ? result.substr(0, pos + 1) : std::string();
 	}
 
+	// The default Metal device is the GPU the renderer runs on. It is reached through the Objective-C runtime, as the
+	// engine has no Objective-C++ sources, and kept for the life of the process.
+	static void* GetMetalDevice()
+	{
+		static void* device = MTLCreateSystemDefaultDevice();
+		return device;
+	}
+
+	static unsigned long long SendMetalQuery(void* device, const char* selector)
+	{
+		return ((unsigned long long (*)(void*, SEL))objc_msgSend)(device, sel_registerName(selector));
+	}
+
 	VideoMemoryInfo MacOSSubsystem::GetVideoMemoryInfo(const std::string& adapterName)
 	{
-		// Not reported yet.
-		return {};
+		auto memory = VideoMemoryInfo{};
+
+		// Apple silicon GPUs share system memory, so like integrated GPUs on other systems they report no dedicated memory.
+		auto* device = GetMetalDevice();
+		if (device == nullptr || ((bool (*)(void*, SEL))objc_msgSend)(device, sel_registerName("hasUnifiedMemory")))
+			return memory;
+
+		memory.DedicatedVideoMemory = SendMetalQuery(device, "recommendedMaxWorkingSetSize");
+		memory.ProcessBudget = memory.DedicatedVideoMemory;
+		memory.ProcessUsage = SendMetalQuery(device, "currentAllocatedSize");
+		return memory;
 	}
 
 	void MacOSSubsystem::InstallCrashHandler()
