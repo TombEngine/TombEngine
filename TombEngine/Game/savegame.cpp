@@ -26,6 +26,7 @@
 #include "Game/Setup.h"
 #include "Game/StaticMesh.h"
 #include "Objects/Generic/Doors/generic_doors.h"
+#include "Objects/Generic/Object/Ladder.h"
 #include "Objects/Generic/Object/rope.h"
 #include "Objects/Generic/Switches/fullblock_switch.h"
 #include "Objects/Generic/puzzles_keys.h"
@@ -376,6 +377,20 @@ void SaveGame::Init(const std::string& gameDirectory)
 	FullSaveDirectory = gameDirectory + SAVEGAME_PATH;
 }
 
+static Save::OffsetBlendData FromOffsetBlend(const OffsetBlendData& offsetBlend)
+{
+	return Save::OffsetBlendData(
+		(int)offsetBlend.Mode,
+		offsetBlend.IsActive,
+		offsetBlend.TimeActive,
+		offsetBlend.TimeDelay,
+		FromVector3(offsetBlend.PosOffset),
+		FromEulerAngles(offsetBlend.OrientOffset),
+		offsetBlend.Alpha,
+		offsetBlend.Vel,
+		(int)offsetBlend.TurnRate);
+}
+
 const std::vector<unsigned char> SaveGame::Build()
 {
 	ItemInfo itemToSerialize{};
@@ -638,6 +653,7 @@ const std::vector<unsigned char> SaveGame::Build()
 	context.add_water_current_active(Lara.Context.WaterCurrentActive);
 	context.add_water_current_pull(&FromVector3i(Lara.Context.WaterCurrentPull));
 	context.add_water_surface_dist(Lara.Context.WaterSurfaceDist);
+	context.add_walk_interaction_time_active(Lara.Context.WalkInteraction.TimeActive);
 	auto contextOffset = context.Finish();
 
 	Save::LaraControlDataBuilder control{ fbb };
@@ -1033,6 +1049,7 @@ const std::vector<unsigned char> SaveGame::Build()
 		serializedItem.add_after_death(itemToSerialize.AfterDeath);
 		serializedItem.add_box_number(itemToSerialize.BoxNumber);
 		serializedItem.add_carried_item(itemToSerialize.CarriedItem);
+		serializedItem.add_parent_object(itemToSerialize.Parenting.ParentObject);
 		serializedItem.add_anim_object_id(itemToSerialize.Animation.AnimObjectID);
 		serializedItem.add_active_state(itemToSerialize.Animation.ActiveState);
 		serializedItem.add_flags(itemToSerialize.Flags);
@@ -1045,6 +1062,7 @@ const std::vector<unsigned char> SaveGame::Build()
 		serializedItem.add_base_mesh(itemToSerialize.Model.BaseMesh);
 		serializedItem.add_mesh_index(meshPointerOffset);
 		serializedItem.add_mutators(mutatorDatasOffset);
+		serializedItem.add_offset_blend(&FromOffsetBlend(itemToSerialize.OffsetBlend));
 		serializedItem.add_skin_object_id(itemToSerialize.Model.SkinObjectID);
 		serializedItem.add_skin_swap_index(itemToSerialize.Model.SkinSwapIndex);
 		serializedItem.add_object_id(itemToSerialize.ObjectNumber);
@@ -2073,7 +2091,7 @@ static void ParsePlayer(const Save::SaveGame* s)
 	// Restore current inventory item.
 	g_Gui.SetLastInventoryItem(s->last_inv_item());
 
-	memset(&Lara, 0, sizeof(LaraInfo));
+	Lara = {};
 
 	// Player
 	memset(Lara.Inventory.Puzzles, 0, NUM_PUZZLES * sizeof(int));
@@ -2125,6 +2143,7 @@ static void ParsePlayer(const Save::SaveGame* s)
 	Lara.Context.TargetOrientation = ToEulerAngles(s->lara()->context()->target_orient());
 	Lara.Context.Vehicle = s->lara()->context()->vehicle_item_number();
 	Lara.Context.WaterSurfaceDist = s->lara()->context()->water_surface_dist();
+	Lara.Context.WalkInteraction.TimeActive = s->lara()->context()->walk_interaction_time_active();
 	Lara.Control.CanMonkeySwing = s->lara()->control()->can_monkey_swing();
 	Lara.Control.CanClimbLadder = s->lara()->control()->is_climbing_ladder();
 	Lara.Control.Count.Death = s->lara()->control()->count()->death();
@@ -2740,17 +2759,19 @@ static void ParseLevel(const Save::SaveGame* s, bool hubMode)
 		auto* item = &g_Level.Items[i];
 		item->ObjectNumber = GAME_OBJECT_ID(savedItem->object_id());
 
-		if (item->ObjectNumber == GAME_OBJECT_ID::ID_NO_OBJECT)
-			continue;
-
-		const auto* object = &Objects[item->ObjectNumber];
-		
-		item->Name = savedItem->lua_name()->str();
+		// Clear item name in the name map for cases when the item was destroyed at runtime.
 		if (!item->Name.empty())
-			g_GameScriptEntities->AddName(item->Name, (short)i);
+			g_GameScriptEntities->RemoveName(item->Name);
 
 		// Clear callbacks in case some of the callbacks were removed in the runtime before saving the game.
 		item->Callbacks.fill({});
+
+		if (item->ObjectNumber == GAME_OBJECT_ID::ID_NO_OBJECT)
+			continue;
+
+		item->Name = savedItem->lua_name()->str();
+		if (!item->Name.empty())
+			g_GameScriptEntities->AddName(item->Name, (short)i);
 
 		auto itemCallbacks = savedItem->lua_callbacks();
 		if (itemCallbacks)
@@ -2776,6 +2797,7 @@ static void ParseLevel(const Save::SaveGame* s, bool hubMode)
 			item->RoomNumber = savedItem->room_number();
 			item->Floor = savedItem->floor();
 			item->BoxNumber = savedItem->box_number();
+			item->Parenting = {};
 			continue;
 		}
 
@@ -2785,6 +2807,7 @@ static void ParseLevel(const Save::SaveGame* s, bool hubMode)
 			item->RoomNumber = savedItem->room_number();
 			item->Floor = savedItem->floor();
 			item->BoxNumber = savedItem->box_number();
+			item->Parenting = {};
 			continue;
 		}
 
@@ -2856,6 +2879,9 @@ static void ParseLevel(const Save::SaveGame* s, bool hubMode)
 		// Carried item
 		item->CarriedItem = savedItem->carried_item();
 
+		// Parenting
+		item->Parenting.ParentObject = savedItem->parent_object();
+
 		item->Active = savedItem->active();
 		item->HitStatus = savedItem->hit_stauts();
 		item->Status = (ItemStatus)savedItem->status();
@@ -2869,6 +2895,20 @@ static void ParseLevel(const Save::SaveGame* s, bool hubMode)
 		item->Effect.SecondaryEffectColor = ToVector3(savedItem->effect_secondary_colour());
 		item->Effect.LightColor = ToVector3(savedItem->effect_light_colour());
 		item->Effect.Count = savedItem->effect_count();
+
+		// Offset blend
+		if (auto offsetBlend = savedItem->offset_blend())
+		{
+			item->OffsetBlend.Mode = (OffsetBlendMode)offsetBlend->mode();
+			item->OffsetBlend.IsActive = offsetBlend->is_active();
+			item->OffsetBlend.TimeActive = offsetBlend->time_active();
+			item->OffsetBlend.TimeDelay = offsetBlend->time_delay();
+			item->OffsetBlend.PosOffset = ToVector3(&offsetBlend->pos_offset());
+			item->OffsetBlend.OrientOffset = ToEulerAngles(&offsetBlend->orient_offset());
+			item->OffsetBlend.Alpha = offsetBlend->alpha();
+			item->OffsetBlend.Vel = offsetBlend->vel();
+			item->OffsetBlend.TurnRate = (short)offsetBlend->turn_rate();
+		}
 
 		if (item->ObjectNumber >= ID_SMASH_OBJECT1 && item->ObjectNumber <= ID_SMASH_OBJECT8 &&
 			(item->Flags & ONESHOT))
@@ -2891,7 +2931,7 @@ static void ParseLevel(const Save::SaveGame* s, bool hubMode)
 		}
 
 		// Creature data for intelligent items.
-		if (item->ObjectNumber != ID_LARA && item->Status == ITEM_ACTIVE && object->intelligent)
+		if (item->ObjectNumber != ID_LARA && item->Status == ITEM_ACTIVE && Objects[item->ObjectNumber].intelligent)
 		{
 			EnableEntityAI(i, true, false);
 
@@ -3073,6 +3113,33 @@ static void ParseLevel(const Save::SaveGame* s, bool hubMode)
 			item->Data = savedData->scalar();
 		}
 	}
+		
+	// Sync parent poses now that all items have been restored.
+	for (int i = 0; i < (int)g_Level.Items.size(); i++)
+	{
+		auto& item = g_Level.Items[i];
+
+		if (auto* parent = item.Parenting.GetParent())
+			item.Parenting.PrevPose = parent->Pose;
+
+		// Ladder stack data is derived from item poses, so rebuild it now that all poses are restored.
+		if (item.ObjectNumber == ID_LADDER_ONE_SIDED ||
+			item.ObjectNumber == ID_LADDER_DOUBLE_SIDED)
+		{
+			item.Data = LadderObject((short)i);
+		}
+	}
+
+	// Sync parent poses now that all items have been restored.
+	for (int i = 0; i < (int)g_Level.Items.size(); i++)
+	{
+		auto& item = g_Level.Items[i];
+
+		if (auto* parent = item.Parenting.GetParent())
+			item.Parenting.PrevPose = parent->Pose;
+	}
+
+	TEN::Parenting::MarkDirty();
 
 	// Restore room item lists by array position: lists are bound to room slots, not room
 	// contents (see FlipRooms), and flipmaps were already reapplied above. Must be done after

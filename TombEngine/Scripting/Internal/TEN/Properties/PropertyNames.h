@@ -20,13 +20,15 @@ static const auto PropName_FlameEnabled			= GetHash("FlameEnabled");
 static const auto PropName_FlameAttackHitCount	= GetHash("FlameAttackHitCount");
 static const auto PropName_Poisonous			= GetHash("Poisonous");
 static const auto PropName_Delay				= GetHash("Delay");
-static const auto PropName_AttackType	= GetHash("AttackType");
-static const auto PropName_MeshID		= GetHash("MeshID");
-static const auto PropName_PrimaryColor = GetHash("PrimaryColor");
-static const auto PropName_ShootTargetDistance = GetHash("ShootTargetDistance");
-static const auto PropName_EnemyTarget = GetHash("EnemyTarget");
-static const auto PropName_GoToTarget = GetHash("GoToTarget");
-static const auto PropName_StopMovement = GetHash("StopMovement");
+static const auto PropName_AttackType			= GetHash("AttackType");
+static const auto PropName_MeshID				= GetHash("MeshID");
+static const auto PropName_PrimaryColor			= GetHash("PrimaryColor");
+static const auto PropName_ShatterStatics		= GetHash("ShatterStatics");
+static const auto PropName_KillEnemies			= GetHash("KillEnemies");
+static const auto PropName_ShootTargetDistance	= GetHash("ShootTargetDistance");
+static const auto PropName_EnemyTarget			= GetHash("EnemyTarget");
+static const auto PropName_GoToTarget			= GetHash("GoToTarget");
+static const auto PropName_StopMovement			= GetHash("StopMovement");
 
 // Effect property names.
 

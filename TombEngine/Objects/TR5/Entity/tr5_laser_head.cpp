@@ -29,7 +29,6 @@ using namespace TEN::Math;
 // NOTES:
 // item.Animation.Velocity.z = death explosion timer.
 // item.ItemFlags[0];		 = a state machine. 3 = trigger death, other values still unknown.
-// item.ItemFlags[1]		 = vertical hover offset? Tentacle index?
 // item.ItemFlags[2]		 = vertical hover translation angle?
 // item.ItemFlags[3]		 = target Y orientation.
 // item.TriggerFlags		 = target X orientation.
@@ -66,7 +65,6 @@ namespace TEN::Entities::Creatures::TR5
 		item.StartPose = item.Pose;
 		item.Pose.Position.y = vPos;
 		item.Animation.ActiveState = 0;
-		item.ItemFlags[1] = vPos + GuardianBasePosition.y;
 		item.ItemFlags[3] = item.Pose.Orientation.y;
 		item.TriggerFlags = item.Pose.Orientation.x;
 		guardian.trackSpeed = Random::GenerateInt(3, 5);
@@ -109,7 +107,9 @@ namespace TEN::Entities::Creatures::TR5
 
 		auto origin = GameVector::Zero;
 		auto target = GameVector::Zero;
+
 		int farAway;
+		int baseY = item->StartPose.Position.y + (GuardianBasePosition.y * 2);
 
 		if (!item->ItemFlags[0])
 		{
@@ -128,7 +128,7 @@ namespace TEN::Entities::Creatures::TR5
 			}
 			else
 			{
-				if (item->Pose.Position.y > item->ItemFlags[1])
+				if (item->Pose.Position.y > baseY)
 				{
 					item->Animation.Velocity.y += 3.0f;
 
@@ -147,7 +147,6 @@ namespace TEN::Entities::Creatures::TR5
 					if (LOS(&origin, &target))
 					{
 						item->ItemFlags[0]++;
-						item->ItemFlags[1] = item->Pose.Position.y;
 						item->ItemFlags[2] = ANGLE(14.5f);
 					}
 				}
@@ -156,7 +155,7 @@ namespace TEN::Entities::Creatures::TR5
 		else if (item->ItemFlags[0] <= 2)
 		{
 			item->TriggerFlags++;
-			item->Pose.Position.y = item->ItemFlags[1] - (128 * phd_sin(item->ItemFlags[2]));
+			item->Pose.Position.y = baseY - (128 * phd_sin(item->ItemFlags[2]));
 			item->ItemFlags[2] += ANGLE(3.0f);
 
 			// Get guardian head's position.
@@ -466,7 +465,7 @@ namespace TEN::Entities::Creatures::TR5
 				}
 			}
 
-			item->Pose.Position.y = item->ItemFlags[1] - (192 - item->Animation.Velocity.z) * phd_sin(item->ItemFlags[2]);
+			item->Pose.Position.y = baseY - (192 - item->Animation.Velocity.z) * phd_sin(item->ItemFlags[2]);
 			item->ItemFlags[2] += ANGLE(item->Animation.Velocity.z);
 
 			// Set random target orientation.
