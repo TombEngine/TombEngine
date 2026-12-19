@@ -127,7 +127,7 @@ namespace TEN::Collision::Interaction
 		routine(interactor, interactable);
 	}
 
-	static void SetWalkInteraction(ItemInfo& interactor, ItemInfo& interactable, const InteractionBasis& basis, const InteractionRoutine& routine)
+	static void SetPlayerInteraction(ItemInfo& interactor, ItemInfo& interactable, const InteractionBasis& basis, const InteractionRoutine& routine, InteractionType type)
 	{
 		// Set player parameters.
 		if (interactor.IsLara())
@@ -135,27 +135,29 @@ namespace TEN::Collision::Interaction
 			auto& player = GetLaraInfo(interactor);
 
 			// FAILSAFE.
-			if (player.Control.WaterStatus != WaterStatus::Dry &&
+			if (type == InteractionType::Walk &&
+				player.Control.WaterStatus != WaterStatus::Dry &&
 				player.Control.WaterStatus != WaterStatus::Wade)
 			{
 				SetLatchInteraction(interactor, interactable, basis, routine);
-				TENLog("SetWalkInteraction(): Player not grounded. Setting latch interaction instead.", LogLevel::Warning);
+				TENLog("SetPlayerInteraction(): Player not grounded. Setting latch interaction instead.", LogLevel::Warning);
 				return;
 			}
 
 			player.Control.TurnRate = 0;
 			player.Control.HandStatus = HandStatus::Busy;
 			player.Context.InteractedItem = interactable.Index;
-			player.Context.WalkInteraction.IsComplete = false;
-			player.Context.WalkInteraction.TimeActive = 1;
-			player.Context.WalkInteraction.Basis = basis;
-			player.Context.WalkInteraction.Routine = routine;
+			player.Context.Interaction.IsComplete = false;
+			player.Context.Interaction.TimeActive = 1;
+			player.Context.Interaction.Type = type;
+			player.Context.Interaction.Basis = basis;
+			player.Context.Interaction.Routine = routine;
 			return;
 		}
 
 		// FAILSAFE.
 		SetLatchInteraction(interactor, interactable, basis, routine);
-		TENLog("SetWalkInteraction(): Non-player passed as interactor. Setting latch interaction instead.", LogLevel::Warning);
+		TENLog("SetPlayerInteraction(): Non-player passed as interactor. Setting latch interaction instead.", LogLevel::Warning);
 	}
 
 	void SetInteraction(ItemInfo& interactor, ItemInfo& interactable, const InteractionBasis& basis, const InteractionRoutine& routine, InteractionType type, const Vector3i& extraPosOffset, const EulerAngles& extraOrientOffset)
@@ -182,12 +184,13 @@ namespace TEN::Collision::Interaction
 			break;
 
 		case InteractionType::Walk:
+		case InteractionType::Underwater:
 		{
 			auto targetPos = Geometry::TranslatePoint(interactable.Pose.Position, interactable.Pose.Orientation, resolvedBasis.PosOffset);
 			float dist = Vector3i::Distance(interactor.Pose.Position, targetPos);
 			if (dist > WALK_DIST_MIN)
 			{
-				SetWalkInteraction(interactor, interactable, resolvedBasis, routine);
+				SetPlayerInteraction(interactor, interactable, resolvedBasis, routine, type);
 			}
 			else
 			{

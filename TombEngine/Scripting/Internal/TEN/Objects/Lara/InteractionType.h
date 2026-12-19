@@ -19,6 +19,10 @@ namespace TEN::Scripting
 
 		/// Walk the player to the interaction position before executing the interaction.
 		// @mem WALK
-		{ "WALK", InteractionType::Walk }
+		{ "WALK", InteractionType::Walk },
+
+		/// Drift the player to the interaction position, as with underwater switches and doors.
+		// @mem UNDERWATER
+		{ "UNDERWATER", InteractionType::Underwater }
 	};
 }

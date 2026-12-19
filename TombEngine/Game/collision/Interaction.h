@@ -13,7 +13,8 @@ namespace TEN::Collision::Interaction
 	enum class InteractionType
 	{
 		Latch,
-		Walk
+		Walk,
+		Underwater
 	};
 
 	struct InteractionBasis

@@ -952,7 +952,7 @@ void LaraObject::SetSkin(sol::optional<GAME_OBJECT_ID> skin, sol::optional<GAME_
 // @tparam[opt=Input.ActionID.ACTION] Input.ActionID actionID Input action ID to trigger the alignment.
 // @tparam[opt] Objects.ObjID objectID Object ID required in inventory for interaction.
 // @tparam[opt] Objects.InteractionIcon interactionIcon Interaction icon type to show.
-// @tparam[opt=Objects.InteractionType.WALK] Objects.InteractionType type Interaction type. `LATCH` blends the player onto the interaction position, `WALK` walks the player to it first.
+// @tparam[opt=Objects.InteractionType.WALK] Objects.InteractionType type Interaction type. `LATCH` blends the player onto the interaction position, `WALK` walks the player to it first, `UNDERWATER` drifts the player to it.
 // @usage
 // Lara:Interact(
 //     moveable, 197,

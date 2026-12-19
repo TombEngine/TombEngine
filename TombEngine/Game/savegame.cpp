@@ -653,7 +653,7 @@ const std::vector<unsigned char> SaveGame::Build()
 	context.add_water_current_active(Lara.Context.WaterCurrentActive);
 	context.add_water_current_pull(&FromVector3i(Lara.Context.WaterCurrentPull));
 	context.add_water_surface_dist(Lara.Context.WaterSurfaceDist);
-	context.add_walk_interaction_time_active(Lara.Context.WalkInteraction.TimeActive);
+	context.add_walk_interaction_time_active(Lara.Context.Interaction.TimeActive);
 	auto contextOffset = context.Finish();
 
 	Save::LaraControlDataBuilder control{ fbb };
@@ -2143,7 +2143,7 @@ static void ParsePlayer(const Save::SaveGame* s)
 	Lara.Context.TargetOrientation = ToEulerAngles(s->lara()->context()->target_orient());
 	Lara.Context.Vehicle = s->lara()->context()->vehicle_item_number();
 	Lara.Context.WaterSurfaceDist = s->lara()->context()->water_surface_dist();
-	Lara.Context.WalkInteraction.TimeActive = s->lara()->context()->walk_interaction_time_active();
+	Lara.Context.Interaction.TimeActive = s->lara()->context()->walk_interaction_time_active();
 	Lara.Control.CanMonkeySwing = s->lara()->control()->can_monkey_swing();
 	Lara.Control.CanClimbLadder = s->lara()->control()->is_climbing_ladder();
 	Lara.Control.Count.Death = s->lara()->control()->count()->death();
