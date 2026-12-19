@@ -25,7 +25,7 @@ using namespace TEN::Input;
 using namespace TEN::Math;
 using namespace TEN::SpotCam;
 
-namespace TEN::Input::Modern
+namespace TEN::Input::ModernControls
 {
 	// Remastered controls: input rewrite and heading solver for camera-relative movement. -- divezzi, 10.10.26
 
@@ -1822,13 +1822,13 @@ namespace TEN::Input::Modern
 	}
 
 	// Update the actions that Lua input functions read, once the action map is updated.
-	void UpdateScriptActions(bool isTitle)
+	void UpdateScriptActions()
 	{
 		if (!g_Configuration.IsUsingRemasteredControls())
 			return;
 
 		for (auto& [actionID, action] : ScriptActionMap)
-			action.Update(isTitle ? IsHeld(actionID) : IsScriptActionHeld(*LaraItem, actionID));
+			action.Update(IsScriptActionHeld(*LaraItem, actionID));
 	}
 
 	// Get the action Lua input functions read: the action map entry, except Jump and Action under Remastered controls.

@@ -598,7 +598,7 @@ void InitializeScripting(int levelIndex, bool loadGame)
 	g_GameScript->ResetScripts(!levelIndex || loadGame);
 
 	// Remastered controls: clears a script's control mode with the game variables and applies the gameflow's control mode. -- divezzi, 02.11.26
-	Modern::InitializeControlMode(!levelIndex || loadGame);
+	ModernControls::InitializeControlMode(!levelIndex || loadGame);
 
 	auto gameDir = g_GameFlow->GetGameDir();
 	auto autoexecScriptFileName = gameDir + "Scripts/Autoexec.lua";
@@ -804,11 +804,10 @@ void HandleControls(bool isTitle)
 	// TODO: To allow cutscene skipping later, don't clear Deselect action.
 	UpdateInputActions(false, true);
 
-	// Update the Jump and Action that Lua input functions read under Remastered controls.
-	Modern::UpdateScriptActions(isTitle);
-
 	if (isTitle)
 		ClearAction(In::Look);
+	else
+		ModernControls::UpdateScriptActions();
 }
 
 GameStatus HandleMenuCalls(bool isTitle)

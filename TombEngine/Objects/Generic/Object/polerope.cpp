@@ -73,7 +73,7 @@ namespace TEN::Entities::Generic
 		g_Hud.InteractionHighlighter.Test(*laraItem, poleItem);
 
 		// Mount while grounded.
-		if (Modern::IsGrabHeld() && isFacingPole &&
+		if (ModernControls::IsGrabHeld() && isFacingPole &&
 			TestState(laraItem->Animation.ActiveState, VPoleGroundedMountStates) &&
 			player.Control.HandStatus == HandStatus::Free ||
 			(player.Control.IsMoving && player.Context.InteractedItem == itemNumber))
@@ -113,7 +113,7 @@ namespace TEN::Entities::Generic
 		}
 
 		// Mount while airborne.
-		if (Modern::IsGrabHeld() && isFacingPole &&
+		if (ModernControls::IsGrabHeld() && isFacingPole &&
 			TestState(laraItem->Animation.ActiveState, VPoleAirborneMountStates) &&
 			laraItem->Animation.IsAirborne &&
 			laraItem->Animation.Velocity.y > 0.0f &&

@@ -123,7 +123,7 @@ void InitializeLara(bool restore)
 	Lara.Control.LockRefCameraOrient = false;
 
 	// Remastered controls: starts the camera behind Lara. -- divezzi, 08.10.26
-	Modern::ResetCameraOrient(*LaraItem);
+	ModernControls::ResetCameraOrient(*LaraItem);
 
 	g_Hud.StatusBars.Initialize(*LaraItem);
 }

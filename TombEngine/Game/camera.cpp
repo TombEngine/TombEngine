@@ -565,7 +565,7 @@ void RefreshFixedCamera(short camNumber)
 	MoveCamera(&origin, moveSpeed, true);
 }
 
-namespace TEN::Input::Modern
+namespace TEN::Input::ModernControls
 {
 	constexpr auto CAMERA_ALTITUDE_DEFAULT = ANGLE(-10.0f);
 	constexpr auto CAMERA_ALTITUDE_MIN     = ANGLE(-85.0f);
@@ -1260,9 +1260,9 @@ namespace TEN::Input::Modern
 void ChaseCamera(ItemInfo* item)
 {
 	// Remastered controls: chase camera held at the player's orbit angle. -- divezzi, 08.10.26
-	if (Modern::IsOrbitCameraEnabled())
+	if (ModernControls::IsOrbitCameraEnabled())
 	{
-		Modern::OrbitCamera(*item);
+		ModernControls::OrbitCamera(*item);
 		return;
 	}
 
@@ -1374,9 +1374,9 @@ void ChaseCamera(ItemInfo* item)
 void UpdateCameraElevation()
 {
 	// Remastered controls: right stick and mouse orbit replace DoThumbstickCamera(). -- divezzi, 08.10.26
-	if (Modern::IsOrbitCameraEnabled())
+	if (ModernControls::IsOrbitCameraEnabled())
 	{
-		Modern::UpdateCameraOrient();
+		ModernControls::UpdateCameraOrient();
 		return;
 	}
 
@@ -1405,10 +1405,10 @@ void CombatCamera(ItemInfo* item)
 	Camera.target.z = item->Pose.Position.z;
 
 	// Remastered controls fix: without it, a blocked camera swings to a fixed side and the stick no longer matches the view. -- divezzi, 29.10.26
-	if (Modern::IsOrbitCameraEnabled())
+	if (ModernControls::IsOrbitCameraEnabled())
 	{
 		Camera.targetDistance = BLOCK(1.5f);
-		Modern::OrbitCamera(*item);
+		ModernControls::OrbitCamera(*item);
 		return;
 	}
 
@@ -2363,7 +2363,7 @@ void UpdateCamera()
 
 	// Remastered controls: updates the camera frame the stick is read in, also during flybys. -- divezzi, 10.10.26
 	if (LaraItem != nullptr)
-		Modern::UpdatePlayerRefCameraOrient(*LaraItem);
+		ModernControls::UpdatePlayerRefCameraOrient(*LaraItem);
 
 	// Update cameras matrices there, after having done all the possible camera logic.
 	g_Renderer.UpdateCameraMatrices(&Camera, BLOCK(g_GameFlow->GetLevel(CurrentLevel)->GetFarView()));

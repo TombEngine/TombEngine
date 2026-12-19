@@ -45,7 +45,7 @@ namespace TEN::Scripting::Input
 		if (!IsValidAction(actionID))
 			return 0.0f;
 
-		return Modern::GetScriptAction((ActionID)actionID).GetValue();
+		return ModernControls::GetScriptAction((ActionID)actionID).GetValue();
 	}
 
 	/// Get the analog value of an axis.
@@ -87,7 +87,7 @@ namespace TEN::Scripting::Input
 		if (!IsValidAction(actionID))
 			return false;
 
-		return Modern::GetScriptAction((ActionID)actionID).IsClicked();
+		return ModernControls::GetScriptAction((ActionID)actionID).IsClicked();
 	}
 
 	/// Check if an action key is being held.
@@ -99,7 +99,7 @@ namespace TEN::Scripting::Input
 		if (!IsValidAction(actionID))
 			return false;
 
-		return Modern::GetScriptAction((ActionID)actionID).IsHeld(ValueOr<float>(delaySec, 0.0f));
+		return ModernControls::GetScriptAction((ActionID)actionID).IsHeld(ValueOr<float>(delaySec, 0.0f));
 	}
 
 	/// Check if an action key is being pulsed.
@@ -113,7 +113,7 @@ namespace TEN::Scripting::Input
 		if (!IsValidAction(actionID))
 			return false;
 
-		return Modern::GetScriptAction((ActionID)actionID).IsPulsed(delaySec, ValueOr<float>(initialDelaySec, 0.0f));
+		return ModernControls::GetScriptAction((ActionID)actionID).IsPulsed(delaySec, ValueOr<float>(initialDelaySec, 0.0f));
 	}
 
 	/// Check if an action key is being released.
@@ -125,7 +125,7 @@ namespace TEN::Scripting::Input
 		if (!IsValidAction(actionID))
 			return false;
 
-		return Modern::GetScriptAction((ActionID)actionID).IsReleased(ValueOr<float>(maxDelaySec, FLT_MAX));
+		return ModernControls::GetScriptAction((ActionID)actionID).IsReleased(ValueOr<float>(maxDelaySec, FLT_MAX));
 	}
 
 	/// Simulate an action key push.
@@ -185,7 +185,7 @@ namespace TEN::Scripting::Input
 		if (!IsValidAction(actionID))
 			return false;
 
-		return Modern::GetScriptAction((ActionID)actionID).GetTimeActive();
+		return ModernControls::GetScriptAction((ActionID)actionID).GetTimeActive();
 	}
 
 	void Register(sol::state* state, sol::table& parent)

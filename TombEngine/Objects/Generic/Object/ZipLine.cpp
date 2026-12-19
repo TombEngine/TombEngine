@@ -54,7 +54,7 @@ namespace TEN::Entities::Traps
 
 		g_Hud.InteractionHighlighter.Test(*laraItem, zipLineItem, InteractionMode::Custom);
 
-		if ((Modern::IsGrabHeld() &&
+		if ((ModernControls::IsGrabHeld() &&
 			laraItem->Animation.ActiveState == LS_IDLE &&
 			!laraItem->Animation.IsAirborne &&
 			player.Control.HandStatus == HandStatus::Free) ||

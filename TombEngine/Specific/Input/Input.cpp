@@ -996,10 +996,10 @@ namespace TEN::Input
 			return In::Walk;
 
 		case In::Left:
-			return Modern::IsPlayerInVehicle() ? In::VehicleLeft : In::Left;
+			return ModernControls::IsPlayerInVehicle() ? In::VehicleLeft : In::Left;
 
 		case In::Right:
-			return Modern::IsPlayerInVehicle() ? In::VehicleRight : In::Right;
+			return ModernControls::IsPlayerInVehicle() ? In::VehicleRight : In::Right;
 
 		default:
 			return actionID;

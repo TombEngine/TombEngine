@@ -679,7 +679,7 @@ namespace TEN::Entities::Vehicles
 		AimWeapon(*laraItem, lara->RightArm, weapon);
 
 		// Remastered controls: the skidoo guns fire on Action. -- divezzi, 12.10.26
-		if (Modern::IsVehicleFireHeld() && !skidooItem->ItemFlags[0])
+		if (ModernControls::IsVehicleFireHeld() && !skidooItem->ItemFlags[0])
 		{
 			auto angles = EulerAngles(
 				lara->RightArm.Orientation.x,

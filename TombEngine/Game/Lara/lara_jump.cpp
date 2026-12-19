@@ -85,7 +85,7 @@ void lara_as_jump_forward(ItemInfo* item, CollisionInfo* coll)
 		return;
 	}
 
-	if (Modern::IsGrabHeld() &&
+	if (ModernControls::IsGrabHeld() &&
 		player.Control.HandStatus == HandStatus::Free)
 	{
 		item->Animation.TargetState = LS_REACH;
@@ -687,7 +687,7 @@ void lara_as_fall_back(ItemInfo* item, CollisionInfo* coll)
 		return;
 	}
 
-	if (Modern::IsGrabHeld() &&
+	if (ModernControls::IsGrabHeld() &&
 		player.Control.HandStatus == HandStatus::Free)
 	{
 		item->Animation.TargetState = LS_REACH;

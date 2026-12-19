@@ -240,7 +240,7 @@ void lara_as_horizontal_bar_swing(ItemInfo* item, CollisionInfo* coll)
 {
 	ModulateLaraTurnRateY(item, 0, 0, 0);
 
-	if (Modern::IsGrabHeld())
+	if (ModernControls::IsGrabHeld())
 	{
 		if (IsHeld(In::Jump))
 		{
@@ -310,7 +310,7 @@ void lara_as_tightrope_idle(ItemInfo* item, CollisionInfo* coll)
 	DoLaraTightropeLean(item);
 
 	// Remastered controls: a held push back turns the player once; held on after the turn, she walks. -- divezzi, 11.10.26
-	if (g_Configuration.IsUsingRemasteredControls() && Modern::HandleTightropeIdle(*item))
+	if (g_Configuration.IsUsingRemasteredControls() && ModernControls::HandleTightropeIdle(*item))
 		return;
 
 	if (IsHeld(In::Forward))
@@ -466,7 +466,7 @@ void lara_col_rope_idle(ItemInfo* item, CollisionInfo* coll)
 	auto* lara = GetLaraInfo(item);
 
 	// Remastered controls fix: without it, the player falls off a rope grabbed from a jump up. -- divezzi, 01.11.26
-	if (IsHeld(In::Action) || (g_Configuration.IsUsingRemasteredControls() && Modern::IsGrabHeld()))
+	if (IsHeld(In::Action) || (g_Configuration.IsUsingRemasteredControls() && ModernControls::IsGrabHeld()))
 	{
 		UpdateRopeSwing(item);
 		RopeSwingCollision(item, coll, false);
@@ -922,7 +922,7 @@ void lara_as_zip_line(ItemInfo* item, CollisionInfo* coll)
 	lara->Control.Look.Mode = LookMode::Free;
 	Camera.targetAngle = ANGLE(70.0f);
 
-	if (!Modern::IsGrabHeld())
+	if (!ModernControls::IsGrabHeld())
 	{
 		item->Animation.TargetState = LS_JUMP_FORWARD;
 		AnimateItem(item);

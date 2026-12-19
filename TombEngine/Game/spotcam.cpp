@@ -686,7 +686,7 @@ namespace TEN::SpotCam
 
 				// Remastered controls: a Look breakout of a flyby turns the orbit camera behind the player. -- divezzi, 02.11.26
 				if (g_Configuration.IsUsingRemasteredControls())
-					Modern::ResetCameraOrient(*LaraItem);
+					ModernControls::ResetCameraOrient(*LaraItem);
 
 				CalculateCamera(LaraCollision);
 				RunHeavyTriggers = false;

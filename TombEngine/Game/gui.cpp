@@ -1304,7 +1304,7 @@ namespace TEN::Gui
 
 				// Remastered controls: puts the camera behind Lara on a mode change. -- divezzi, 08.10.26
 				if (hasControlModeChanged && LaraItem != nullptr)
-					Modern::ResetCameraOrient(*LaraItem);
+					ModernControls::ResetCameraOrient(*LaraItem);
 
 				// Rumble if setting was changed.
 				if (indicateRumble)

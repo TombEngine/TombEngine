@@ -866,7 +866,7 @@ namespace TEN::Entities::Vehicles
 
 			// Brake/reverse
 			// Remastered controls: Accelerate and Reverse also shift gears and brake. -- divezzi, 06.11.26
-			if (Modern::IsVehicleBrakeHeld(jeep->Gear == 1))
+			if (ModernControls::IsVehicleBrakeHeld(jeep->Gear == 1))
 			{
 				if (jeep->Velocity < 0)
 				{
@@ -882,7 +882,7 @@ namespace TEN::Entities::Vehicles
 				}
 			}
 			// Accelerate
-			else if (Modern::IsVehicleThrottleHeld(jeep->Gear == 1))
+			else if (ModernControls::IsVehicleThrottleHeld(jeep->Gear == 1))
 			{
 				if (jeep->Gear)
 				{
@@ -1012,7 +1012,7 @@ namespace TEN::Entities::Vehicles
 
 						break;
 					}
-					else if (Modern::IsVehicleReverseGearShift())
+					else if (ModernControls::IsVehicleReverseGearShift())
 					{
 						if (jeep->Gear < 1)
 						{
@@ -1101,7 +1101,7 @@ namespace TEN::Entities::Vehicles
 					laraItem->Animation.TargetState = JS_IDLE;
 				else if (!(IsClicked(In::Walk)))
 				{
-					if (Modern::IsVehicleReverseGearShift())
+					if (ModernControls::IsVehicleReverseGearShift())
 					{
 						if (jeep->Gear < 1)
 						{
@@ -1147,7 +1147,7 @@ namespace TEN::Entities::Vehicles
 
 				if (!(IsClicked(In::Walk)))
 				{
-					if (Modern::IsVehicleReverseGearShift())
+					if (ModernControls::IsVehicleReverseGearShift())
 					{
 						if (jeep->Gear < 1)
 						{
@@ -1212,7 +1212,7 @@ namespace TEN::Entities::Vehicles
 			case JS_BACK_LEFT:
 				if (dead)
 					laraItem->Animation.TargetState = JS_DRIVE_BACK;
-				else if (!(Modern::IsVehicleForwardGearShift()))
+				else if (!(ModernControls::IsVehicleForwardGearShift()))
 				{
 					if (IsClicked(In::Sprint))
 					{
@@ -1253,7 +1253,7 @@ namespace TEN::Entities::Vehicles
 				{
 					laraItem->Animation.TargetState = JS_DRIVE_BACK;
 				}
-				else if (!(Modern::IsVehicleForwardGearShift()))
+				else if (!(ModernControls::IsVehicleForwardGearShift()))
 				{
 					if (IsClicked(In::Sprint))
 					{
@@ -1299,14 +1299,14 @@ namespace TEN::Entities::Vehicles
 				else
 	//			if (jeep->Velocity || JeepNoGetOff)
 				{
-					if (!(Modern::IsVehicleForwardGearShift()))
+					if (!(ModernControls::IsVehicleForwardGearShift()))
 					{
 						if (IsClicked(In::Sprint))
 						{
 							if (jeep->Gear < 1)
 								jeep->Gear++;
 						}
-						else if (!Modern::IsVehicleThrottleHeld(jeep->Gear == 1) || IsHeld(In::Brake))
+						else if (!ModernControls::IsVehicleThrottleHeld(jeep->Gear == 1) || IsHeld(In::Brake))
 						{
 							if (IsHeld(In::Right))
 								laraItem->Animation.TargetState = JS_BACK_RIGHT;

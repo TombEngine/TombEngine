@@ -609,7 +609,7 @@ void HandleWeapon(ItemInfo& laraItem)
 
 	// Remastered controls: a script draw toggle ends once Draw is held or the weapons are put away. -- divezzi, 12.10.26
 	if (g_Configuration.IsUsingRemasteredControls())
-		Modern::UpdateDrawToggle(player);
+		ModernControls::UpdateDrawToggle(player);
 
 	if (laraItem.HitPoints <= 0)
 	{
@@ -645,7 +645,7 @@ void HandleWeapon(ItemInfo& laraItem)
 		}
 
 		// Remastered controls: a weapon chosen while Draw is not held is only selected, and Draw brings it out. -- divezzi, 12.10.26
-		bool isSelectOnly = (g_Configuration.IsUsingRemasteredControls() && !Modern::IsDrawHeld(player) &&
+		bool isSelectOnly = (g_Configuration.IsUsingRemasteredControls() && !ModernControls::IsDrawHeld(player) &&
 							 player.Control.Weapon.RequestGunType != LaraWeaponType::Flare &&
 							 player.Control.Weapon.RequestGunType != LaraWeaponType::None);
 
@@ -695,14 +695,14 @@ void HandleWeapon(ItemInfo& laraItem)
 
 				// Remastered controls: the holsters show a weapon as soon as it is selected. -- divezzi, 12.10.26
 				if (g_Configuration.IsUsingRemasteredControls())
-					Modern::SetHolsters(player, player.Control.Weapon.LastGunType);
+					ModernControls::SetHolsters(player, player.Control.Weapon.LastGunType);
 			}
 		}
 	}
 	else if (player.Control.HandStatus == HandStatus::WeaponReady)
 	{
 		// Remastered controls: weapons stay drawn while Draw is held and are holstered on release. -- divezzi, 12.10.26
-		if (Modern::IsHolsterRequested(player) ||
+		if (ModernControls::IsHolsterRequested(player) ||
 			player.Control.Weapon.RequestGunType != player.Control.Weapon.GunType)
 		{
 			player.Control.HandStatus = HandStatus::WeaponUndraw;
@@ -748,7 +748,7 @@ void HandleWeapon(ItemInfo& laraItem)
 
 			DrawPistols(laraItem, player.Control.Weapon.GunType);
 
-			if (Modern::NeedsSecondWeaponPass(laraItem, player))
+			if (ModernControls::NeedsSecondWeaponPass(laraItem, player))
 				DrawPistols(laraItem, player.Control.Weapon.GunType);
 
 			break;
@@ -764,7 +764,7 @@ void HandleWeapon(ItemInfo& laraItem)
 
 			DrawShotgun(laraItem, player.Control.Weapon.GunType);
 
-			if (Modern::NeedsSecondWeaponPass(laraItem, player))
+			if (ModernControls::NeedsSecondWeaponPass(laraItem, player))
 				DrawShotgun(laraItem, player.Control.Weapon.GunType);
 
 			break;
@@ -816,7 +816,7 @@ void HandleWeapon(ItemInfo& laraItem)
 		break;
 
 	case HandStatus::WeaponReady:
-		if (!Modern::IsGrabHeld() || !GetAmmo(player, player.Control.Weapon.GunType))
+		if (!ModernControls::IsGrabHeld() || !GetAmmo(player, player.Control.Weapon.GunType))
 		{
 			laraItem.Model.MeshIndex[LM_HEAD] = laraItem.Model.BaseMesh + LM_HEAD;
 		}
@@ -831,7 +831,7 @@ void HandleWeapon(ItemInfo& laraItem)
 			Camera.type = CameraType::Combat;
 		}
 
-		if (Modern::IsGrabHeld() && !player.Control.Look.IsUsingLasersight)
+		if (ModernControls::IsGrabHeld() && !player.Control.Look.IsUsingLasersight)
 		{
 			if (!GetAmmo(player, player.Control.Weapon.GunType))
 			{

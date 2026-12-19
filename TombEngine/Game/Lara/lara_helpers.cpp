@@ -92,7 +92,7 @@ void HandleLaraMovementParameters(ItemInfo* item, CollisionInfo* coll)
 	}
 
 	// Remastered controls: the heading solver turns the player in its states, so the turn rate is zeroed there. -- divezzi, 10.10.26
-	if (g_Configuration.IsUsingRemasteredControls() && Modern::DoesSolverOwnHeading(*item))
+	if (g_Configuration.IsUsingRemasteredControls() && ModernControls::DoesSolverOwnHeading(*item))
 		lara->Control.TurnRate = 0;
 
 	// Apply and reset turn rate.
@@ -361,7 +361,7 @@ void HandlePlayerQuickActions(ItemInfo& item)
 	}
 
 	// Remastered controls: the mouse wheel scrolls through the weapons like Previous and Next Weapon. -- divezzi, 03.11.26
-	int wheelScroll = Modern::GetWeaponWheelScroll(player);
+	int wheelScroll = ModernControls::GetWeaponWheelScroll(player);
 	if (wheelScroll != 0)
 	{
 		auto weaponType = GetPlayerScrolledWeaponType(item, player.Control.Weapon.GunType, wheelScroll < 0);
@@ -518,7 +518,7 @@ void HandlePlayerLookAround(ItemInfo& item, bool invertXAxis)
 	}
 
 	// Remastered controls fix: without it, Look and optics ignore the right stick, the mouse and the Y axis invert. -- divezzi, 31.10.26
-	Modern::ApplyLookAxisCoeff(item, axisCoeff);
+	ModernControls::ApplyLookAxisCoeff(item, axisCoeff);
 
 	// Determine turn rate base values.
 	short turnRateMax = isSlow ? (TURN_RATE_MAX / 2) : TURN_RATE_MAX;
@@ -1308,13 +1308,13 @@ void ModulateLaraTurnRateY(ItemInfo* item, short accelRate, short minTurnRate, s
 	}
 
 	// Remastered controls: in turn states, the turn keys turn the player at the full rate, since the stick's x axis is camera-relative. -- divezzi, 12.10.26
-	bool isUnscaledTurn = Modern::GetUnscaledTurnAxisCoeff(*item, axisCoeff);
+	bool isUnscaledTurn = ModernControls::GetUnscaledTurnAxisCoeff(*item, axisCoeff);
 
 	lara->Control.TurnRate/*.y*/ = ModulateLaraTurnRate(lara->Control.TurnRate/*.y*/, accelRate, minTurnRate, maxTurnRate, axisCoeff, invert);
 
 	// Remastered controls: the armed turn does not overshoot the heading it turns to. -- divezzi, 12.10.26
 	if (isUnscaledTurn)
-		Modern::ClampArmedTurnRate(*item);
+		ModernControls::ClampArmedTurnRate(*item);
 }
 
 static short ResetPlayerTurnRate(short turnRate, short decelRate)
@@ -1343,7 +1343,7 @@ void ModulateLaraSwimTurnRates(ItemInfo* item, CollisionInfo* coll)
 	auto* lara = GetLaraInfo(item);
 
 	// Remastered controls: the stick steers in water, so the Forward it holds does not pitch the player down here. -- divezzi, 12.10.26
-	if (Modern::DoesSolverOwnWaterHeading(*item))
+	if (ModernControls::DoesSolverOwnWaterHeading(*item))
 		return;
 
 	/*if ((IsHeld(In::Forward) || IsHeld(In::Back)))

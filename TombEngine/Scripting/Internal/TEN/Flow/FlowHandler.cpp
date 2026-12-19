@@ -679,7 +679,7 @@ void FlowHandler::SetControlMode(ScriptControlMode controlMode)
 		return;
 	}
 
-	Modern::SetScriptControlMode(controlMode);
+	ModernControls::SetScriptControlMode(controlMode);
 }
 
 void FlowHandler::FlipMap(int group)

@@ -121,7 +121,7 @@ void AnimateShotgun(ItemInfo& laraItem, LaraWeaponType weaponType)
 		{
 			item.Animation.TargetState = WEAPON_STATE_UNDERWATER_AIM;
 		}
-		else if ((!Modern::IsGrabHeld() || player.TargetEntity) && player.LeftArm.Locked == false)
+		else if ((!ModernControls::IsGrabHeld() || player.TargetEntity) && player.LeftArm.Locked == false)
 		{
 			item.Animation.TargetState = WEAPON_STATE_UNAIM;
 		}
@@ -149,7 +149,7 @@ void AnimateShotgun(ItemInfo& laraItem, LaraWeaponType weaponType)
 
 		if (player.Control.WaterStatus == WaterStatus::Underwater || isRunning)
 		{
-			if ((!Modern::IsGrabHeld() || player.TargetEntity) && player.LeftArm.Locked == false)
+			if ((!ModernControls::IsGrabHeld() || player.TargetEntity) && player.LeftArm.Locked == false)
 				item.Animation.TargetState = WEAPON_STATE_UNDERWATER_UNAIM;
 			else
 				item.Animation.TargetState = WEAPON_STATE_UNDERWATER_RECOIL;
@@ -179,7 +179,7 @@ void AnimateShotgun(ItemInfo& laraItem, LaraWeaponType weaponType)
 			if (player.Control.WaterStatus != WaterStatus::Underwater &&
 				!isRunning && !reloadHarpoonGun)
 			{
-				if (Modern::IsGrabHeld() && (!player.TargetEntity || player.LeftArm.Locked))
+				if (ModernControls::IsGrabHeld() && (!player.TargetEntity || player.LeftArm.Locked))
 				{
 					switch (weaponType)
 					{
@@ -251,7 +251,7 @@ void AnimateShotgun(ItemInfo& laraItem, LaraWeaponType weaponType)
 		{
 			SoundEffect(SFX_TR4_HK_FIRE, &laraItem.Pose);
 		}
-		else if (weaponType == LaraWeaponType::Shotgun && !Modern::IsGrabHeld() && !player.LeftArm.Locked)
+		else if (weaponType == LaraWeaponType::Shotgun && !ModernControls::IsGrabHeld() && !player.LeftArm.Locked)
 		{
 			item.Animation.TargetState = WEAPON_STATE_UNAIM;
 		}
@@ -271,7 +271,7 @@ void AnimateShotgun(ItemInfo& laraItem, LaraWeaponType weaponType)
 
 			if ((player.Control.WaterStatus == WaterStatus::Underwater || isRunning) && !reloadHarpoonGun)
 			{
-				if (Modern::IsGrabHeld() && (!player.TargetEntity || player.LeftArm.Locked))
+				if (ModernControls::IsGrabHeld() && (!player.TargetEntity || player.LeftArm.Locked))
 				{
 					switch (weaponType)
 					{
@@ -1233,9 +1233,9 @@ void LasersightWeaponHandler(ItemInfo& item, LaraWeaponType weaponType)
 	if (player.Control.Weapon.Timer != 0.0f)
 		player.Control.Weapon.Timer -= 1.0f;
 
-	if (!Modern::IsGrabHeld() || player.Control.Weapon.Interval != 0.0f || !ammo)
+	if (!ModernControls::IsGrabHeld() || player.Control.Weapon.Interval != 0.0f || !ammo)
 	{
-		if (!Modern::IsGrabHeld())
+		if (!ModernControls::IsGrabHeld())
 		{
 			player.Control.Weapon.NumShotsFired = 0;
 			Camera.bounce = 0;
@@ -1324,7 +1324,7 @@ void RifleHandler(ItemInfo& laraItem, LaraWeaponType weaponType)
 
 	FindNewTarget(laraItem, weapon);
 
-	if (Modern::IsGrabHeld())
+	if (ModernControls::IsGrabHeld())
 		LaraTargetInfo(laraItem, weapon);
 
 	AimWeapon(laraItem, player.LeftArm, weapon);

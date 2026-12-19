@@ -13,7 +13,7 @@ namespace TEN::Input
 	enum class ActionID;
 }
 
-namespace TEN::Input::Modern
+namespace TEN::Input::ModernControls
 {
 	constexpr auto SPRINT_LEAN_CLAMP = ANGLE(16.1f);
 
@@ -37,7 +37,7 @@ namespace TEN::Input::Modern
 	bool  DoesCameraAssistApply(const ItemInfo& item);
 	short GetPlayerHeadingAngleY(const ItemInfo& item);
 	Vector2 GetHeldMoveAxis();
-	void  UpdateScriptActions(bool isTitle);
+	void  UpdateScriptActions();
 	const Action& GetScriptAction(ActionID actionID);
 	bool  HandleDiagonalStep(const ItemInfo& item, CollisionInfo& coll);
 	void  ApplyInput(ItemInfo& item);

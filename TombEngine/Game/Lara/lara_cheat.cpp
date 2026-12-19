@@ -21,7 +21,7 @@ namespace TEN::Entities::Player
 		float baseVel = g_GameFlow->GetSettings()->Physics.SwimVelocity;
 
 		// Remastered controls: the heading solver turns and pitches the player, as in the underwater swim. -- divezzi, 12.10.26
-		if (!Modern::DoesSolverOwnWaterHeading(*item))
+		if (!ModernControls::DoesSolverOwnWaterHeading(*item))
 		{
 			if (IsHeld(In::Forward))
 			{
