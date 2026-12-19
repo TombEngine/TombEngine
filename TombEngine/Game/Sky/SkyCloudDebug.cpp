@@ -28,7 +28,7 @@
 #include <filesystem>
 
 #include "Game/control/control.h"
-#include "Game/Effects/LensFlareDebug.h"
+#include "Game/effects/LensFlareDebug.h"
 #include "Game/effects/weather.h"
 #include "Game/Sky/SkySettings.h"
 #include "Renderer/Renderer.h"
