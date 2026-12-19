@@ -10,8 +10,9 @@
 // ============================================================================
 
 #include "framework.h"
-#include "Game/Effects/LensFlareDebug.h"
-#include "Renderer/ImGuiIntegration.h"
+#include "Game/effects/LensFlareDebug.h"
+#include "Game/Sky/SkySettings.h"
+#include "Renderer/UI/ImGuiIntegration.h"
 
 #include <imgui.h>
 #include <algorithm>
@@ -374,7 +375,7 @@ namespace TEN::Effects
 		{
 			ImGui::Indent(8.0f);
 
-			auto& atmoSettings = g_Renderer.GetAtmosphericSkySettings();
+			auto& atmoSettings = TEN::Sky::GetAtmosphericSkySettings();
 
 			// Color mode combo.
 			LensFlareColorMode mode = lensFlare.GetColorMode();
@@ -458,9 +459,9 @@ namespace TEN::Effects
 				if (ImGui::ColorEdit3("Color A##single", col))
 				{
 					lensFlare.SetColor(ScriptColor(
-						static_cast<byte>(col[0] * 255.0f),
-						static_cast<byte>(col[1] * 255.0f),
-						static_cast<byte>(col[2] * 255.0f)));
+						(unsigned char)(col[0] * 255.0f),
+						(unsigned char)(col[1] * 255.0f),
+						(unsigned char)(col[2] * 255.0f)));
 				}
 
 				Color evalColor = lensFlare.EvaluateColor();
@@ -486,9 +487,9 @@ namespace TEN::Effects
 				if (ImGui::ColorEdit3("Color A (Horizon)", colA))
 				{
 					lensFlare.SetColor(ScriptColor(
-						static_cast<byte>(colA[0] * 255.0f),
-						static_cast<byte>(colA[1] * 255.0f),
-						static_cast<byte>(colA[2] * 255.0f)));
+						(unsigned char)(colA[0] * 255.0f),
+						(unsigned char)(colA[1] * 255.0f),
+						(unsigned char)(colA[2] * 255.0f)));
 				}
 
 				// Color B (zenith).
@@ -501,9 +502,9 @@ namespace TEN::Effects
 				if (ImGui::ColorEdit3("Color B (Zenith)", colB))
 				{
 					lensFlare.SetColorB(ScriptColor(
-						static_cast<byte>(colB[0] * 255.0f),
-						static_cast<byte>(colB[1] * 255.0f),
-						static_cast<byte>(colB[2] * 255.0f)));
+						(unsigned char)(colB[0] * 255.0f),
+						(unsigned char)(colB[1] * 255.0f),
+						(unsigned char)(colB[2] * 255.0f)));
 				}
 
 				// Show gradient preview strip.

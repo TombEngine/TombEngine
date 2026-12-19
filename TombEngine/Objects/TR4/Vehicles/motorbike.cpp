@@ -353,7 +353,7 @@ namespace TEN::Entities::Vehicles
 	static void TriggerMotorbikeExhaustSmoke(int x, int y, int z, short angle, short speed, bool moving)
 	{
 		int random = 0;
-		BYTE trans, size;
+		unsigned char trans, size;
 
 		auto* sptr = GetFreeParticle();
 
@@ -1228,6 +1228,8 @@ namespace TEN::Entities::Vehicles
 			ClearAction(In::Back);
 			ClearAction(In::Left);
 			ClearAction(In::Right);
+			ClearAction(In::Accelerate);
+			ClearAction(In::Brake);
 		}
 		else
 			isDead = false;

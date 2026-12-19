@@ -30,7 +30,6 @@ namespace TEN::Platform
 
 		virtual SDL_Window*                 GetSDL3Window() = 0;
 		virtual std::string                 GetBinaryPath(bool includeExeName) = 0;
-		virtual std::vector<unsigned short> GetProductOrFileVersion(bool productVersion) = 0;
 		virtual VideoMemoryInfo             GetVideoMemoryInfo(const std::string& adapterName) = 0;
 
 		// Setters

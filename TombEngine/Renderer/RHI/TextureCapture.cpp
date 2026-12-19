@@ -48,6 +48,7 @@ namespace TEN::Renderer::RHI
         return value;
     }
 
+    // Expects tightly packed rows of the capture formats; returns false for other formats or when saving fails.
     static bool WritePng(const TextureDesc& desc, const unsigned char* data, const std::string& path)
     {
         bool isSingleChannel = (desc.Format == PixelFormat::R8Unorm || desc.Format == PixelFormat::R16Float || desc.Format == PixelFormat::R32Float);
@@ -64,8 +65,8 @@ namespace TEN::Renderer::RHI
             expanded.resize(desc.Width * desc.Height * 4);
             for (int i = 0; i < desc.Width * desc.Height; i++)
             {
-                // Depth values crowd near 1, so R32 float is stretched with a power curve.
-                unsigned char value = data[i];
+                // Depth values crowd near 1, so R32 float (depth copies) is stretched with a power curve.
+                auto value = data[i];
                 if (desc.Format == PixelFormat::R16Float)
                     value = (unsigned char)(std::clamp(GetHalfValue(((const unsigned short*)data)[i]), 0.0f, 1.0f) * 255.0f);
                 else if (desc.Format == PixelFormat::R32Float)
@@ -84,9 +85,13 @@ namespace TEN::Renderer::RHI
         return result;
     }
 
+    // Blocking path: the whole GPU is drained before the transfer buffer is mapped.
     bool SaveTextureToPng(IDevice& device, ITexture* texture, const std::string& path, int layer)
     {
         auto* commandBuffer = device.AcquireCommandBuffer();
+        if (commandBuffer == nullptr)
+            return false;
+
         auto transferBuffer = RecordDownload(device, *commandBuffer->BeginCopyPass(), texture, layer);
         commandBuffer->EndCopyPass();
         commandBuffer->Submit();
@@ -114,19 +119,22 @@ namespace TEN::Renderer::RHI
     void TextureReadback::Record(IDevice& device, ICopyPass& copyPass, ITexture* texture, const std::string& path)
     {
         auto request = Request{};
-        request.Buffer = RecordDownload(device, copyPass, texture, 0);
-        request.Desc = texture->GetDesc();
         request.Path = path;
-        if (request.Buffer != nullptr)
-            _requests.push_back(std::move(request));
+        AddRequest(device, copyPass, texture, request);
     }
 
     void TextureReadback::Record(IDevice& device, ICopyPass& copyPass, ITexture* texture, ReadCallback callback)
     {
         auto request = Request{};
+        request.Callback = std::move(callback);
+        AddRequest(device, copyPass, texture, request);
+    }
+
+    // Records the download of the request and keeps it, unless the transfer buffer cannot be created.
+    void TextureReadback::AddRequest(IDevice& device, ICopyPass& copyPass, ITexture* texture, Request& request)
+    {
         request.Buffer = RecordDownload(device, copyPass, texture, 0);
         request.Desc = texture->GetDesc();
-        request.Callback = std::move(callback);
         if (request.Buffer != nullptr)
             _requests.push_back(std::move(request));
     }
@@ -143,6 +151,7 @@ namespace TEN::Renderer::RHI
         SubmitWithFence(commandBuffer);
     }
 
+    // One fence is shared by every request recorded since the previous submission.
     std::shared_ptr<IFence> TextureReadback::SubmitWithFence(ICommandBuffer& commandBuffer)
     {
         auto fence = std::shared_ptr<IFence>(commandBuffer.SubmitWithFence());
@@ -178,6 +187,7 @@ namespace TEN::Renderer::RHI
                 continue;
             }
 
+            // The fence has signaled, so mapping without cycle is safe.
             const auto* data = (const unsigned char*)device.MapTransferBuffer(request.Buffer.get(), false);
             if (request.Callback != nullptr)
             {

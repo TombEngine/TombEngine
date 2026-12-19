@@ -1,6 +1,5 @@
 #include "framework.h"
 #include "Renderer/RHI/SDLGPU/SDLGPUDevice.h"
-#include "Renderer/RHI/MemoryTracker.h"
 
 #include <condition_variable>
 #include <deque>
@@ -8,17 +7,21 @@
 #include <SDL3/SDL_gpu.h>
 #include <thread>
 
-// SDL3 GPU backend for Vulkan (SPIR-V) and Direct3D 12 (DXIL). The RHI mirrors SDL GPU, so most calls map one to one:
-// bindings are per stage and slot, uniforms are pushed with SDL_Push*UniformData and read-write compute resources are
-// declared when the pass begins. Command buffers come from a pool and may be recorded on several threads, but the
+#include "Renderer/RHI/MemoryTracker.h"
+
+// SDL3 GPU backend for Vulkan (SPIR-V), Direct3D 12 (DXIL) and Metal (MSL). The RHI mirrors SDL GPU, so most calls
+// map one to one: bindings are per stage and slot, uniforms are pushed with SDL_Push*UniformData and read-write
+// compute resources are declared when the pass begins. Command buffers come from a pool and may be recorded on several threads, but the
 // swapchain must be acquired on the window thread. Fences are SDL GPU fences; there are no timestamp queries, so GPU
 // timings come from fences of split command buffers (SDLGPUProfiler).
 
 namespace TEN::Renderer::RHI::SDLGPU
 {
     constexpr auto COMMAND_BUFFER_POOL_SIZE   = 8; // Command buffers recorded at the same time, across threads.
-    constexpr auto SWAPCHAIN_FRAMES_IN_FLIGHT = 3;
+    constexpr auto SWAPCHAIN_FRAMES_IN_FLIGHT = 3; // Frames the CPU may run ahead of the GPU (see CreateSDLGPUDevice).
+    constexpr auto SHADER_STAGE_COUNT         = 3; // Vertex, pixel and compute, indexed by ShaderStage.
 
+    // Conversion helpers from RHI enums to SDL GPU enums. Unknown values map to a safe default or INVALID.
     static SDL_GPUTextureFormat ToSDL(PixelFormat format)
     {
         switch (format)
@@ -210,6 +213,7 @@ namespace TEN::Renderer::RHI::SDLGPU
         }
     }
 
+    // RHI usage flags are bit masks, so they are translated bit by bit into SDL usage flags.
     static unsigned int ToSDLBufferUsage(unsigned int usage)
     {
         unsigned int result = 0;
@@ -244,13 +248,15 @@ namespace TEN::Renderer::RHI::SDLGPU
         return result;
     }
 
+    // RHI resource wrappers. Each one owns its SDL handle and releases it on destruction; SDL defers the actual
+    // destruction until the GPU has finished using the resource, so it is safe to release right after submission.
     class SDLGPUBuffer : public IBuffer
     {
     public:
-        SDL_GPUDevice* Device = nullptr;
-        SDL_GPUBuffer* Handle = nullptr;
-        int            Size   = 0;
-        unsigned int   Usage  = 0;
+        SDL_GPUDevice*   Device     = nullptr;
+        SDL_GPUBuffer*   Handle     = nullptr;
+        int              Size       = 0;
+        unsigned int     Usage      = 0;
         MemoryAllocation Allocation = {};
 
         ~SDLGPUBuffer() override { SDL_ReleaseGPUBuffer(Device, Handle); }
@@ -261,10 +267,10 @@ namespace TEN::Renderer::RHI::SDLGPU
     class SDLGPUTexture : public ITexture
     {
     public:
-        SDL_GPUDevice*  Device  = nullptr;
-        SDL_GPUTexture* Handle  = nullptr;
-        TextureDesc     Desc    = {};
-        bool            IsOwned = true; // False for the swapchain texture, which SDL owns.
+        SDL_GPUDevice*   Device     = nullptr;
+        SDL_GPUTexture*  Handle     = nullptr;
+        TextureDesc      Desc       = {};
+        bool             IsOwned    = true; // False for the swapchain texture, which SDL owns.
         MemoryAllocation Allocation = {};
 
         ~SDLGPUTexture() override
@@ -327,9 +333,9 @@ namespace TEN::Renderer::RHI::SDLGPU
     class SDLGPUTransferBuffer : public ITransferBuffer
     {
     public:
-        SDL_GPUDevice*         Device = nullptr;
-        SDL_GPUTransferBuffer* Handle = nullptr;
-        int                    Size   = 0;
+        SDL_GPUDevice*         Device     = nullptr;
+        SDL_GPUTransferBuffer* Handle     = nullptr;
+        int                    Size       = 0;
         MemoryAllocation       Allocation = {};
 
         ~SDLGPUTransferBuffer() override { SDL_ReleaseGPUTransferBuffer(Device, Handle); }
@@ -345,6 +351,7 @@ namespace TEN::Renderer::RHI::SDLGPU
         ~SDLGPUFence() override { SDL_ReleaseGPUFence(Device, Handle); }
     };
 
+    // Downcasts RHI objects to the SDL handle. Null is allowed and yields a null handle (unbound slot).
     static SDL_GPUBuffer* GetHandle(IBuffer* buffer)
     {
         return (buffer != nullptr) ? ((SDLGPUBuffer*)buffer)->Handle : nullptr;
@@ -405,6 +412,7 @@ namespace TEN::Renderer::RHI::SDLGPU
         return result;
     }
 
+    // Equality overloads used by BindingCache to detect redundant binds.
     static bool IsSameBinding(const BufferBinding& first, const BufferBinding& second)
     {
         return first.Buffer == second.Buffer && first.Offset == second.Offset;
@@ -442,6 +450,8 @@ namespace TEN::Renderer::RHI::SDLGPU
         }
     };
 
+    // Render pass wrapper. State that SDL GPU resets per pass (pipeline, bindings, index buffer, scissor) is cached
+    // here so repeated binds with identical arguments never reach SDL.
     class SDLGPURenderPass : public IRenderPass
     {
     private:
@@ -480,12 +490,13 @@ namespace TEN::Renderer::RHI::SDLGPU
             if (_pipeline == pipeline)
                 return;
 
+            auto* sdlPipeline = (SDLGPUGraphicsPipeline*)pipeline;
             _pipeline = pipeline;
-            SDL_BindGPUGraphicsPipeline(Handle, ((SDLGPUGraphicsPipeline*)pipeline)->Handle);
-            if (((SDLGPUGraphicsPipeline*)pipeline)->IsStencilTested)
-                SDL_SetGPUStencilReference(Handle, ((SDLGPUGraphicsPipeline*)pipeline)->StencilReference);
+            SDL_BindGPUGraphicsPipeline(Handle, sdlPipeline->Handle);
+            if (sdlPipeline->IsStencilTested)
+                SDL_SetGPUStencilReference(Handle, sdlPipeline->StencilReference);
 
-            Primitive = ((SDLGPUGraphicsPipeline*)pipeline)->Primitive;
+            Primitive = sdlPipeline->Primitive;
             Counters->PipelineBinds++;
         }
 
@@ -499,7 +510,9 @@ namespace TEN::Renderer::RHI::SDLGPU
         {
             if (_hasScissor && _scissor.X == scissor.X && _scissor.Y == scissor.Y &&
                 _scissor.Width == scissor.Width && _scissor.Height == scissor.Height)
+            {
                 return;
+            }
 
             _scissor = scissor;
             _hasScissor = true;
@@ -590,6 +603,8 @@ namespace TEN::Renderer::RHI::SDLGPU
         }
     };
 
+    // Copy pass wrapper. The cycle flag lets SDL hand out a fresh internal buffer or texture when the GPU still uses
+    // the old contents, which avoids stalls when overwriting a resource every frame.
     class SDLGPUCopyPass : public ICopyPass
     {
     public:
@@ -613,6 +628,7 @@ namespace TEN::Renderer::RHI::SDLGPU
             Counters->Uploads++;
         }
 
+        // Cycling is disabled so the destination keeps the contents outside the copied region.
         void CopyTexture(const TextureRegion& source, const TextureRegion& destination) override
         {
             auto sdlSource = SDL_GPUTextureLocation{ GetHandle(source.Texture), (Uint32)source.MipLevel, (Uint32)source.Layer, (Uint32)source.X, (Uint32)source.Y, (Uint32)source.Z };
@@ -628,6 +644,7 @@ namespace TEN::Renderer::RHI::SDLGPU
         }
     };
 
+    // Compute pass wrapper. Read-write resources were already declared when the pass began (BeginComputePass).
     class SDLGPUComputePass : public IComputePass
     {
     public:
@@ -853,7 +870,7 @@ namespace TEN::Renderer::RHI::SDLGPU
     {
     private:
         std::vector<std::string>   _debugGroups = {};
-        std::vector<unsigned char> _uniforms[3][MAX_UNIFORM_SLOTS] = {}; // Pushed again on each part of a split command buffer and after blits.
+        std::vector<unsigned char> _uniforms[SHADER_STAGE_COUNT][MAX_UNIFORM_SLOTS] = {}; // Pushed again on each part of a split command buffer and after blits.
         std::string                _partName    = {};
         std::string                _frameName   = {};
         bool                       _hasPartWork = false;
@@ -891,7 +908,7 @@ namespace TEN::Renderer::RHI::SDLGPU
 
         void RestoreUniforms()
         {
-            for (int stage = 0; stage < 3; stage++)
+            for (int stage = 0; stage < SHADER_STAGE_COUNT; stage++)
             {
                 for (int slot = 0; slot < MAX_UNIFORM_SLOTS; slot++)
                 {
@@ -939,6 +956,7 @@ namespace TEN::Renderer::RHI::SDLGPU
         SDLGPUComputePass     ComputePass      = {};
 
         // Waits for a free swapchain image; must run on the window thread. The wrapper is valid until submission.
+        // Null is returned when the window is minimized or no image is available; callers must skip rendering then.
         ITexture* AcquireSwapchainTexture() override
         {
             SDL_GPUTexture* texture = nullptr;
@@ -1060,6 +1078,25 @@ namespace TEN::Renderer::RHI::SDLGPU
             const auto& sourceDesc = source->GetDesc();
             const auto& destinationDesc = destination->GetDesc();
 
+            // Equal color targets require a copy, with no filtering or format conversion.
+            if (sourceDesc.Type == TextureType::Texture2D &&
+                destinationDesc.Type == TextureType::Texture2D && sourceDesc.SampleCount == 1 &&
+                destinationDesc.SampleCount == 1 && (sourceDesc.Usage & TextureUsage::ColorTarget) != 0 &&
+                sourceDesc.Format == destinationDesc.Format && sourceDesc.Width == destinationDesc.Width &&
+                sourceDesc.Height == destinationDesc.Height)
+            {
+                auto sourceRegion = TextureRegion{};
+                sourceRegion.Texture = source;
+                sourceRegion.Width = sourceDesc.Width;
+                sourceRegion.Height = sourceDesc.Height;
+                auto destinationRegion = sourceRegion;
+                destinationRegion.Texture = destination;
+                BeginCopyPass()->CopyTexture(sourceRegion, destinationRegion);
+                EndCopyPass();
+                Counters.Blits++;
+                return;
+            }
+
             auto blitInfo = SDL_GPUBlitInfo{};
             blitInfo.source.texture = GetHandle(source);
             blitInfo.source.w = sourceDesc.Width;
@@ -1143,6 +1180,7 @@ namespace TEN::Renderer::RHI::SDLGPU
             EndRecording();
         }
 
+        // Submission invalidates the SDL command buffer; the returned fence can be polled or waited on by the caller.
         std::unique_ptr<IFence> SubmitWithFence() override
         {
             auto* handle = SDL_SubmitGPUCommandBufferAndAcquireFence(Handle);
@@ -1178,14 +1216,14 @@ namespace TEN::Renderer::RHI::SDLGPU
     }
 
     // Owns the SDL GPU device, the claim on the window, the command buffer pool and the timing thread.
+    // Resource creation is thread safe in SDL GPU; command buffer acquisition is guarded by a mutex.
     class SDLGPUDevice : public IDevice
     {
     private:
-        SDL_GPUDevice* _device  = nullptr;
-        SDL_Window*    _window  = nullptr;
-        GraphicsApi        _backend = GraphicsApi::None;
+        SDL_GPUDevice* _device       = nullptr;
+        SDL_Window*    _window       = nullptr;
+        GraphicsApi    _backend      = GraphicsApi::None;
         ShaderFormat   _shaderFormat = ShaderFormat::None;
-        PresentMode    _presentMode  = PresentMode::Vsync;
 
         std::vector<std::unique_ptr<SDLGPUCommandBuffer>> _commandBuffers = {};
         std::mutex _commandBufferMutex = {};
@@ -1354,6 +1392,7 @@ namespace TEN::Renderer::RHI::SDLGPU
         }
 
         // Translates the description field by field: vertex input, color targets, rasterizer, then depth and stencil.
+        // Stencil test is enabled only if the depth format has a stencil aspect, so a stencil state is never combined with a depth-only format.
         std::unique_ptr<IGraphicsPipeline> CreateGraphicsPipeline(const GraphicsPipelineDesc& desc) override
         {
             SDL_GPUVertexBufferDescription buffers[MAX_VERTEX_BUFFERS] = {};
@@ -1542,7 +1581,6 @@ namespace TEN::Renderer::RHI::SDLGPU
             }
 
             commandBuffer->IsInUse = true;
-
             return commandBuffer;
         }
 
@@ -1571,15 +1609,12 @@ namespace TEN::Renderer::RHI::SDLGPU
 
             if (!SDL_SetGPUSwapchainParameters(_device, _window, SDL_GPU_SWAPCHAINCOMPOSITION_SDR, sdlMode))
                 TENLog(std::string("SDL GPU: cannot set present mode: ") + SDL_GetError(), LogLevel::Warning);
-
-            _presentMode = mode;
         }
 
-        void ResizeSwapchain(int width, int height) override
-        {
-            // SDL GPU recreates the swapchain on the next acquisition after a window resize.
-        }
+        // Empty: SDL GPU recreates the swapchain on the next acquisition after a window resize.
+        void ResizeSwapchain(int width, int height) override {}
 
+        // Blocks until all submitted work has finished; used before destroying resources or the device.
         void WaitIdle() override
         {
             SDL_WaitForGPUIdle(_device);
@@ -1618,6 +1653,7 @@ namespace TEN::Renderer::RHI::SDLGPU
             return SDL_GPUTextureSupportsFormat(_device, ToSDL(format), ToSDL(type), ToSDLTextureUsage(usage));
         }
 
+        // SDL_WaitAndAcquireGPUSwapchainTexture must run on the thread that created the window.
         bool RequiresWindowThreadPresent() const override
         {
             return true;

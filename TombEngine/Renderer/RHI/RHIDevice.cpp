@@ -1,7 +1,7 @@
 #include "framework.h"
 #include "Renderer/RHI/RHIDevice.h"
 
-#include "Renderer/RHI/DirectX11/DX11Device.h"
+#include "Renderer/RHI/Direct3D11/D3D11Device.h"
 #include "Renderer/RHI/OpenGL/GLDevice.h"
 #include "Renderer/RHI/SDLGPU/SDLGPUDevice.h"
 
@@ -9,6 +9,7 @@
 
 namespace TEN::Renderer::RHI
 {
+    // Returns 0 for Unknown so callers can detect unsupported formats.
     int GetFormatBlockSize(PixelFormat format)
     {
         switch (format)
@@ -79,6 +80,7 @@ namespace TEN::Renderer::RHI
         return (format == PixelFormat::D24UnormS8Uint || format == PixelFormat::D32FloatS8Uint);
     }
 
+    // Dimensions are rounded up to whole blocks, so partial BC blocks at the edges are counted.
     int GetTextureDataSize(PixelFormat format, int width, int height, int depth)
     {
         int blockDimension = GetFormatBlockDimension(format);
@@ -89,8 +91,8 @@ namespace TEN::Renderer::RHI
 
     std::unique_ptr<IDevice> CreateDevice(GraphicsApi preferredBackend, SDL_Window* window, bool debugMode, bool preferLowPower)
     {
-        // Try the requested backend first, then fall back in order of preference: Vulkan, D3D12, Metal, DX11, OpenGL.
-        GraphicsApi order[] = { preferredBackend, GraphicsApi::Vulkan, GraphicsApi::Direct3D12, GraphicsApi::Metal, GraphicsApi::DirectX11, GraphicsApi::OpenGL };
+        // Try the requested backend first, then fall back in order of preference: Vulkan, D3D12, Metal, D3D11, OpenGL.
+        GraphicsApi order[] = { preferredBackend, GraphicsApi::Vulkan, GraphicsApi::Direct3D12, GraphicsApi::Metal, GraphicsApi::Direct3D11, GraphicsApi::OpenGL };
 
         for (auto backend : order)
         {
@@ -110,8 +112,8 @@ namespace TEN::Renderer::RHI
                 device = SDLGPU::CreateSDLGPUDevice(window, "metal", debugMode, preferLowPower);
                 break;
 
-            case GraphicsApi::DirectX11:
-                device = DirectX11::CreateDX11Device(window, debugMode, preferLowPower);
+            case GraphicsApi::Direct3D11:
+                device = Direct3D11::CreateD3D11Device(window, debugMode, preferLowPower);
                 break;
 
             case GraphicsApi::OpenGL:
@@ -122,6 +124,7 @@ namespace TEN::Renderer::RHI
                 break;
             }
 
+            // A backend that fails to initialize returns nullptr and the next one is tried.
             if (device != nullptr)
                 return device;
         }

@@ -1,6 +1,7 @@
 #include "framework.h"
 #include "Game/collision/Los.h"
 
+#include "Game/CameraProjection.h"
 #include "Game/collision/floordata.h"
 #include "Game/collision/Point.h"
 #include "Game/collision/sphere.h"
@@ -155,6 +156,9 @@ namespace TEN::Collision::Los
 				if (collideItemBoxes)
 				{
 					auto obb = item->GetObb();
+
+					if (Vector3(obb.Extents).Length() <= EPSILON)
+						continue;
 
 					float boxHitDist = 0.0f;
 					if (!obb.Intersects(origin, dir, boxHitDist) || boxHitDist > los.Room.Distance)
@@ -470,7 +474,7 @@ namespace TEN::Collision::Los
 
 	std::pair<GameVector, GameVector> GetRayFrom2DPosition(const Vector2& screenPos)
 	{
-		auto posPair = g_Renderer.GetRay(screenPos);
+		auto posPair = TEN::CameraView::GetScreenRay(screenPos);
 
 		auto dir = posPair.second - posPair.first;
 		dir.Normalize();

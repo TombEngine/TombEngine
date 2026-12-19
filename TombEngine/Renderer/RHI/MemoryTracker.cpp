@@ -9,6 +9,7 @@ namespace TEN::Renderer::RHI
     static std::array<std::atomic<unsigned long long>, (int)MemoryCategory::Count> TrackedBytes  = {};
     static std::array<std::atomic<int>, (int)MemoryCategory::Count>                TrackedCounts = {};
 
+    // Sums the tracked categories only; the adapter figures are not part of the total.
     unsigned long long MemoryStats::GetTotal() const
     {
         unsigned long long total = 0;
@@ -69,6 +70,7 @@ namespace TEN::Renderer::RHI
         return (bytes * std::max(desc.SampleCount, 1));
     }
 
+    // Render targets are reported separately from sampled textures as they are usually the largest allocations.
     MemoryCategory GetTextureMemoryCategory(const TextureDesc& desc)
     {
         bool isTarget = (desc.Usage & (TextureUsage::ColorTarget | TextureUsage::DepthStencilTarget)) != 0;

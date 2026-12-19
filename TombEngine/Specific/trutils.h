@@ -8,7 +8,8 @@ namespace TEN::Utils
 	
 	// String utilities
 
-	std::string ConstructAssetDirectory(std::string customDirectory);
+	std::string ConstructAssetDirectory(std::string customDirectory, std::string binaryDirectory);
+	std::string ToForwardSlashes(std::string path);
 	std::string ReplaceNewLineSymbols(const std::string& string);
 
 	std::string  ToUpper(std::string string);
@@ -22,6 +23,7 @@ namespace TEN::Utils
 	int          ToInt(const std::string& string, int fallback);
 	float        ToFloat(const std::string& string, float fallback);
 	bool         ToBool(const std::string& string, bool fallback);
+	std::tm      GetLocalTime(std::time_t time);
 
 	std::vector<std::string> SplitString(const std::string& string);
 	std::vector<std::string> SplitWords(const std::string& input);
@@ -71,8 +73,21 @@ namespace TEN::Utils
 		vector.erase(vector.begin() + elementId);
 	}
 
-	// Miscellaneous utilities
+	template <typename TElement>
+	void PushUnique(std::vector<TElement>& vector, const TElement& element)
+	{
+		if (!Contains(vector, element))
+			vector.push_back(element);
+	}
 
+	template <typename TElement>
+	void Remove(std::vector<TElement>& vector, const TElement& element)
+	{
+		auto it = std::remove(vector.begin(), vector.end(), element);
+		vector.erase(it, vector.end());
+	}
+
+	// Miscellanea utilities
 	#define SAFE_DELETE(x) if (x != nullptr) x.reset();
 	#define ARGB_TO_UINT(a,r,g,b) \
 		((D3DCOLOR)((((unsigned int)(a) & 0xFF) << 24) | \

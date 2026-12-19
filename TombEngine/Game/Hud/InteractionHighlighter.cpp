@@ -1,6 +1,7 @@
 #include "framework.h"
 #include "Game/Hud/InteractionHighlighter.h"
 
+#include "Game/CameraProjection.h"
 #include "Game/collision/collide_item.h"
 #include "Game/collision/Los.h"
 #include "Game/effects/DisplaySprite.h"
@@ -307,7 +308,7 @@ namespace TEN::Hud
 			if (state.Fade <= 0.0f)
 				return;
 
-			auto pos2D = g_Renderer.Get2DPosition(state.Position);
+			auto pos2D = TEN::CameraView::GetScreenPosition(state.Position);
 			if (!pos2D.has_value())
 				return;
 

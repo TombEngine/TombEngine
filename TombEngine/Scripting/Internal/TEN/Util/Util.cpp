@@ -1,6 +1,7 @@
 #include "framework.h"
 #include "Scripting/Internal/TEN/Util/Util.h"
 
+#include "Game/CameraProjection.h"
 #include "Game/collision/collide_room.h"
 #include "Game/collision/Los.h"
 #include "Game/control/los.h"
@@ -80,7 +81,7 @@ namespace TEN::Scripting::Util
 	// TEN.Strings.ShowString(str, 4)
 	static sol::optional<Vec2> GetDisplayPosition(const Vec3& worldPos)
 	{
-		auto displayPos = g_Renderer.Get2DPosition(worldPos.ToVector3());
+		auto displayPos = TEN::CameraView::GetScreenPosition(worldPos.ToVector3());
 		if (!displayPos.has_value())
 			return sol::nullopt;
 
