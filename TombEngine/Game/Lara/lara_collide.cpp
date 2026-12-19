@@ -14,6 +14,7 @@
 #include "Game/Lara/lara_helpers.h"
 #include "Game/Lara/lara_swim.h"
 #include "Game/Lara/lara_tests.h"
+#include "Game/ModernControls/ModernControls.h"
 #include "Game/Setup.h"
 #include "Game/Sink.h"
 #include "Specific/Input/Input.h"
@@ -39,6 +40,10 @@ constexpr auto DEFLECT_DIAGONAL_ANGLE_CRAWL = ANGLE(5.0f);
 bool LaraDeflectEdge(ItemInfo* item, CollisionInfo* coll)
 {
 	auto* lara = GetLaraInfo(item);
+
+	// Remastered controls fix: without it, diagonal steps and walls deflect the player every tick against the heading solver. -- divezzi, 10.10.26
+	if (ModernControls::HandleDiagonalStep(*item, *coll))
+		return false;
 
 	if (coll->CollisionType == CollisionType::Front || coll->CollisionType == CollisionType::TopFront)
 	{

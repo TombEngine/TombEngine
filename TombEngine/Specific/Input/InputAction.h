@@ -129,6 +129,13 @@ namespace TEN::Input
 		GamepadLeftTrigger,
 		GamepadRightTrigger,
 
+		// Remastered controls: vehicle steering, which follows Left and Right until rebound.
+		VehicleLeft,
+		VehicleRight,
+
+		// Remastered controls: vehicle gun button, kept apart from the on-foot Action.
+		VehicleFire,
+
 		Count
 	} In;
 

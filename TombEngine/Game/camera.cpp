@@ -13,6 +13,7 @@
 #include "Game/Lara/lara_fire.h"
 #include "Game/Lara/lara_helpers.h"
 #include "Game/Lara/Optics.h"
+#include "Game/ModernControls/Camera.h"
 #include "Game/room.h"
 #include "Game/savegame.h"
 #include "Game/Setup.h"
@@ -39,11 +40,6 @@ constexpr auto COLL_CHECK_THRESHOLD    = BLOCK(4);
 constexpr auto COLL_CANCEL_THRESHOLD   = BLOCK(2);
 constexpr auto COLL_DISCARD_THRESHOLD  = CLICK(0.5f);
 constexpr auto CAMERA_RADIUS           = CLICK(1);
-
-constexpr auto MANUAL_ROTATION_THRESHOLD         = 0.01f;
-constexpr auto MANUAL_ROTATION_SPEED             = 6.0f;
-constexpr auto MANUAL_ROTATION_LOWER_ANGLE_LIMIT = ANGLE(-70.0f);
-constexpr auto MANUAL_ROTATION_UPPER_ANGLE_LIMIT = ANGLE(90.0f);
 
 struct OLD_CAMERA
 {
@@ -565,6 +561,13 @@ void RefreshFixedCamera(short camNumber)
 
 void ChaseCamera(ItemInfo* item)
 {
+	// Remastered controls: chase camera held at the player's orbit angle. -- divezzi, 08.10.26
+	if (ModernControls::IsOrbitCameraEnabled())
+	{
+		ModernControls::OrbitCamera(*item);
+		return;
+	}
+
 	static const unsigned int maxSwivelSteps = 5;
 
 	if (!Camera.targetElevation)
@@ -672,6 +675,13 @@ void ChaseCamera(ItemInfo* item)
 
 void UpdateCameraElevation()
 {
+	// Remastered controls: right stick and mouse orbit replace DoThumbstickCamera(). -- divezzi, 08.10.26
+	if (ModernControls::IsOrbitCameraEnabled())
+	{
+		ModernControls::UpdateCameraOrient();
+		return;
+	}
+
 	DoThumbstickCamera();
 
 	if (Camera.laraNode != NO_VALUE)
@@ -695,6 +705,14 @@ void CombatCamera(ItemInfo* item)
 
 	Camera.target.x = item->Pose.Position.x;
 	Camera.target.z = item->Pose.Position.z;
+
+	// Remastered controls fix: without it, a blocked camera swings to a fixed side and the stick no longer matches the view. -- divezzi, 29.10.26
+	if (ModernControls::IsOrbitCameraEnabled())
+	{
+		Camera.targetDistance = BLOCK(1.5f);
+		ModernControls::OrbitCamera(*item);
+		return;
+	}
 
 	if (player.TargetEntity)
 	{
@@ -1644,6 +1662,10 @@ void UpdateCamera()
 		TrackCameraInit = false;
 		CalculateCamera(LaraCollision);
 	}
+
+	// Remastered controls: updates the camera frame the stick is read in, also during flybys. -- divezzi, 10.10.26
+	if (LaraItem != nullptr)
+		ModernControls::UpdatePlayerRefCameraOrient(*LaraItem);
 
 	// Update cameras matrices there, after having done all the possible camera logic.
 	g_Renderer.UpdateCameraMatrices(&Camera, BLOCK(g_GameFlow->GetLevel(CurrentLevel)->GetFarView()));

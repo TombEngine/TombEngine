@@ -8,8 +8,31 @@ TombEngine releases are located in this repository (alongside with Tomb Editor):
 ### New features
 
 * Added a parenting system for moveables that allows to parent a moveable to another.
-* Added LADDER and LADDER_DOUBLE_SIDED objects.
 * Added parenting for LADDER, LADDER_DOUBLE_SIDED, HORIZONTAL_BAR and POLEROPE objects.
+* Added LADDER and LADDER_DOUBLE_SIDED objects.
+* Added I-III Remastered control mode, selectable in the Gameplay options menu:
+  * Camera-relative player movement on land, in water and in fly mode in I-III Remastered control mode.
+  * Orbit camera with mouse look, camera collision and vertical axis inversion option, reset behind the player with Look input action in I-III Remastered control mode.
+  * Orbit camera look-at lifted toward the player's head when a wall shortens the camera distance in I-III Remastered control mode.
+  * Running direction steering, and swimming, fly mode and UPV pitch control, with right stick and mouse under fixed and flyby cameras in I-III Remastered control mode.
+  * Camera-relative standing jumps and mid-air rolls in I-III Remastered control mode.
+  * Tank crawl with Walk input action in I-III Remastered control mode.
+  * Grabbing with Fire input action, with safety grab and crawlspace edge grab in I-III Remastered control mode.
+  * Hold-to-aim weapon handling with Draw input action and shooting with Fire input action in I-III Remastered control mode.
+  * Weapons drawn by scripts kept out until Draw input action is held and released in I-III Remastered control mode.
+  * Weapon selection with mouse wheel in I-III Remastered control mode.
+  * Weapon and flare quick selection with gamepad touchpad or View button shortcuts in I-III Remastered control mode.
+  * Look, binoculars and lasersight aiming with right stick and mouse, and binoculars and lasersight zoom with mouse wheel in I-III Remastered control mode.
+  * Firing SNOWMOBILE and UPV weapons with Action input action in I-III Remastered control mode.
+  * Camera-relative UPV steering and diving in I-III Remastered control mode.
+  * UPV acceleration with Action input action and UPV weapon firing with Fire input action when keyboard was used last in I-III Remastered control mode.
+  * Jeep gear shifting with Accelerate and Reverse input actions in I-III Remastered control mode.
+  * Faster and Slower vehicle input actions follow Sprint and Walk bindings in I-III Remastered control mode.
+  * Key binding names given to scripts follow the gamepad when it was used last, and Sprint and Walk bindings for Faster and Slower input actions, in I-III Remastered control mode.
+  * Input read by scripts follows what the player is doing in I-III Remastered control mode.
+  * Separate default key bindings for keyboard and gamepad, usable at the same time, with quick save on right stick click in I-III Remastered control mode.
+  * Toggle options for sprint, look, crouch and grab, and smooth sprint steps option in I-III Remastered control mode.
+* Reorganized options menu into Controls, Display, Gameplay and Sound pages.
 
 ### Bug fixes
 
@@ -25,6 +48,7 @@ TombEngine releases are located in this repository (alongside with Tomb Editor):
 
 ### Lua API changes
 
+* Added `Flow.SetControlMode` and `Flow.GetControlMode` functions, `Flow.ControlMode` constants, and `controlMode` fields in `Flow.Level` and `Flow.Settings.Gameplay` to set Classic or I-III Remastered control mode from scripts.
 * Added `Moveable:Attach`, `Moveable:Detach`, `Moveable:IsAttached` and `Moveable:GetParent` to manage parenting via scripting.
 * Added optional `basisType` argument and `Objects.InteractionBasisType` enum to allow setting interaction type in `Lara:Interact`.
 * Fixed `Moveable:GetJointRotation` returning incorrect values.
