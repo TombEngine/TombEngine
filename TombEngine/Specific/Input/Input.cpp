@@ -779,15 +779,12 @@ namespace TEN::Input
 
 		power = std::clamp(power, 0.0f, 1.0f);
 
-		if (power == 0.0f || power <= RumbleInfo.BasePower)
+		if (power == 0.0f || RumbleInfo.Power)
 			return;
 
-		RumbleInfo.BasePower = power;
 		RumbleInfo.FadeSpeed = power / (delaySec * FPS);
 		RumbleInfo.Power = power + RumbleInfo.FadeSpeed;
-
-		// Force the next update to reach the controller, which the throttle of UpdateRumble() would otherwise skip.
-		RumbleInfo.LastPower = FLT_MAX;
+		RumbleInfo.LastPower = RumbleInfo.Power;
 		RumbleInfo.Mode = mode;
 	}
 
