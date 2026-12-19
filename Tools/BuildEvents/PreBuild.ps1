@@ -28,7 +28,7 @@ if ($TargetDir -eq "")
 
 # Generated sources.
 Invoke-Script $projectDir (Join-Path (Join-Path $rootDir "Documentation") "generate_objectlist.ps1")
-Invoke-Script $projectDir (Join-Path (Join-Path (Join-Path (Join-Path $projectDir "Specific") "serialization") "schema") "generate_code.ps1")
+Invoke-Script $projectDir (Join-Path (Join-Path (Join-Path (Join-Path $projectDir "Specific") "Serialization") "schema") "generate_code.ps1")
 
 # The documentation is not needed to run the engine, so its errors do not stop the build.
 try

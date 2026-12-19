@@ -10,7 +10,7 @@
 // ============================================================================
 
 #include "framework.h"
-#include "Game/Effects/LensFlareDebug.h"
+#include "Game/effects/LensFlareDebug.h"
 #include "Game/Sky/SkySettings.h"
 #include "Renderer/UI/ImGuiIntegration.h"
 

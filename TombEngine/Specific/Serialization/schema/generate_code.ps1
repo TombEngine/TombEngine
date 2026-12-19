@@ -36,11 +36,12 @@ foreach ($file in $fbsFiles)
 # The bundled flatc.exe on Windows, the flatc of the PATH on Linux and macOS (same version as Libs/flatbuffers).
 $flatc = if ($IsWindows -ne $false) { Join-Path $PSScriptRoot "flatc.exe" } else { (Get-Command flatc -ErrorAction SilentlyContinue).Source }
 
-# If any .fbs file is newer, run the generation process.
+# The generated code is committed with the schema, and a fresh checkout can leave a schema newer than its code, so
+# without flatc the committed code is used.
 if ($shouldGenerate -and -not $flatc)
 {
-    Write-Host "flatc not found on the PATH: cannot regenerate the FlatBuffers code."
-    exit 1
+    Write-Host "flatc not found on the PATH: using the committed FlatBuffers code."
+    exit 0
 }
 
 if ($shouldGenerate)
