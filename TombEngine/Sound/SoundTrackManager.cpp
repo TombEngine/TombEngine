@@ -497,7 +497,7 @@ float SoundTrackManager::GetDampBGM(const std::string& channelName) const
 {
     auto* channel = FindChannel(channelName);
     if (!channel || !HasTrackFlag(channel->Flags, TrackFlags::DampBGM))
-        return 0.0f;
+        return 1.0f;
 
     return channel->DampVolume;
 }

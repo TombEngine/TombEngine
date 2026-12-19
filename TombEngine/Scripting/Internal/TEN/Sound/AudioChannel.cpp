@@ -134,19 +134,12 @@ namespace TEN::Scripting::Sound
         return std::make_unique<AudioChannel>(name);
     }
 
-    void AudioChannel::Play(sol::optional<std::string> track, sol::optional<SoundTrackType> type)
+    void AudioChannel::Play()
     {
         if (!g_SoundTrackManager)
             return;
 
-        auto preset = type.has_value()
-            ? std::optional<TrackPreset>(ToTrackPreset(type.value()))
-            : std::nullopt;
-
-        g_SoundTrackManager->Play(
-            _channelName,
-            track ? std::optional<std::string>(track.value()) : std::nullopt,
-            preset);
+        g_SoundTrackManager->Play(_channelName);
     }
 
     void AudioChannel::SetTrack(const std::string& track, sol::optional<Time> crossfadeTime)
@@ -230,7 +223,7 @@ namespace TEN::Scripting::Sound
     float AudioChannel::GetDampBGM() const
     {
         if (!g_SoundTrackManager)
-            return 0.0f;
+            return 1.0f;
 
         return g_SoundTrackManager->GetDampBGM(_channelName);
     }
@@ -320,13 +313,10 @@ namespace TEN::Scripting::Sound
             ScriptReserved_AudioChannel,
             sol::call_constructor, &AudioChannel::Create,
 
-            /// Play this channel (optionally switching to a new track or type). If a track was assigned with SetTrack, it is used here.
+            /// Play this channel using the track assigned in the constructor or with SetTrack.
             // @function AudioChannel:Play
-            // @tparam[opt] string track Filename of the track to play (without extension).
-            // @tparam[opt] Sound.SoundTrackType type Playback type to apply.
             // @usage
             // quiet:Play()
-            // quiet:Play("track3", TEN.Sound.SoundTrackType.LOOPED)
             ScriptReserved_AudioChannelPlay, &AudioChannel::Play,
 
             /// Stop this channel. A fade-out is applied using the channel's default fade time unless one is given.
@@ -438,17 +428,19 @@ namespace TEN::Scripting::Sound
 
             /// Set the volume the background music is lowered to while this channel plays. Set to 1.0 to disable damping.
             // @function AudioChannel:SetDampBGM
-            // @tparam float volume Target BGM volume multiplier while this channel is active (0.0 to 1.0).
+            // @tparam float volume BGM volume multiplier while this channel is active (0.0 to 1.0). 0.0 mutes the BGM, 1.0 disables damping.
             // @usage
             // -- Halve the BGM volume while this channel plays.
             // quiet:SetDampBGM(0.5)
-            // -- Fade the BGM out completely while this channel plays.
+            // -- Mute the BGM while this channel plays.
             // quiet:SetDampBGM(0.0)
+            // -- Disable BGM damping.
+            // quiet:SetDampBGM(1.0)
             ScriptReserved_AudioChannelSetDampBGM, &AudioChannel::SetDampBGM,
 
-            /// Get the BGM damp volume for this channel.
+            /// Get the BGM damp volume for this channel. Returns 1.0 if damping is disabled.
             // @function AudioChannel:GetDampBGM
-            // @treturn float Current BGM volume multiplier (0.0 if damping is disabled).
+            // @treturn float Current BGM volume multiplier (0.0 to 1.0). Returns 1.0 if damping is disabled.
             // @usage
             // local dampVolume = quiet:GetDampBGM()
             ScriptReserved_AudioChannelGetDampBGM, &AudioChannel::GetDampBGM,

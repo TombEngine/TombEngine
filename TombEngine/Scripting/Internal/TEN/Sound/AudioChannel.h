@@ -23,7 +23,7 @@ namespace TEN::Scripting::Sound
 
 		AudioChannel(const std::string& name);
 
-		void  Play(sol::optional<std::string> track, sol::optional<SoundTrackType> type);
+		void  Play();
 		void  SetTrack(const std::string& track, sol::optional<TEN::Scripting::Time> crossfadeTime);
 		void  Stop(sol::optional<TEN::Scripting::Time> fadeOutTime);
 		void  Pause();
