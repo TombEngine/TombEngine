@@ -922,8 +922,12 @@ namespace TEN::Entities::Vehicles
 		{
 			SoundEffect(SFX_TR3_VEHICLE_RUBBERBOAT_MOVING, &rBoatItem->Pose, SoundEnvironment::Land, 0.5f + (float)abs(rBoat->Pitch) / (float)RBOAT_NORMAL_VELOCITY_MAX);
 
-			float speedFrac = std::clamp((float)abs(rBoatItem->Animation.Velocity.z) / RBOAT_FAST_VELOCITY_MAX, 0.0f, 1.0f);
-			Rumble(0.12f + 0.2f * speedFrac, 0.2f, RumbleMode::Both);
+			// An empty boat still drifts, so only the boat the player rides makes the controller rumble.
+			if (lara->Context.Vehicle == itemNumber)
+			{
+				float speedFrac = std::clamp((float)abs(rBoatItem->Animation.Velocity.z) / RBOAT_FAST_VELOCITY_MAX, 0.0f, 1.0f);
+				Rumble(0.12f + 0.2f * speedFrac, 0.2f, RumbleMode::Both);
+			}
 		}
 		else if (drive)
 		{

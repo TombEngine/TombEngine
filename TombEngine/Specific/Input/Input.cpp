@@ -785,7 +785,9 @@ namespace TEN::Input
 		RumbleInfo.BasePower = power;
 		RumbleInfo.FadeSpeed = power / (delaySec * FPS);
 		RumbleInfo.Power = power + RumbleInfo.FadeSpeed;
-		RumbleInfo.LastPower = RumbleInfo.Power;
+
+		// Force the next update to reach the controller, which the throttle of UpdateRumble() would otherwise skip.
+		RumbleInfo.LastPower = FLT_MAX;
 		RumbleInfo.Mode = mode;
 	}
 
