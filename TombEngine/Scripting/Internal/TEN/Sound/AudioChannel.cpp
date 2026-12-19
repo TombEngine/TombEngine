@@ -4,7 +4,6 @@
 #include "Specific/clock.h"
 
 #include "Scripting/Internal/ReservedScriptNames.h"
-#include "Scripting/Internal/ScriptAssert.h"
 #include "Scripting/Internal/TEN/Types/Time/Time.h"
 #include "Sound/sound.h"
 
@@ -23,6 +22,28 @@ Channels also raise the PRE_AUDIO_CHANNEL and POST_AUDIO_CHANNEL callbacks
 (see @{Logic.CallbackPoint}) when they start and stop. To check whether a
 channel is currently playing, use `AudioChannel:IsPlaying`.
 
+Channel names are case-sensitive.
+
+The engine provides three built-in channels which are always present and can be
+controlled by name like any other channel:
+
+- "BGM" - level background music and ambience. This is the channel damped by
+one-shot channels.
+- "OneShot" - one-shot music and sound tracks.
+- "Voice" - voice lines. Subtitles are loaded from an `.srt` file with the same
+name as the track.
+
+The built-in channels already have their playback type set, so do not pass a
+type when creating a handle to them. For example, to change the background
+music track:
+
+	local bgm = TEN.Sound.AudioChannel("BGM")
+	bgm:SetTrack("track1", Time({ 0, 0, 3 }))
+	bgm:Play()
+
+Note that user channels created with the `LOOPED` type use the loop preset,
+which is not affected by BGM damping.
+
 @tenclass Sound.AudioChannel
 @pragma nostrip
 @usage
@@ -35,6 +56,11 @@ channel is currently playing, use `AudioChannel:IsPlaying`.
 
 	-- Stop with a 5 second fade-out.
 	quiet:Stop(Time({ 0, 0, 5 }))
+
+	-- Control the built-in background music channel.
+	local bgm = TEN.Sound.AudioChannel("BGM")
+	bgm:SetTrack("my_music", Time({ 0, 0, 3 }))
+	bgm:Play()
 */
 
 static TrackPreset ToTrackPreset(SoundTrackType type)
@@ -87,8 +113,11 @@ namespace TEN::Scripting::Sound
         sol::optional<std::string> track,
         sol::optional<SoundTrackType> type)
     {
-        if (!ScriptAssert(!name.empty(), "AudioChannel: name must not be empty."))
+        if (name.empty())
+        {
+            TENLog("AudioChannel: name must not be empty.", LogLevel::Warning);
             return nullptr;
+        }
 
         if (!g_SoundTrackManager)
             return nullptr;
