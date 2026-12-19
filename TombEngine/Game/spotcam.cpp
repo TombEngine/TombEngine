@@ -10,6 +10,7 @@
 #include "Game/items.h"
 #include "Game/Lara/lara.h"
 #include "Game/Lara/lara_helpers.h"
+#include "Game/ModernControls/Camera.h"
 #include "Math/Utils.h"
 #include "Specific/configuration.h"
 #include "Specific/Input/Input.h"

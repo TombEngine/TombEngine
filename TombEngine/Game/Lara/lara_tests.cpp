@@ -1,6 +1,7 @@
 #include "framework.h"
 #include "Game/Lara/lara_tests.h"
 
+#include "Game/ModernControls/ModernControls.h"
 #include "Scripting/Include/Flow/ScriptInterfaceFlowHandler.h"
 #include "Game/Animation/Animation.h"
 #include "Game/collision/collide_item.h"
@@ -20,7 +21,6 @@
 #include "Objects/Generic/Object/Ladder.h"
 #include "Specific/configuration.h"
 #include "Specific/Input/Input.h"
-#include "Specific/Input/ModernControls.h"
 #include "Specific/level.h"
 #include "Specific/trutils.h"
 

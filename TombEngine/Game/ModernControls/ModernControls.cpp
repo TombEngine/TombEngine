@@ -1,5 +1,5 @@
 #include "framework.h"
-#include "Specific/Input/ModernControls.h"
+#include "Game/ModernControls/ModernControls.h"
 
 #include "Game/camera.h"
 #include "Game/collision/collide_room.h"
@@ -12,6 +12,7 @@
 #include "Game/Lara/lara_helpers.h"
 #include "Game/Lara/lara_struct.h"
 #include "Game/Lara/lara_tests.h"
+#include "Game/ModernControls/Camera.h"
 #include "Game/spotcam.h"
 #include "Math/Math.h"
 #include "Scripting/Include/Flow/ScriptInterfaceFlowHandler.h"

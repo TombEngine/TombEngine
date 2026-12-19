@@ -11,11 +11,11 @@
 #include "Game/Lara/lara_basic.h"
 #include "Game/Lara/lara_overhang.h"
 #include "Game/Lara/lara_slide.h"
+#include "Game/ModernControls/ModernControls.h"
 #include "Game/Setup.h"
 #include "Scripting/Include/Flow/ScriptInterfaceFlowHandler.h"
 #include "Sound/sound.h"
 #include "Specific/Input/Input.h"
-#include "Specific/Input/ModernControls.h"
 #include "Specific/level.h"
 
 using namespace TEN::Entities::Player;

@@ -13,13 +13,13 @@
 #include "Game/Lara/lara_monkey.h"
 #include "Game/Lara/lara_slide.h"
 #include "Game/Lara/lara_tests.h"
+#include "Game/ModernControls/ModernControls.h"
 #include "Game/pickup/pickup.h"
 #include "Scripting/Include/Flow/ScriptInterfaceFlowHandler.h"
 #include "Game/Setup.h"
 #include "Sound/sound.h"
 #include "Specific/configuration.h"
 #include "Specific/Input/Input.h"
-#include "Specific/Input/ModernControls.h"
 #include "Specific/level.h"
 
 using namespace TEN::Animation;
@@ -917,8 +917,7 @@ void lara_as_turn_slow(ItemInfo* item, CollisionInfo* coll)
 	if (IsHeld(In::Left) && item->Animation.ActiveState == LS_TURN_LEFT_SLOW)
 	{
 		if (isArmedFastTurn ||
-			(player.Control.TurnRate/*.y*/ < -LARA_SLOW_MED_TURN_RATE_MAX &&
-			!isWading))
+			(player.Control.TurnRate/*.y*/ < -LARA_SLOW_MED_TURN_RATE_MAX && !isWading))
 		{
 			item->Animation.TargetState = LS_TURN_LEFT_FAST;
 		}
@@ -932,8 +931,7 @@ void lara_as_turn_slow(ItemInfo* item, CollisionInfo* coll)
 	else if (IsHeld(In::Right) && item->Animation.ActiveState == LS_TURN_RIGHT_SLOW)
 	{
 		if (isArmedFastTurn ||
-			(player.Control.TurnRate/*.y*/ > LARA_SLOW_MED_TURN_RATE_MAX &&
-			!isWading))
+			(player.Control.TurnRate/*.y*/ > LARA_SLOW_MED_TURN_RATE_MAX && !isWading))
 		{
 			item->Animation.TargetState = LS_TURN_RIGHT_FAST;
 		}

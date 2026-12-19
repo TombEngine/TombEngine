@@ -25,6 +25,7 @@
 #include "Game/Lara/lara_helpers.h"
 #include "Game/Lara/lara_two_guns.h"
 #include "Game/misc.h"
+#include "Game/ModernControls/ModernControls.h"
 #include "Game/savegame.h"
 #include "Game/Setup.h"
 #include "Math/Math.h"
@@ -35,7 +36,6 @@
 #include "Sound/sound.h"
 #include "Specific/clock.h"
 #include "Specific/Input/Input.h"
-#include "Specific/Input/ModernControls.h"
 #include "Specific/level.h"
 #include "Specific/trutils.h"
 

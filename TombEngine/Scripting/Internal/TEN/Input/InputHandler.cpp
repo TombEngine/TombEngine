@@ -1,6 +1,7 @@
 #include "framework.h"
 #include "Scripting/Internal/TEN/Input/InputHandler.h"
 
+#include "Game/ModernControls/ModernControls.h"
 #include "Renderer/RendererEnums.h"
 #include "Scripting/Internal/LuaHandler.h"
 #include "Scripting/Internal/ReservedScriptNames.h"
@@ -10,7 +11,6 @@
 #include "Scripting/Internal/TEN/Input/InputDevices.h"
 #include "Scripting/Internal/TEN/Types/Vec2/Vec2.h"
 #include "Specific/Input/Input.h"
-#include "Specific/Input/ModernControls.h"
 
 using namespace TEN::Input;
 

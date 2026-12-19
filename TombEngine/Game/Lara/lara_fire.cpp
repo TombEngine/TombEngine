@@ -1,6 +1,7 @@
 #include "framework.h"
 #include "Game/Lara/lara_fire.h"
 
+#include "Game/ModernControls/ModernControls.h"
 #include "Scripting/Include/Flow/ScriptInterfaceFlowHandler.h"
 #include "Game/Animation/Animation.h"
 #include "Game/camera.h"
@@ -31,7 +32,6 @@
 #include "Sound/sound.h"
 #include "Specific/configuration.h"
 #include "Specific/Input/Input.h"
-#include "Specific/Input/ModernControls.h"
 #include "Specific/level.h"
 #include "Specific/trutils.h"
 

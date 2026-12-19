@@ -71,6 +71,10 @@ enum CAMERA_FLAGS
 
 constexpr auto FADE_SCREEN_SPEED = 2.0f / FPS;
 constexpr auto DEFAULT_FOV = 80.0f;
+constexpr auto MANUAL_ROTATION_THRESHOLD         = 0.01f;
+constexpr auto MANUAL_ROTATION_SPEED             = 6.0f;
+constexpr auto MANUAL_ROTATION_LOWER_ANGLE_LIMIT = ANGLE(-70.0f);
+constexpr auto MANUAL_ROTATION_UPPER_ANGLE_LIMIT = ANGLE(90.0f);
 
 extern CAMERA_INFO Camera;
 extern GameVector ForcedFixedCamera;
@@ -78,6 +82,9 @@ extern CameraType BinocularOldCamera;
 extern bool UseForcedFixedCamera;
 extern short CurrentFOV;
 extern short LastFOV;
+
+extern GameVector LastTarget;
+extern int TargetSnaps;
 
 extern bool  ScreenFadedOut;
 extern bool  ScreenFading;
@@ -130,10 +137,3 @@ void UpdateFadeScreenAndCinematicBars();
 void UpdateMikePos(const ItemInfo& item);
 
 float GetParticleDistanceFade(const Vector3i& pos);
-
-namespace TEN::Input::ModernControls
-{
-	void ResetCameraOrient(const ItemInfo& item);
-	void UpdatePlayerRefCameraOrient(ItemInfo& item);
-	bool GetViewFrameTurn(Vector2i& turn);
-}

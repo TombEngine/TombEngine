@@ -6,11 +6,11 @@
 #include "Game/Lara/lara.h"
 #include "Game/Lara/lara_helpers.h"
 #include "Game/Lara/lara_swim.h"
+#include "Game/ModernControls/ModernControls.h"
 #include "Game/Setup.h"
 #include "Sound/sound.h"
 #include "Scripting/Include/Flow/ScriptInterfaceFlowHandler.h"
 #include "Specific/Input/Input.h"
-#include "Specific/Input/ModernControls.h"
 
 using namespace TEN::Input;
 

@@ -12,9 +12,9 @@
 #include "Game/Lara/lara_helpers.h"
 #include "Game/Lara/lara_struct.h"
 #include "Game/Lara/lara_tests.h"
+#include "Game/ModernControls/ModernControls.h"
 #include "Math/Math.h"
 #include "Specific/Input/Input.h"
-#include "Specific/Input/ModernControls.h"
 #include "Specific/level.h"
 
 using namespace TEN::Collision::Sphere;

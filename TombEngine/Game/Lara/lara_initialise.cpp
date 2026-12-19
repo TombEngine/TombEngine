@@ -13,6 +13,7 @@
 #include "Game/Lara/lara_tests.h"
 #include "Game/Lara/lara_two_guns.h"
 #include "Game/Lara/PlayerStateMachine.h"
+#include "Game/ModernControls/Camera.h"
 #include "Game/Setup.h"
 #include "Objects/TR2/Vehicles/skidoo.h"
 #include "Objects/TR2/Vehicles/speedboat.h"
