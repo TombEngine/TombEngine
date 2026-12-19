@@ -158,7 +158,7 @@ namespace TEN::Collision::Interaction
 		TENLog("SetWalkInteraction(): Non-player passed as interactor. Setting latch interaction instead.", LogLevel::Warning);
 	}
 
-	void SetInteraction(ItemInfo& interactor, ItemInfo& interactable, const InteractionBasis& basis, const InteractionRoutine& routine, InteractionBasisType type, const Vector3i& extraPosOffset, const EulerAngles& extraOrientOffset)
+	void SetInteraction(ItemInfo& interactor, ItemInfo& interactable, const InteractionBasis& basis, const InteractionRoutine& routine, InteractionType type, const Vector3i& extraPosOffset, const EulerAngles& extraOrientOffset)
 	{
 		constexpr auto WALK_DIST_MIN = BLOCK(0.05f);
 
@@ -177,11 +177,11 @@ namespace TEN::Collision::Interaction
 		switch (type)
 		{
 		default:
-		case InteractionBasisType::Latch:
+		case InteractionType::Latch:
 			SetLatchInteraction(interactor, interactable, resolvedBasis, routine);
 			break;
 
-		case InteractionBasisType::Walk:
+		case InteractionType::Walk:
 		{
 			auto targetPos = Geometry::TranslatePoint(interactable.Pose.Position, interactable.Pose.Orientation, resolvedBasis.PosOffset);
 			float dist = Vector3i::Distance(interactor.Pose.Position, targetPos);

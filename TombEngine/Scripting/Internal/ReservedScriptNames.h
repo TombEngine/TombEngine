@@ -44,12 +44,12 @@ static constexpr char ScriptReserved_WeaponSettings[]	= "Weapons";
 // Moveable object
 static constexpr char ScriptReserved_Moveable[]			= "Moveable";
 static constexpr char ScriptReserved_MoveableStatus[]	= "MoveableStatus";
-static constexpr char ScriptReserved_InteractionType[]	= "InteractionType";
+static constexpr char ScriptReserved_InteractionIcon[]	= "InteractionIcon";
 
 // Player object
 static constexpr char ScriptReserved_Lara[]							= "Lara";
 static constexpr char ScriptReserved_GetPlayerInteractedMoveable[]	= "GetInteractedMoveable";
-static constexpr char ScriptReserved_InteractionBasisType[]			= "InteractionBasisType";
+static constexpr char ScriptReserved_InteractionType[]			= "InteractionType";
 
 // DisplaySprite object
 static constexpr char ScriptReserved_DisplaySprite[]				= "DisplaySprite";

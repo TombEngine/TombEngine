@@ -5,7 +5,7 @@ struct ObjectCollisionBounds;
 
 namespace TEN::Hud
 {
-	enum class InteractionType
+	enum class InteractionIcon
 	{
 		Undefined,
 		Use,
@@ -28,7 +28,7 @@ namespace TEN::Hud
 		struct HighlightState
 		{
 			Vector3 Position = Vector3::Zero;
-			InteractionType Type = InteractionType::Undefined;
+			InteractionIcon Type = InteractionIcon::Undefined;
 			float Fade = 0.0f;
 		};
 
@@ -48,7 +48,7 @@ namespace TEN::Hud
 	public:
 		// Utilities
 
-		void Test(ItemInfo& actor, ItemInfo& item, InteractionMode type = InteractionMode::Always, InteractionType overriddenType = InteractionType::Undefined, Vector3 offset = Vector3::Zero);
+		void Test(ItemInfo& actor, ItemInfo& item, InteractionMode type = InteractionMode::Always, InteractionIcon overriddenType = InteractionIcon::Undefined, Vector3 offset = Vector3::Zero);
 		void Draw() const;
 		void Update();
 		void Suppress(int index);

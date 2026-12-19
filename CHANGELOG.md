@@ -24,12 +24,13 @@ TombEngine releases are located in this repository (alongside with Tomb Editor):
 ### Lua API changes
 
 * Added `Moveable:Attach`, `Moveable:Detach`, `Moveable:IsAttached` and `Moveable:GetParent` to manage parenting via scripting.
-* Added optional `basisType` argument and `Objects.InteractionBasisType` enum to allow setting interaction type in `Lara:Interact`.
+* Added optional `type` argument and `Objects.InteractionType` enum to allow setting interaction type in `Lara:Interact`.
 * Fixed `Moveable:GetJointRotation` returning incorrect values.
 * Fixed `Collision.Ray` returning false intersections for objects with zero-sized bounding boxes.
 * Fixed `Objects.IsNameInUse` still reporting names of moveables destroyed before loading a savegame.
 * Fixed a bug caused by repeatedly opening the combine menu in the ring inventory module.
 * Fixed post-process, DOF and camera roll values not being saved in the ring inventory.
+* Renamed Objects.InteractionType to Objects.InteractionIcon for consistency.
 
 ## [Version 2.0.2]
 
