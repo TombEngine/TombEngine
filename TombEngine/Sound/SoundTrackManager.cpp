@@ -509,6 +509,13 @@ void SoundTrackManager::SetChannelFlags(const std::string& channelName, TrackFla
         return;
 
     channel->Flags = flags;
+
+    if (!BASS_ChannelIsActive(channel->Stream))
+        return;
+
+    bool loop = HasTrackFlag(channel->Flags, TrackFlags::Loop);
+    BASS_ChannelFlags(channel->Stream, loop ? BASS_SAMPLE_LOOP : 0, BASS_SAMPLE_LOOP);
+    ApplyBGMVolumes();
 }
 
 TrackFlags SoundTrackManager::GetChannelFlags(const std::string& channelName) const
@@ -526,7 +533,26 @@ void SoundTrackManager::SetChannelPreset(const std::string& channelName, TrackPr
     if (!channel)
         return;
 
+    bool presetChanged = (channel->Preset != preset);
+
     ConfigureFromPreset(*channel, preset);
+
+    if (!BASS_ChannelIsActive(channel->Stream))
+        return;
+
+    // Apply the loop flag to the currently playing stream.
+    bool loop = HasTrackFlag(channel->Flags, TrackFlags::Loop);
+    BASS_ChannelFlags(channel->Stream, loop ? BASS_SAMPLE_LOOP : 0, BASS_SAMPLE_LOOP);
+
+    // Re-apply the volume in case the channel became (or stopped being) a BGM channel and is now damped differently.
+    if (presetChanged)
+    {
+        float dampFactor = (channel->Preset == TrackPreset::BGM) ? GetDampFactor() : 1.0f;
+        float vol = ((float)_globalVolume / 100.0f) * channel->Volume * dampFactor;
+        BASS_ChannelSetAttribute(channel->Stream, BASS_ATTRIB_VOL, vol);
+    }
+
+    ApplyBGMVolumes();
 }
 
 TrackPreset SoundTrackManager::GetChannelPreset(const std::string& channelName) const

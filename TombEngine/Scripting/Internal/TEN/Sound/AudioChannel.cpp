@@ -406,6 +406,7 @@ namespace TEN::Scripting::Sound
             ScriptReserved_AudioChannelGetType, &AudioChannel::GetType,
 
             /// Set the playback type, re-applying its preset defaults (loop, fade, crossfade).
+            // If the channel is currently playing, the new type is applied to the playing stream immediately.
             // @function AudioChannel:SetType
             // @tparam Sound.SoundTrackType type New channel type.
             // @usage
