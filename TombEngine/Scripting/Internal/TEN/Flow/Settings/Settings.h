@@ -77,6 +77,7 @@ namespace TEN::Scripting
 		bool		ExplosionShockwave	= true;
 		float		WaterEffectStrength = 1.0f;
 		float		WaterEffectDepth	= BLOCK(3);
+		bool		BulletTraceEffect	= true;
 
 		static void Register(sol::table& parent);
 	};

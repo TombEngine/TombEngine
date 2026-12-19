@@ -24,6 +24,40 @@ constexpr auto MAX_PARTICLE_DYNAMICS = 8;
 constexpr auto CREATURE_GUNFLASH_COLOR = Vector4(0.5f, 0.25f, 0.05f, 1.0f);
 constexpr auto FLAME_HEAT_HAZE_SCALE = 2.5f;
 
+// Bullet tracer: a fast spark projectile (classic Particle, Lighten) + optional heat-distortion trail (Streamer).
+// Spark = visible bullet. Trail = distortion only (subtle, behind the spark).
+
+// Spark (bullet visual – classic Particle).
+constexpr float BULLET_SPARK_SIZE_START = 48.0f;  // Start size (sprite scale).
+constexpr float BULLET_SPARK_SIZE_END   = 44.0f;  // End size (shrinks).
+
+// Distance-based speed (raw xVel value, engine divides by >> 5).
+
+constexpr float BULLET_SPEED_MIN_DIST = BLOCK(2.0f);    // Close range.
+constexpr float BULLET_SPEED_MAX_DIST = BLOCK(20.0f);   // Far range.
+
+constexpr unsigned char BULLET_SPARK_R = 255, BULLET_SPARK_G = 217, BULLET_SPARK_B = 77;
+constexpr unsigned char BULLET_SPARK_DR = 179, BULLET_SPARK_DG = 64, BULLET_SPARK_DB = 5;
+
+// Trail (distortion).
+constexpr float BULLET_TRAIL_WIDTH  = 60.0f;      // Trail segment width (world units).
+constexpr int   BULLET_TRAIL_FRAMES = 4;          // Trail segment life (frames).
+
+// Shared.
+constexpr float BULLET_TRACER_ORIGIN_OFFSET = BLOCK(0.5f);   // Fixed muzzle offset (base).
+constexpr float BULLET_TRACER_SMOKE_ORIGIN_OFFSET = BLOCK(0.1f);
+constexpr float BULLET_TRACER_HAZE_ORIGIN_OFFSET = BLOCK(0.0f);
+constexpr int   BULLET_TRACER_MAX = 64;           // Active tracer slots.
+constexpr int   BULLET_TRACER_TRAVEL_FRAMES = 60; // Safety cap (frames).
+constexpr int   BULLET_TRACER_GROUP = 0x7F000000; // Streamer group key (distortion).
+constexpr int   BULLET_TRACER_HAZE_TAG_BASE = 0x00FF0000; // Distortion tag range.
+
+// Layer offsets (behind the bullet) and speed scales.
+constexpr float BULLET_SMOKE_OFFSET = BLOCK(0.15f);  // Smoke spawns behind bullet.
+constexpr float BULLET_DUST_OFFSET  = BLOCK(0.15f);  // Dust spawns behind smoke.
+constexpr float BULLET_SMOKE_SPEED_SCALE = 0.85f;    // Smoke moves slower than bullet.
+constexpr float BULLET_DUST_SPEED_SCALE  = 0.70f;    // Dust moves slower than smoke.
+
 extern int Wibble;
 
 enum SpriteEnumFlag
@@ -287,3 +321,6 @@ void UpdateWibble();
 
 void SpawnCreatureGunEffect(const ItemInfo& item, const CreatureMuzzleFlashInfo& muzzleFlash);
 void SpawnPlayerWaterSurfaceEffects(const ItemInfo& item, int waterHeight, int waterDepth);
+
+void TriggerBulletTracer(const GameVector& origin, const GameVector& target);
+void UpdateBulletTracers();
