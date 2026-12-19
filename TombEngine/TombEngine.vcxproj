@@ -293,9 +293,9 @@
     <ClInclude Include="Game\Animation\Commands.h" />
     <ClInclude Include="Game\collision\Los.h" />
     <ClInclude Include="Game\collision\Point.h" />
-    <ClInclude Include="Game\collision\Sphere.h" />
-    <ClInclude Include="Game\Debug\Debug.h" />
-    <ClInclude Include="Game\effects\Bubble.h" />
+    <ClInclude Include="Game\collision\sphere.h" />
+    <ClInclude Include="Game\debug\debug.h" />
+    <ClInclude Include="Game\effects\bubble.h" />
     <ClInclude Include="Game\effects\Decal.h" />
     <ClInclude Include="Game\effects\DisplaySprite.h" />
     <ClInclude Include="Game\effects\Light.h" />
@@ -346,10 +346,10 @@
     <ClInclude Include="Game\control\volume.h" />
     <ClInclude Include="Game\control\event.h" />
     <ClInclude Include="Game\effects\Blood.h" />
-    <ClInclude Include="Game\effects\Drip.h" />
+    <ClInclude Include="Game\effects\drip.h" />
     <ClInclude Include="Game\effects\Electricity.h" />
-    <ClInclude Include="Game\effects\Footprint.h" />
-    <ClInclude Include="Game\effects\Hair.h" />
+    <ClInclude Include="Game\effects\footprint.h" />
+    <ClInclude Include="Game\effects\hair.h" />
     <ClInclude Include="Game\effects\Ripple.h" />
     <ClInclude Include="Game\effects\Streamer.h" />
     <ClInclude Include="Game\effects\chaffFX.h" />
@@ -390,7 +390,7 @@
     <ClInclude Include="Game\Setup.h" />
     <ClInclude Include="Game\Sink.h" />
     <ClInclude Include="Game\collision\Interaction.h" />
-    <ClInclude Include="Game\Effects\LensFlareDebug.h" />
+    <ClInclude Include="Game\effects\LensFlareDebug.h" />
     <ClInclude Include="Game\Sky\SkyCloudDebug.h" />
     <ClInclude Include="Game\Sky\SkyCloudSystem.h" />
     <ClInclude Include="Game\Sky\SkySettings.h" />
@@ -460,7 +460,7 @@
     <ClInclude Include="Objects\Generic\Switches\switch.h" />
     <ClInclude Include="Objects\Generic\Switches\turn_switch.h" />
     <ClInclude Include="Objects\Generic\Switches\underwater_switch.h" />
-    <ClInclude Include="Objects\Generic\Traps\CrumblingPlatform.h" />
+    <ClInclude Include="Objects\Generic\Traps\crumblingPlatform.h" />
     <ClInclude Include="Objects\Generic\Traps\dart_emitter.h" />
     <ClInclude Include="Objects\Generic\Traps\falling_block.h" />
     <ClInclude Include="Objects\Generic\generic_objects.h" />
@@ -546,7 +546,7 @@
     <ClInclude Include="Objects\TR3\Entity\tr3_trex.h" />
     <ClInclude Include="Objects\TR3\Entity\tr3_tribesman.h" />
     <ClInclude Include="Objects\TR3\Entity\Winston.h" />
-    <ClInclude Include="Objects\TR3\Object\Corpse.h" />
+    <ClInclude Include="Objects\TR3\Object\corpse.h" />
     <ClInclude Include="Objects\TR3\Object\Fusebox.h" />
     <ClInclude Include="Objects\TR3\Trap\DrillBit.h" />
     <ClInclude Include="Objects\TR3\Trap\ElectricCleaner.h" />
@@ -911,7 +911,7 @@
     <ClInclude Include="resource.h" />
     <ClInclude Include="targetver.h" />
     <ClInclude Include="Types.h" />
-    <ClInclude Include="Version.h" />
+    <ClInclude Include="version.h" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="framework.cpp">
@@ -933,7 +933,7 @@
     <ClCompile Include="Game\collision\floordata.cpp" />
     <ClCompile Include="Game\collision\Los.cpp" />
     <ClCompile Include="Game\collision\Point.cpp" />
-    <ClCompile Include="Game\collision\Sphere.cpp" />
+    <ClCompile Include="Game\collision\sphere.cpp" />
     <ClCompile Include="Game\control\box.cpp" />
     <ClCompile Include="Game\control\control.cpp" />
     <ClCompile Include="Game\control\flipeffect.cpp" />
@@ -941,19 +941,19 @@
     <ClCompile Include="Game\control\lot.cpp" />
     <ClCompile Include="Game\control\trigger.cpp" />
     <ClCompile Include="Game\control\volume.cpp" />
-    <ClCompile Include="Game\Debug\Debug.cpp" />
+    <ClCompile Include="Game\debug\debug.cpp" />
     <ClCompile Include="Game\effects\Blood.cpp" />
-    <ClCompile Include="Game\effects\Bubble.cpp" />
+    <ClCompile Include="Game\effects\bubble.cpp" />
     <ClCompile Include="Game\effects\chaffFX.cpp" />
     <ClCompile Include="Game\effects\debris.cpp" />
     <ClCompile Include="Game\effects\Decal.cpp" />
     <ClCompile Include="Game\effects\DisplaySprite.cpp" />
-    <ClCompile Include="Game\effects\Drip.cpp" />
+    <ClCompile Include="Game\effects\drip.cpp" />
     <ClCompile Include="Game\effects\effects.cpp" />
     <ClCompile Include="Game\effects\Electricity.cpp" />
     <ClCompile Include="Game\effects\explosion.cpp" />
-    <ClCompile Include="Game\effects\Footprint.cpp" />
-    <ClCompile Include="Game\effects\Hair.cpp" />
+    <ClCompile Include="Game\effects\footprint.cpp" />
+    <ClCompile Include="Game\effects\hair.cpp" />
     <ClCompile Include="Game\effects\item_fx.cpp" />
     <ClCompile Include="Game\effects\Light.cpp" />
     <ClCompile Include="Game\effects\Ripple.cpp" />
@@ -1017,7 +1017,7 @@
     <ClCompile Include="Game\savegame.cpp" />
     <ClCompile Include="Game\Setup.cpp" />
     <ClCompile Include="Game\collision\Interaction.cpp" />
-    <ClCompile Include="Game\Effects\LensFlareDebug.cpp" />
+    <ClCompile Include="Game\effects\LensFlareDebug.cpp" />
     <ClCompile Include="Game\Sky\SkyCloudDebug.cpp" />
     <ClCompile Include="Game\Sky\SkyCloudSystem.cpp" />
     <ClCompile Include="Game\Sky\SkySettings.cpp" />
@@ -1088,7 +1088,7 @@
     <ClCompile Include="Objects\Generic\Switches\switch.cpp" />
     <ClCompile Include="Objects\Generic\Switches\turn_switch.cpp" />
     <ClCompile Include="Objects\Generic\Switches\underwater_switch.cpp" />
-    <ClCompile Include="Objects\Generic\Traps\CrumblingPlatform.cpp" />
+    <ClCompile Include="Objects\Generic\Traps\crumblingPlatform.cpp" />
     <ClCompile Include="Objects\Generic\Traps\dart_emitter.cpp" />
     <ClCompile Include="Objects\Generic\Traps\falling_block.cpp" />
     <ClCompile Include="Objects\Generic\Doors\breakable_wall.cpp" />
@@ -1490,7 +1490,7 @@
   <ItemGroup>
     <None Include="Objects\Generic\Switches\rail_switch.h" />
     <None Include="Resources\crashmsg.exe" />
-    <None Include="Resources\Title.bin" />
+    <None Include="Resources\title.bin" />
     <None Include="RuleSet.ruleset" />
     <None Include="Scripting\Internal\TEN\Properties\PropertySystem.md" />
   </ItemGroup>
@@ -1498,7 +1498,7 @@
     <ResourceCompile Include="Resources.rc" />
   </ItemGroup>
   <ItemGroup>
-    <Image Include="Resources\Ten.ico" />
+    <Image Include="Resources\ten.ico" />
   </ItemGroup>
   <ItemGroup>
     <None Include="Shaders\AtmosphericSky.hlsl" />
