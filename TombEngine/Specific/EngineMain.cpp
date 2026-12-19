@@ -453,7 +453,7 @@ int main(int argc, char* argv[])
 	}
 
 	// Construct asset directory.
-	GameDirectory = ConstructAssetDirectory(gameDir);
+	GameDirectory = ConstructAssetDirectory(gameDir, g_Platform->GetBinaryPath(false));
 
 	// Initialize logging as early as possible so any later failure is captured.
 	InitTENLog(GameDirectory);

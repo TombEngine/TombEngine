@@ -8,7 +8,8 @@ namespace TEN::Utils
 	
 	// String utilities
 
-	std::string ConstructAssetDirectory(std::string customDirectory);
+	std::string ConstructAssetDirectory(std::string customDirectory, std::string binaryDirectory);
+	std::string ToForwardSlashes(std::string path);
 	std::string ReplaceNewLineSymbols(const std::string& string);
 
 	std::string  ToUpper(std::string string);

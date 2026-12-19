@@ -115,74 +115,75 @@ namespace TEN::Utils
 		return (float)bytes / (1024.0f * 1024.0f);
 	}
 
-	std::string ConstructAssetDirectory(std::string customDirectory)
+	std::string ToForwardSlashes(std::string path)
 	{
-		static const int searchDepth = 2;
-		static const std::string upDir = "../";
-		static const std::string testPath = "Scripts/Gameflow.lua";
+		std::replace(path.begin(), path.end(), '\\', '/');
+		return path;
+	}
 
+	// Looks for the folder holding Scripts/Gameflow.lua in the custom directory and then in the base directory itself,
+	// each also up to two levels above. An absolute custom directory is only looked at as given.
+	static std::optional<std::string> FindAssetDirectory(const std::string& baseDirectory, const std::string& customDirectory)
+	{
+		constexpr auto SEARCH_DEPTH = 2;
+		constexpr auto TEST_PATH = "Scripts/Gameflow.lua";
+
+		bool isCustomAbsolute = std::filesystem::path(customDirectory).is_absolute();
+		for (int useCustomDirectory = 1; useCustomDirectory >= 0; useCustomDirectory--)
+		{
+			if (useCustomDirectory && customDirectory.empty())
+				continue;
+
+			bool isAbsolute = (useCustomDirectory && isCustomAbsolute);
+			for (int depth = 0; depth <= (isAbsolute ? 0 : SEARCH_DEPTH); depth++)
+			{
+				auto result = isAbsolute ? std::string{} : baseDirectory;
+				for (int level = 0; level < depth; level++)
+					result += "../";
+
+				if (useCustomDirectory)
+					result += customDirectory;
+
+				if (std::filesystem::is_regular_file(result + TEST_PATH))
+					return result;
+			}
+		}
+
+		return std::nullopt;
+	}
+
+	// Searches from the working directory first, then from the folder of the executable, so the game also starts when
+	// it is launched from another folder.
+	std::string ConstructAssetDirectory(std::string customDirectory, std::string binaryDirectory)
+	{
 		if (!customDirectory.empty())
 		{
-			// Replace all backslashes with forward slashes.
-			std::replace(customDirectory.begin(), customDirectory.end(), '\\', '/');
-
-			// Add trailing slash if missing.
+			customDirectory = ToForwardSlashes(customDirectory);
 			if (customDirectory.back() != '/')
 				customDirectory += '/';
 		}
 
-		// Wrap directory depth searching into try-catch block to avoid crashes if we get too
-		// shallow directory level (e.g. if user have placed executable in a disk root folder).
+		if (!binaryDirectory.empty())
+		{
+			binaryDirectory = ToForwardSlashes(binaryDirectory);
+			if (binaryDirectory.back() != '/')
+				binaryDirectory += '/';
+		}
 
+		// Filesystem queries may throw on malformed or inaccessible paths.
 		try
 		{
-			// First, search custom directory, if exists, only then try own (empty) subdirectory.
+			auto result = FindAssetDirectory(std::string{}, customDirectory);
+			if (!result.has_value() && !binaryDirectory.empty())
+				result = FindAssetDirectory(binaryDirectory, customDirectory);
 
-			for (int useCustomSubdirectory = 1; useCustomSubdirectory >= 0; useCustomSubdirectory--)
-			{
-				// Quickly exit if no custom directory specified.
-
-				if (useCustomSubdirectory && customDirectory.empty())
-					continue;
-
-				for (int depth = 0; depth < searchDepth + 1; depth++)
-				{
-					auto result = useCustomSubdirectory ? customDirectory : std::string{};
-					bool isAbsolute = useCustomSubdirectory && std::filesystem::path(result).is_absolute();
-
-					if (isAbsolute)
-					{
-						// Custom directory may be specified as absolute. In such case, it makes no sense
-						// to search for assets on extra depth levels, since user never would expect that.
-
-						if (depth > 0)
-							break;
-					}
-					else
-					{
-						// Add upward directory levels, according to current depth.
-
-						for (int level = 0; level < depth; level++)
-							result = upDir + result;
-					}
-
-					// Look if provided test path / file exists in current folder. If it is,
-					// it means this is a valid asset folder.
-
-					auto testDir = result + (useCustomSubdirectory ? "/" : "") + testPath;
-					if (std::filesystem::is_regular_file(testDir))
-						return result;
-				}
-			}
+			// Use the working directory if no assets were found.
+			return result.value_or(std::string{});
 		}
-		catch (std::exception ex)
+		catch (const std::exception&)
 		{
-			// Use .EXE path if any error is encountered.
 			return std::string{};
 		}
-
-		// Use .EXE path if no any assets were found.
-		return std::string{};
 	}
 
 	std::string ToUpper(std::string string)
