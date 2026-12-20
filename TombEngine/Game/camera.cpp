@@ -561,7 +561,7 @@ void RefreshFixedCamera(short camNumber)
 
 void ChaseCamera(ItemInfo* item)
 {
-	// Remastered controls: chase camera held at the player's orbit angle. -- divezzi, 08.10.26
+	// Modern controls: chase camera held at the player's orbit angle. -- divezzi, 08.10.26
 	if (ModernControls::IsOrbitCameraEnabled())
 	{
 		ModernControls::OrbitCamera(*item);
@@ -675,7 +675,7 @@ void ChaseCamera(ItemInfo* item)
 
 void UpdateCameraElevation()
 {
-	// Remastered controls: right stick and mouse orbit replace DoThumbstickCamera(). -- divezzi, 08.10.26
+	// Modern controls: right stick and mouse orbit replace DoThumbstickCamera(). -- divezzi, 08.10.26
 	if (ModernControls::IsOrbitCameraEnabled())
 	{
 		ModernControls::UpdateCameraOrient();
@@ -706,7 +706,7 @@ void CombatCamera(ItemInfo* item)
 	Camera.target.x = item->Pose.Position.x;
 	Camera.target.z = item->Pose.Position.z;
 
-	// Remastered controls fix: without it, a blocked camera swings to a fixed side and the stick no longer matches the view. -- divezzi, 29.10.26
+	// Modern controls fix: without it, a blocked camera swings to a fixed side and the stick no longer matches the view. -- divezzi, 29.10.26
 	if (ModernControls::IsOrbitCameraEnabled())
 	{
 		Camera.targetDistance = BLOCK(1.5f);
@@ -1663,7 +1663,7 @@ void UpdateCamera()
 		CalculateCamera(LaraCollision);
 	}
 
-	// Remastered controls: updates the camera frame the stick is read in, also during flybys. -- divezzi, 10.10.26
+	// Modern controls: updates the camera frame the stick is read in, also during flybys. -- divezzi, 10.10.26
 	if (LaraItem != nullptr)
 		ModernControls::UpdatePlayerRefCameraOrient(*LaraItem);
 

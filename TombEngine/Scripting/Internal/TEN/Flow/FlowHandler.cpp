@@ -219,12 +219,12 @@ custom menu creation, photo mode or time freeze.
 /***
 Get the control mode in use.
 This is the mode set by the gameflow or a script, or else the player's choice: `Flow.ControlMode.CLASSIC` (1) or
-`Flow.ControlMode.REMASTERED` (2), never `Flow.ControlMode.DEFAULT` (0).
+`Flow.ControlMode.MODERN` (2), never `Flow.ControlMode.DEFAULT` (0).
 @function GetControlMode
 @treturn Flow.ControlMode Control mode in use.
 @usage
-if TEN.Flow.GetControlMode() == TEN.Flow.ControlMode.REMASTERED then
-	print("Remastered controls are in use.")
+if TEN.Flow.GetControlMode() == TEN.Flow.ControlMode.MODERN then
+	print("Modern controls are in use.")
 end
 */
 	tableFlow.set_function(ScriptReserved_GetControlMode, &FlowHandler::GetControlMode, this);
@@ -668,7 +668,7 @@ void FlowHandler::SetFreezeMode(FreezeMode mode)
 
 ScriptControlMode FlowHandler::GetControlMode()
 {
-	return (g_Configuration.IsUsingRemasteredControls() ? ScriptControlMode::Remastered : ScriptControlMode::Classic);
+	return (g_Configuration.IsUsingModernControls() ? ScriptControlMode::Modern : ScriptControlMode::Classic);
 }
 
 void FlowHandler::SetControlMode(ScriptControlMode controlMode)

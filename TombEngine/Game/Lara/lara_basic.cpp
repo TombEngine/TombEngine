@@ -360,7 +360,7 @@ void lara_col_run_forward(ItemInfo* item, CollisionInfo* coll)
 		return;
 	}
 
-	// Remastered controls: a run off a ledge with the grab button held turns into a reach back to the ledge. -- divezzi, 11.10.26
+	// Modern controls: a run off a ledge with the grab button held turns into a reach back to the ledge. -- divezzi, 11.10.26
 	if (ModernControls::TestSafetyGrab(*item, *coll))
 		return;
 
@@ -908,8 +908,8 @@ void lara_as_turn_slow(ItemInfo* item, CollisionInfo* coll)
 		return;
 	}
 
-	// Remastered controls: with weapons ready the slow turn goes straight to the fast turn. -- divezzi, 12.10.26
-	bool isArmedFastTurn = (g_Configuration.IsUsingRemasteredControls() &&
+	// Modern controls: with weapons ready the slow turn goes straight to the fast turn. -- divezzi, 12.10.26
+	bool isArmedFastTurn = (g_Configuration.IsUsingModernControls() &&
 							player.Control.HandStatus == HandStatus::WeaponReady &&
 							player.Control.Weapon.GunType != LaraWeaponType::Torch &&
 							!isWading);
@@ -1725,9 +1725,9 @@ void lara_as_sprint(ItemInfo* item, CollisionInfo* coll)
 	if (IsHeld(In::Left) || IsHeld(In::Right))
 	{
 		ModulateLaraTurnRateY(item, LARA_TURN_RATE_ACCEL, 0, LARA_SLOW_TURN_RATE_MAX);
-		// Remastered controls: the sprint lean limit is larger under Remastered controls. -- divezzi, 10.10.26
+		// Modern controls: the sprint lean limit is larger under Modern controls. -- divezzi, 10.10.26
 		HandlePlayerLean(item, coll, LARA_LEAN_RATE,
-						 g_Configuration.IsUsingRemasteredControls() ? ModernControls::SPRINT_LEAN_CLAMP : LARA_LEAN_MAX);
+						 g_Configuration.IsUsingModernControls() ? ModernControls::SPRINT_LEAN_CLAMP : LARA_LEAN_MAX);
 	}
 
 	if (IsHeld(In::Jump) || player.Control.IsRunJumpQueued)
@@ -1755,8 +1755,8 @@ void lara_as_sprint(ItemInfo* item, CollisionInfo* coll)
 
 	if (IsHeld(In::Forward))
 	{
-		// Remastered controls: no vault from a sprint. -- divezzi, 11.10.26
-		if (IsHeld(In::Action) && !g_Configuration.IsUsingRemasteredControls() && CanVaultFromSprint(*item, *coll))
+		// Modern controls: no vault from a sprint. -- divezzi, 11.10.26
+		if (IsHeld(In::Action) && !g_Configuration.IsUsingModernControls() && CanVaultFromSprint(*item, *coll))
 		{
 			auto vaultContext = TestLaraVault(item, coll);
 			if (vaultContext.has_value())

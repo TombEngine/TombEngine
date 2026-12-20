@@ -21,8 +21,8 @@ namespace TEN::Scripting
 		// @mem CLASSIC
 		{ "CLASSIC", ScriptControlMode::Classic },
 
-		/// 2: Remastered control mode.
-		// @mem REMASTERED
-		{ "REMASTERED", ScriptControlMode::Remastered }
+		/// 2: Modern control mode.
+		// @mem MODERN
+		{ "MODERN", ScriptControlMode::Modern }
 	};
 }

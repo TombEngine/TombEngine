@@ -335,7 +335,7 @@ void LaraObject::SetWeaponType(LaraWeaponType weaponType, sol::optional<bool> ac
 			if (weaponInHands)
 				TENLog("SetWeaponType: can't switch weapon without activation because another weapon is drawn.", LogLevel::Warning, LogConfig::All);
 
-			// Remastered controls: the drawn weapon stays out until the player holds Draw. -- divezzi, 12.10.26
+			// Modern controls: the drawn weapon stays out until the player holds Draw. -- divezzi, 12.10.26
 			if (activate.value_or(false))
 				ModernControls::SetDrawToggle(*_moveable);
 

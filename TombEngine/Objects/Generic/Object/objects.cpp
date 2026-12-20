@@ -114,8 +114,8 @@ void TightropeCollision(short itemNumber, ItemInfo* laraItem, CollisionInfo* col
 				laraInfo->Control.Tightrope.TightropeItem = itemNumber;
 				laraInfo->Control.Tightrope.TimeOnTightrope = 0;
 
-				// Remastered controls: each tightrope starts with the turn latch released. -- divezzi, 11.10.26
-				if (g_Configuration.IsUsingRemasteredControls())
+				// Modern controls: each tightrope starts with the turn latch released. -- divezzi, 11.10.26
+				if (g_Configuration.IsUsingModernControls())
 					laraInfo->Control.Modern.IsTightropeTurnLatched = false;
 			}
 			else

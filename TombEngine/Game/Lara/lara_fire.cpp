@@ -607,8 +607,8 @@ void HandleWeapon(ItemInfo& laraItem)
 		return;
 	}
 
-	// Remastered controls: a script draw toggle ends once Draw is held or the weapons are put away. -- divezzi, 12.10.26
-	if (g_Configuration.IsUsingRemasteredControls())
+	// Modern controls: a script draw toggle ends once Draw is held or the weapons are put away. -- divezzi, 12.10.26
+	if (g_Configuration.IsUsingModernControls())
 		ModernControls::UpdateDrawToggle(player);
 
 	if (laraItem.HitPoints <= 0)
@@ -620,8 +620,8 @@ void HandleWeapon(ItemInfo& laraItem)
 		// Draw weapon.
 		if (IsHeld(In::Draw))
 		{
-			// Remastered controls fix: without this, a weapon chosen while Draw is held is dropped and the last weapon is drawn again. -- divezzi, 12.10.26
-			bool isSelectionPending = (g_Configuration.IsUsingRemasteredControls() &&
+			// Modern controls fix: without this, a weapon chosen while Draw is held is dropped and the last weapon is drawn again. -- divezzi, 12.10.26
+			bool isSelectionPending = (g_Configuration.IsUsingModernControls() &&
 									   player.Control.Weapon.RequestGunType != player.Control.Weapon.GunType);
 
 			// No weapon; no actions.
@@ -644,8 +644,8 @@ void HandleWeapon(ItemInfo& laraItem)
 			}
 		}
 
-		// Remastered controls: a weapon chosen while Draw is not held is only selected, and Draw brings it out. -- divezzi, 12.10.26
-		bool isSelectOnly = (g_Configuration.IsUsingRemasteredControls() && !ModernControls::IsDrawHeld(player) &&
+		// Modern controls: a weapon chosen while Draw is not held is only selected, and Draw brings it out. -- divezzi, 12.10.26
+		bool isSelectOnly = (g_Configuration.IsUsingModernControls() && !ModernControls::IsDrawHeld(player) &&
 							 player.Control.Weapon.RequestGunType != LaraWeaponType::Flare &&
 							 player.Control.Weapon.RequestGunType != LaraWeaponType::None);
 
@@ -693,15 +693,15 @@ void HandleWeapon(ItemInfo& laraItem)
 					player.Control.Weapon.RequestGunType = LaraWeaponType::Flare;
 				}
 
-				// Remastered controls: the holsters show a weapon as soon as it is selected. -- divezzi, 12.10.26
-				if (g_Configuration.IsUsingRemasteredControls())
+				// Modern controls: the holsters show a weapon as soon as it is selected. -- divezzi, 12.10.26
+				if (g_Configuration.IsUsingModernControls())
 					ModernControls::SetHolsters(player, player.Control.Weapon.LastGunType);
 			}
 		}
 	}
 	else if (player.Control.HandStatus == HandStatus::WeaponReady)
 	{
-		// Remastered controls: weapons stay drawn while Draw is held and are holstered on release. -- divezzi, 12.10.26
+		// Modern controls: weapons stay drawn while Draw is held and are holstered on release. -- divezzi, 12.10.26
 		if (ModernControls::IsHolsterRequested(player) ||
 			player.Control.Weapon.RequestGunType != player.Control.Weapon.GunType)
 		{

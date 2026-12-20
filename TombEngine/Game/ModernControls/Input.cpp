@@ -6,7 +6,7 @@
 
 namespace TEN::Input::ModernControls
 {
-	// Remastered controls: actions cleared or pushed this frame by scripts or ClearAllActions(). -- divezzi, 09.10.26
+	// Modern controls: actions cleared or pushed this frame by scripts or ClearAllActions(). -- divezzi, 09.10.26
 	static auto ClearedActions = std::array<bool, (int)ActionID::Count>{};
 	static auto PushedActions  = std::array<bool, (int)ActionID::Count>{};
 
@@ -61,10 +61,10 @@ namespace TEN::Input::ModernControls
 	}
 
 	// Records a cleared action. A cleared direction also zeroes its half of the move axis,
-	// which Remastered movement steers from.
+	// which Modern movement steers from.
 	void RecordClearedAction(ActionID actionID)
 	{
-		if (!g_Configuration.IsUsingRemasteredControls())
+		if (!g_Configuration.IsUsingModernControls())
 			return;
 
 		ClearedActions[(int)actionID] = true;
@@ -95,7 +95,7 @@ namespace TEN::Input::ModernControls
 
 	void RecordPushedAction(ActionID actionID)
 	{
-		if (g_Configuration.IsUsingRemasteredControls())
+		if (g_Configuration.IsUsingModernControls())
 			PushedActions[(int)actionID] = true;
 	}
 
@@ -108,7 +108,7 @@ namespace TEN::Input::ModernControls
 	// General action that a vehicle direction reads while it has no key of its own.
 	ActionID GetFollowActionID(ActionID actionID)
 	{
-		if (!g_Configuration.IsUsingRemasteredControls())
+		if (!g_Configuration.IsUsingModernControls())
 			return actionID;
 
 		switch (actionID)
@@ -134,7 +134,7 @@ namespace TEN::Input::ModernControls
 	// and Left and Right read the vehicle steering keys while the player is in a vehicle.
 	ActionID GetKeyActionID(ActionID actionID)
 	{
-		if (!g_Configuration.IsUsingRemasteredControls())
+		if (!g_Configuration.IsUsingModernControls())
 			return actionID;
 
 		switch (actionID)
@@ -163,11 +163,11 @@ namespace TEN::Input::ModernControls
 			actionID : GetFollowActionID(actionID);
 	}
 
-	// Same as GetBoundKeyID(), but under Remastered controls skips default bindings overridden by custom ones.
+	// Same as GetBoundKeyID(), but under Modern controls skips default bindings overridden by custom ones.
 	int GetBoundKeyID(BindingProfileID profileID, ActionID actionID)
 	{
 		bool isDefaultProfile = (profileID == BindingProfileID::Default || profileID == BindingProfileID::DefaultGamepad);
-		if (g_Configuration.IsUsingRemasteredControls() && isDefaultProfile && g_Bindings.TestConflict(actionID, profileID))
+		if (g_Configuration.IsUsingModernControls() && isDefaultProfile && g_Bindings.TestConflict(actionID, profileID))
 			return KEY_UNASSIGNED;
 
 		return g_Bindings.GetBoundKeyID(profileID, actionID);
@@ -176,7 +176,7 @@ namespace TEN::Input::ModernControls
 	// Touchpad on PS4 and PS5 pads, back button (View) on all others.
 	void UpdateShortcuts(SDL_Gamepad* gamepad)
 	{
-		if (!g_Configuration.IsUsingRemasteredControls())
+		if (!g_Configuration.IsUsingModernControls())
 		{
 			PrevDownShortcutKeys.clear();
 			OwnedShortcutKeys.clear();
@@ -203,7 +203,7 @@ namespace TEN::Input::ModernControls
 			IsShortcutUsed = false;
 
 		auto downKeys = std::unordered_set<int>{};
-		for (const auto& [actionID, keyID] : DEFAULT_GAMEPAD_REMASTERED_SHORTCUT_BINDING_PROFILE)
+		for (const auto& [actionID, keyID] : DEFAULT_GAMEPAD_MODERN_SHORTCUT_BINDING_PROFILE)
 		{
 			if (KeyMap[keyID] == 0.0f)
 			{
@@ -234,7 +234,7 @@ namespace TEN::Input::ModernControls
 	// A key action, after shortcut hiding and the D-pad and shortcut fallbacks.
 	int ResolveKeyID(ActionID actionID, int keyID)
 	{
-		if (!g_Configuration.IsUsingRemasteredControls())
+		if (!g_Configuration.IsUsingModernControls())
 			return keyID;
 
 		// Owned shortcut buttons and the modifier button are hidden from their normal actions. Raw events are not.
@@ -282,8 +282,8 @@ namespace TEN::Input::ModernControls
 		// Modifier button plus shortcut button triggers a quick action.
 		if (keyID == KEY_UNASSIGNED)
 		{
-			auto it = DEFAULT_GAMEPAD_REMASTERED_SHORTCUT_BINDING_PROFILE.find(actionID);
-			if (it != DEFAULT_GAMEPAD_REMASTERED_SHORTCUT_BINDING_PROFILE.end() && OwnedShortcutKeys.count(it->second) != 0)
+			auto it = DEFAULT_GAMEPAD_MODERN_SHORTCUT_BINDING_PROFILE.find(actionID);
+			if (it != DEFAULT_GAMEPAD_MODERN_SHORTCUT_BINDING_PROFILE.end() && OwnedShortcutKeys.count(it->second) != 0)
 				keyID = it->second;
 		}
 
@@ -293,7 +293,7 @@ namespace TEN::Input::ModernControls
 	// Without it, Right Ctrl no longer confirms in menus, since Action is on E.
 	float ResolveActionValue(ActionID actionID, float value)
 	{
-		if (actionID == In::Select && g_Configuration.IsUsingRemasteredControls())
+		if (actionID == In::Select && g_Configuration.IsUsingModernControls())
 			value = std::max(value, KeyMap[SDL_SCANCODE_RCTRL]);
 
 		return value;
@@ -324,12 +324,12 @@ namespace TEN::Input::ModernControls
 
 	BindingProfileID GetStickProfileID()
 	{
-		return g_Configuration.IsUsingRemasteredControls() ? BindingProfileID::CustomGamepad : BindingProfileID::Custom;
+		return g_Configuration.IsUsingModernControls() ? BindingProfileID::CustomGamepad : BindingProfileID::Custom;
 	}
 
 	void SetDPadAxisValues(int keyID)
 	{
-		if (!g_Configuration.IsUsingRemasteredControls() || IsKeyBound(keyID))
+		if (!g_Configuration.IsUsingModernControls() || IsKeyBound(keyID))
 			return;
 
 		switch (keyID)
@@ -381,7 +381,7 @@ namespace TEN::Input::ModernControls
 
 	void UpdateBindingConflicts()
 	{
-		if (!g_Configuration.IsUsingRemasteredControls())
+		if (!g_Configuration.IsUsingModernControls())
 			return;
 
 		for (const auto& actionIDGroup : ACTION_ID_GROUPS)
@@ -412,7 +412,7 @@ namespace TEN::Input::ModernControls
 	// A vehicle binding equal to its general action's binding goes back to following it.
 	void NormalizeVehicleBindings()
 	{
-		if (!g_Configuration.IsUsingRemasteredControls())
+		if (!g_Configuration.IsUsingModernControls())
 			return;
 
 		for (auto profileID : { BindingProfileID::Custom, BindingProfileID::CustomGamepad })
@@ -426,7 +426,7 @@ namespace TEN::Input::ModernControls
 		}
 	}
 
-	// Restores both Remastered profiles instead of swapping one profile per device.
+	// Restores both Modern profiles instead of swapping one profile per device.
 	bool RestoreDefaultBindings(DefaultBindingType bindingType, bool force, bool hasGamepad, bool gamepadHasRumble)
 	{
 		bool isGamepad = (bindingType == DefaultBindingType::Gamepad);
@@ -446,10 +446,10 @@ namespace TEN::Input::ModernControls
 		}
 		else
 		{
-			g_Configuration.RemasteredBindings = DEFAULT_KEYBOARD_MOUSE_REMASTERED_BINDING_PROFILE;
-			g_Configuration.RemasteredGamepadBindings = DEFAULT_GAMEPAD_REMASTERED_BINDING_PROFILE;
-			g_Bindings.SetBindingProfile(BindingProfileID::Custom, g_Configuration.RemasteredBindings);
-			g_Bindings.SetBindingProfile(BindingProfileID::CustomGamepad, g_Configuration.RemasteredGamepadBindings);
+			g_Configuration.ModernBindings = DEFAULT_KEYBOARD_MOUSE_MODERN_BINDING_PROFILE;
+			g_Configuration.ModernGamepadBindings = DEFAULT_GAMEPAD_MODERN_BINDING_PROFILE;
+			g_Bindings.SetBindingProfile(BindingProfileID::Custom, g_Configuration.ModernBindings);
+			g_Bindings.SetBindingProfile(BindingProfileID::CustomGamepad, g_Configuration.ModernGamepadBindings);
 		}
 
 		g_Configuration.EnableRumble = isGamepad && gamepadHasRumble;
@@ -459,16 +459,16 @@ namespace TEN::Input::ModernControls
 
 	void RefreshBindingsForControlMode()
 	{
-		if (g_Configuration.IsUsingRemasteredControls())
+		if (g_Configuration.IsUsingModernControls())
 		{
-			const auto& bindings = g_Configuration.RemasteredBindings.empty() ?
-				DEFAULT_KEYBOARD_MOUSE_REMASTERED_BINDING_PROFILE : g_Configuration.RemasteredBindings;
-			const auto& gamepadBindings = g_Configuration.RemasteredGamepadBindings.empty() ?
-				DEFAULT_GAMEPAD_REMASTERED_BINDING_PROFILE : g_Configuration.RemasteredGamepadBindings;
+			const auto& bindings = g_Configuration.ModernBindings.empty() ?
+				DEFAULT_KEYBOARD_MOUSE_MODERN_BINDING_PROFILE : g_Configuration.ModernBindings;
+			const auto& gamepadBindings = g_Configuration.ModernGamepadBindings.empty() ?
+				DEFAULT_GAMEPAD_MODERN_BINDING_PROFILE : g_Configuration.ModernGamepadBindings;
 
-			g_Bindings.SetBindingProfile(BindingProfileID::Default, DEFAULT_KEYBOARD_MOUSE_REMASTERED_BINDING_PROFILE);
+			g_Bindings.SetBindingProfile(BindingProfileID::Default, DEFAULT_KEYBOARD_MOUSE_MODERN_BINDING_PROFILE);
 			g_Bindings.SetBindingProfile(BindingProfileID::Custom, bindings);
-			g_Bindings.SetBindingProfile(BindingProfileID::DefaultGamepad, DEFAULT_GAMEPAD_REMASTERED_BINDING_PROFILE);
+			g_Bindings.SetBindingProfile(BindingProfileID::DefaultGamepad, DEFAULT_GAMEPAD_MODERN_BINDING_PROFILE);
 			g_Bindings.SetBindingProfile(BindingProfileID::CustomGamepad, gamepadBindings);
 			NormalizeVehicleBindings();
 		}

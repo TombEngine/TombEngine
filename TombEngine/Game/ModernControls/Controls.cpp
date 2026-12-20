@@ -29,7 +29,7 @@ using namespace TEN::SpotCam;
 
 namespace TEN::Input::ModernControls
 {
-	// Remastered controls: input rewrite and heading solver for camera-relative movement. -- divezzi, 10.10.26
+	// Modern controls: input rewrite and heading solver for camera-relative movement. -- divezzi, 10.10.26
 
 	enum class InputScope
 	{
@@ -66,12 +66,12 @@ namespace TEN::Input::ModernControls
 		{ In::Action, Action(In::Action) }
 	};
 
-	// Grab and weapon button: Fire under Remastered controls, Action under Classic controls.
+	// Grab and weapon button: Fire under Modern controls, Action under Classic controls.
 	// A script clear of Action holds it off, and a script push of Action presses it.
 	// After Roll lets go of a grip, Fire is ignored until it is released.
 	bool IsGrabHeld()
 	{
-		if (!g_Configuration.IsUsingRemasteredControls())
+		if (!g_Configuration.IsUsingModernControls())
 			return IsHeld(In::Action);
 
 		if (IsCleared(In::Action))
@@ -88,11 +88,11 @@ namespace TEN::Input::ModernControls
 		return (LaraItem != nullptr && GetLaraInfo(*LaraItem).Context.Vehicle != NO_VALUE);
 	}
 
-	// Vehicle gun button: its own action under Remastered controls, where Accelerate and Fire share the gamepad's right trigger.
+	// Vehicle gun button: its own action under Modern controls, where Accelerate and Fire share the gamepad's right trigger.
 	// Fire under Classic controls. A script clear of Fire holds it off, and a script push of Fire presses it.
 	bool IsVehicleFireHeld()
 	{
-		if (!g_Configuration.IsUsingRemasteredControls())
+		if (!g_Configuration.IsUsingModernControls())
 			return IsHeld(In::Fire);
 
 		if (IsCleared(In::Fire))
@@ -106,10 +106,10 @@ namespace TEN::Input::ModernControls
 
 	static bool IsKeyboardInput()
 	{
-		return (g_Configuration.IsUsingRemasteredControls() && GetLastInputDevice() != InputDevice::Gamepad);
+		return (g_Configuration.IsUsingModernControls() && GetLastInputDevice() != InputDevice::Gamepad);
 	}
 
-	// UPV throttle: Accelerate, or Action with keyboard and mouse under Remastered controls.
+	// UPV throttle: Accelerate, or Action with keyboard and mouse under Modern controls.
 	bool IsUnderwaterVehicleAccelerateHeld()
 	{
 		if (!IsKeyboardInput())
@@ -124,7 +124,7 @@ namespace TEN::Input::ModernControls
 		return IsHeld(In::Action);
 	}
 
-	// UPV harpoon: the vehicle gun button, or Fire with keyboard and mouse under Remastered controls.
+	// UPV harpoon: the vehicle gun button, or Fire with keyboard and mouse under Modern controls.
 	bool IsUnderwaterVehicleFireHeld()
 	{
 		if (!IsKeyboardInput())
@@ -133,11 +133,11 @@ namespace TEN::Input::ModernControls
 		return IsHeld(In::Fire);
 	}
 
-	// Surface dive in a vehicle: Forward under Classic controls; under Remastered controls, the camera pointed down past
+	// Surface dive in a vehicle: Forward under Classic controls; under Modern controls, the camera pointed down past
 	// the dive pitch. A script clear of Forward holds it off, and a script push of Forward presses it.
 	bool IsVehicleDiveHeld(const LaraInfo& player)
 	{
-		if (!g_Configuration.IsUsingRemasteredControls())
+		if (!g_Configuration.IsUsingModernControls())
 			return IsHeld(In::Forward);
 
 		if (IsCleared(In::Forward))
@@ -154,10 +154,10 @@ namespace TEN::Input::ModernControls
 		return (player.Control.RefCameraOrient.x < VEHICLE_HEADING_SETUP.DiveCameraPitch);
 	}
 
-	// Jeep reverse gear shift: a Sprint press, or under Remastered controls also Reverse held without Accelerate.
+	// Jeep reverse gear shift: a Sprint press, or under Modern controls also Reverse held without Accelerate.
 	bool IsVehicleReverseGearShift()
 	{
-		if (!g_Configuration.IsUsingRemasteredControls())
+		if (!g_Configuration.IsUsingModernControls())
 			return IsClicked(In::Sprint);
 
 		if (IsCleared(In::Sprint))
@@ -166,10 +166,10 @@ namespace TEN::Input::ModernControls
 		return (IsClicked(In::Sprint) || (IsHeld(In::Reverse) && !IsHeld(In::Accelerate)));
 	}
 
-	// Jeep forward gear shift: a Walk press, or under Remastered controls also Accelerate held without Reverse.
+	// Jeep forward gear shift: a Walk press, or under Modern controls also Accelerate held without Reverse.
 	bool IsVehicleForwardGearShift()
 	{
-		if (!g_Configuration.IsUsingRemasteredControls())
+		if (!g_Configuration.IsUsingModernControls())
 			return IsClicked(In::Walk);
 
 		if (IsCleared(In::Walk))
@@ -178,10 +178,10 @@ namespace TEN::Input::ModernControls
 		return (IsClicked(In::Walk) || (IsHeld(In::Accelerate) && !IsHeld(In::Reverse)));
 	}
 
-	// Jeep throttle: Accelerate, or under Remastered controls Reverse in the reverse gear.
+	// Jeep throttle: Accelerate, or under Modern controls Reverse in the reverse gear.
 	bool IsVehicleThrottleHeld(bool isReverseGear)
 	{
-		if (!g_Configuration.IsUsingRemasteredControls() || !isReverseGear)
+		if (!g_Configuration.IsUsingModernControls() || !isReverseGear)
 			return IsHeld(In::Accelerate);
 
 		if (IsCleared(In::Accelerate))
@@ -190,10 +190,10 @@ namespace TEN::Input::ModernControls
 		return IsHeld(In::Reverse);
 	}
 
-	// Jeep brake: Brake, or under Remastered controls also the other gear's pedal held alone.
+	// Jeep brake: Brake, or under Modern controls also the other gear's pedal held alone.
 	bool IsVehicleBrakeHeld(bool isReverseGear)
 	{
-		if (!g_Configuration.IsUsingRemasteredControls())
+		if (!g_Configuration.IsUsingModernControls())
 			return IsHeld(In::Brake);
 
 		if (IsCleared(In::Brake))
@@ -302,7 +302,7 @@ namespace TEN::Input::ModernControls
 	// Hanging, shimmying, monkey swing, ladder, rope and pole states.
 	static bool DoesInputOwnGrip(const ItemInfo& item)
 	{
-		if (!g_Configuration.IsUsingRemasteredControls())
+		if (!g_Configuration.IsUsingModernControls())
 			return false;
 
 		if (IsMonkeySwingState(item))
@@ -653,7 +653,7 @@ namespace TEN::Input::ModernControls
 	// True if the heading solver turns the player in the current water state.
 	bool DoesSolverOwnWaterHeading(const ItemInfo& item)
 	{
-		if (!g_Configuration.IsUsingRemasteredControls())
+		if (!g_Configuration.IsUsingModernControls())
 			return false;
 
 		float rate = 0.0f;
@@ -670,7 +670,7 @@ namespace TEN::Input::ModernControls
 		return (short)(player.Control.RefCameraOrient.y + moveAxisAngle);
 	}
 
-	// Right stick and mouse pitch step under Remastered controls with a fixed or flyby camera. False otherwise.
+	// Right stick and mouse pitch step under Modern controls with a fixed or flyby camera. False otherwise.
 	static bool GetViewPitchStep(short& pitchStep)
 	{
 		constexpr auto PITCH_STEP_MAX = ANGLE(6.0f); // Twice the stock swim pitch rate.
@@ -701,7 +701,7 @@ namespace TEN::Input::ModernControls
 	// Heading the stick points to, relative to the camera. The player's own heading when the stick is centered.
 	short GetPlayerHeadingAngleY(const ItemInfo& item)
 	{
-		if (!g_Configuration.IsUsingRemasteredControls())
+		if (!g_Configuration.IsUsingModernControls())
 			return item.Pose.Orientation.y;
 
 		const auto& player = GetLaraInfo(item);
@@ -715,7 +715,7 @@ namespace TEN::Input::ModernControls
 	// moves on until the front probe stops her instead of being deflected every tick. Returns true if reset.
 	bool HandleDiagonalStep(const ItemInfo& item, CollisionInfo& coll)
 	{
-		if (!g_Configuration.IsUsingRemasteredControls())
+		if (!g_Configuration.IsUsingModernControls())
 			return false;
 
 		switch (item.Animation.ActiveState)
@@ -844,7 +844,7 @@ namespace TEN::Input::ModernControls
 		constexpr auto WATER_DEPTH_MIN		   = 0x1ff;
 		constexpr auto CAUGHT_VELOCITY		   = 10.0f;
 
-		if (!g_Configuration.IsUsingRemasteredControls())
+		if (!g_Configuration.IsUsingModernControls())
 			return false;
 
 		auto& player = GetLaraInfo(item);
@@ -1069,7 +1069,7 @@ namespace TEN::Input::ModernControls
 	// Look outside the player's tick: the latched Look under the Look toggle, otherwise the Look key.
 	bool IsLookHeld(const LaraInfo& player)
 	{
-		if (!g_Configuration.IsUsingRemasteredControls() || !g_Configuration.EnableLookToggle)
+		if (!g_Configuration.IsUsingModernControls() || !g_Configuration.EnableLookToggle)
 			return IsHeld(In::Look);
 
 		return (player.Control.Modern.IsLookToggled || IsPushed(In::Look));
@@ -1086,7 +1086,7 @@ namespace TEN::Input::ModernControls
 
 	void ResetLookToggle(LaraInfo& player)
 	{
-		if (!g_Configuration.IsUsingRemasteredControls())
+		if (!g_Configuration.IsUsingModernControls())
 			return;
 
 		player.Control.Modern.IsLookToggled = false;
@@ -1099,7 +1099,7 @@ namespace TEN::Input::ModernControls
 		// At the default sensitivity, 50 pixels of sideways mouse movement in one tick give the full turn rate.
 		constexpr auto MOUSE_AXIS_COEFF = 16.0f;
 
-		if (!g_Configuration.IsUsingRemasteredControls())
+		if (!g_Configuration.IsUsingModernControls())
 			return;
 
 		const auto& player = GetLaraInfo(item);
@@ -1128,7 +1128,7 @@ namespace TEN::Input::ModernControls
 	// Optics zoom from the mouse wheel: 1 zooms in, -1 zooms out, 0 while a zoom action is cleared this tick.
 	int GetOpticsWheelZoom()
 	{
-		if (!g_Configuration.IsUsingRemasteredControls() ||
+		if (!g_Configuration.IsUsingModernControls() ||
 			IsCleared(In::StepLeft) || IsCleared(In::StepRight) || IsCleared(In::Walk) || IsCleared(In::Sprint))
 		{
 			return 0;
@@ -1147,7 +1147,7 @@ namespace TEN::Input::ModernControls
 	// else: the lasersight zoom, or an action the player bound to it.
 	int GetWeaponWheelScroll(const LaraInfo& player)
 	{
-		if (!g_Configuration.IsUsingRemasteredControls() || player.Control.Look.IsUsingLasersight)
+		if (!g_Configuration.IsUsingModernControls() || player.Control.Look.IsUsingLasersight)
 			return 0;
 
 		for (const auto& [actionID, keyID] : g_Bindings.GetBindingProfile(BindingProfileID::Custom))
@@ -1607,8 +1607,8 @@ namespace TEN::Input::ModernControls
 	{
 		auto& player = GetLaraInfo(item);
 
-		// Under Classic controls all Remastered state is cleared, so the toggles are off on a switch back.
-		if (!g_Configuration.IsUsingRemasteredControls())
+		// Under Classic controls all Modern state is cleared, so the toggles are off on a switch back.
+		if (!g_Configuration.IsUsingModernControls())
 		{
 			player.Control.Modern = {};
 			return;
@@ -1679,7 +1679,7 @@ namespace TEN::Input::ModernControls
 		constexpr auto TURN_RATE_180	 = 1.0f;
 		constexpr auto TURN_STEP_MAX_180 = ANGLE(90.0f);
 
-		if (!g_Configuration.IsUsingRemasteredControls())
+		if (!g_Configuration.IsUsingModernControls())
 			return;
 
 		auto& player = GetLaraInfo(item);
@@ -1730,7 +1730,7 @@ namespace TEN::Input::ModernControls
 		constexpr auto PITCH_RATE		= 1.0f;
 		constexpr auto PITCH_STEP_MAX	= ANGLE(11.25f);
 
-		if (!g_Configuration.IsUsingRemasteredControls())
+		if (!g_Configuration.IsUsingModernControls())
 			return;
 
 		auto& player = GetLaraInfo(item);
@@ -1826,17 +1826,17 @@ namespace TEN::Input::ModernControls
 	// Update the actions that Lua input functions read, once the action map is updated.
 	void UpdateScriptActions()
 	{
-		if (!g_Configuration.IsUsingRemasteredControls())
+		if (!g_Configuration.IsUsingModernControls())
 			return;
 
 		for (auto& [actionID, action] : ScriptActionMap)
 			action.Update(IsScriptActionHeld(*LaraItem, actionID));
 	}
 
-	// Get the action Lua input functions read: the action map entry, except Jump and Action under Remastered controls.
+	// Get the action Lua input functions read: the action map entry, except Jump and Action under Modern controls.
 	const Action& GetScriptAction(ActionID actionID)
 	{
-		if (g_Configuration.IsUsingRemasteredControls())
+		if (g_Configuration.IsUsingModernControls())
 		{
 			auto it = ScriptActionMap.find(actionID);
 			if (it != ScriptActionMap.end())
@@ -1859,8 +1859,8 @@ namespace TEN::Input::ModernControls
 		case ScriptControlMode::Classic:
 			return ControlMode::Classic;
 
-		case ScriptControlMode::Remastered:
-			return ControlMode::RemasteredControls;
+		case ScriptControlMode::Modern:
+			return ControlMode::Modern;
 
 		case ScriptControlMode::Default:
 			return std::nullopt;
@@ -1928,7 +1928,7 @@ namespace TEN::Input::ModernControls
 	// Stands down while the player looks around.
 	void HandleUnderwaterVehicleHeading(const ItemInfo& vehicleItem, LaraInfo& player, EulerAngles& turnRate, const EulerAngles& turnRateMax, bool isAtSurface)
 	{
-		if (!g_Configuration.IsUsingRemasteredControls() || IsDirectionPushed())
+		if (!g_Configuration.IsUsingModernControls() || IsDirectionPushed())
 			return;
 
 		if (IsLookAroundHeld(player))
@@ -1993,10 +1993,10 @@ namespace TEN::Input::ModernControls
 		}
 	}
 
-	// Remastered controls: turn states whose turn keys turn the player at the full rate, since the stick's x axis is camera-relative. -- divezzi, 12.10.26
+	// Modern controls: turn states whose turn keys turn the player at the full rate, since the stick's x axis is camera-relative. -- divezzi, 12.10.26
 	static bool IsUnscaledTurnState(const ItemInfo& item)
 	{
-		if (!g_Configuration.IsUsingRemasteredControls())
+		if (!g_Configuration.IsUsingModernControls())
 			return false;
 
 		switch (item.Animation.ActiveState)
@@ -2027,7 +2027,7 @@ namespace TEN::Input::ModernControls
 		return true;
 	}
 
-	// Remastered controls: the armed turn does not overshoot the heading it turns to. -- divezzi, 12.10.26
+	// Modern controls: the armed turn does not overshoot the heading it turns to. -- divezzi, 12.10.26
 	void ClampArmedTurnRate(ItemInfo& item)
 	{
 		auto& player = GetLaraInfo(item);
@@ -2039,7 +2039,7 @@ namespace TEN::Input::ModernControls
 		player.Control.TurnRate = (short)std::clamp((int)player.Control.TurnRate, -errorMax, errorMax);
 	}
 
-	// Remastered controls: after the crawl grab's turn, the player hangs from the edge she now faces. -- divezzi, 11.10.26
+	// Modern controls: after the crawl grab's turn, the player hangs from the edge she now faces. -- divezzi, 11.10.26
 	bool HandleCrawlSafetyGrabHang(ItemInfo& item, CollisionInfo& coll)
 	{
 		auto& player = GetLaraInfo(item);
@@ -2056,7 +2056,7 @@ namespace TEN::Input::ModernControls
 		return true;
 	}
 
-	// Remastered controls: a crouch press on knees rises to the crouch without drawing a weapon. -- divezzi, 10.10.26
+	// Modern controls: a crouch press on knees rises to the crouch without drawing a weapon. -- divezzi, 10.10.26
 	bool HandleCrouchStageUp(ItemInfo& item)
 	{
 		auto& player = GetLaraInfo(item);
@@ -2068,7 +2068,7 @@ namespace TEN::Input::ModernControls
 		return true;
 	}
 
-	// Remastered controls: at a crawlspace edge with nothing to vault, the grab button turns the player around to hang from it. -- divezzi, 11.10.26
+	// Modern controls: at a crawlspace edge with nothing to vault, the grab button turns the player around to hang from it. -- divezzi, 11.10.26
 	bool HandleCrawlSafetyGrabTurn(ItemInfo& item, CollisionInfo& coll)
 	{
 		if (!IsGrabHeld() || !TestLaraCrawlToHang(&item, &coll, ANGLE(0.0f)))
@@ -2080,10 +2080,10 @@ namespace TEN::Input::ModernControls
 		return true;
 	}
 
-	// Remastered controls: the weapon draw runs twice per tick, except while the body animation blends. -- divezzi, 12.10.26
+	// Modern controls: the weapon draw runs twice per tick, except while the body animation blends. -- divezzi, 12.10.26
 	bool NeedsSecondWeaponPass(const ItemInfo& laraItem, const LaraInfo& player)
 	{
-		return (g_Configuration.IsUsingRemasteredControls() &&
+		return (g_Configuration.IsUsingModernControls() &&
 				player.Control.HandStatus == HandStatus::WeaponDraw &&
 				!laraItem.Animation.Blend.IsEnabled());
 	}
@@ -2093,10 +2093,10 @@ namespace TEN::Input::ModernControls
 		return (IsHeld(In::Draw) || player.Control.Modern.IsDrawToggled);
 	}
 
-	// Remastered controls: weapons stay drawn while Draw is held and are holstered on release. -- divezzi, 12.10.26
+	// Modern controls: weapons stay drawn while Draw is held and are holstered on release. -- divezzi, 12.10.26
 	bool IsHolsterRequested(const LaraInfo& player)
 	{
-		if (!g_Configuration.IsUsingRemasteredControls())
+		if (!g_Configuration.IsUsingModernControls())
 			return IsHeld(In::Draw);
 
 		return !IsDrawHeld(player);
@@ -2116,10 +2116,10 @@ namespace TEN::Input::ModernControls
 		}
 	}
 
-	// Remastered controls: a script draw keeps the weapons out until the player holds Draw. -- divezzi, 12.10.26
+	// Modern controls: a script draw keeps the weapons out until the player holds Draw. -- divezzi, 12.10.26
 	void SetDrawToggle(ItemInfo& laraItem)
 	{
-		if (!g_Configuration.IsUsingRemasteredControls())
+		if (!g_Configuration.IsUsingModernControls())
 			return;
 
 		auto& player = GetLaraInfo(laraItem);

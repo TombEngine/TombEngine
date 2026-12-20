@@ -58,7 +58,7 @@ namespace TEN::Input
 
 	static bool RestoreDefaultBindings(DefaultBindingType bindingType, bool force)
 	{
-		if (g_Configuration.IsUsingRemasteredControls())
+		if (g_Configuration.IsUsingModernControls())
 			return ModernControls::RestoreDefaultBindings(bindingType, force, ActiveGamepad != nullptr, ActiveGamepadHasRumble);
 
 		const BindingProfile* previousBindings = nullptr;
@@ -245,7 +245,7 @@ namespace TEN::Input
 	void SetRelativeMouseMode(bool relative)
 	{
 #ifdef _DEBUG
-		if (!g_Configuration.IsUsingRemasteredControls())
+		if (!g_Configuration.IsUsingModernControls())
 			return;
 #endif
 		relative = relative || g_Renderer.IsFullScreen();

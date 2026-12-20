@@ -500,7 +500,7 @@ namespace TEN::Entities::Vehicles
 		if (rBoatItem->Pose.Position.y >= (rBoat->Water - 128) && 
 			rBoat->Water != NO_HEIGHT)
 		{
-			// Remastered controls fix: without it, Toggle Look works as Hold on the boat. -- divezzi, 02.11.26
+			// Modern controls fix: without it, Toggle Look works as Hold on the boat. -- divezzi, 02.11.26
 			if (!IsHeld(In::Brake) && !ModernControls::IsLookAroundHeld(*lara) || rBoatItem->Animation.Velocity.z)
 			{
 				if ((IsHeld(In::Left) && !IsHeld(In::Reverse)) ||

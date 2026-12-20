@@ -678,7 +678,7 @@ namespace TEN::Entities::Vehicles
 		FindNewTarget(*laraItem, weapon);
 		AimWeapon(*laraItem, lara->RightArm, weapon);
 
-		// Remastered controls: the skidoo guns fire on Action. -- divezzi, 12.10.26
+		// Modern controls: the skidoo guns fire on Action. -- divezzi, 12.10.26
 		if (ModernControls::IsVehicleFireHeld() && !skidooItem->ItemFlags[0])
 		{
 			auto angles = EulerAngles(

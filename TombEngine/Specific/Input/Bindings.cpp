@@ -107,7 +107,7 @@ namespace TEN::Input
 		{ In::Load,           SDL_SCANCODE_F6 }
 	};
 
-	const BindingProfile DEFAULT_KEYBOARD_MOUSE_REMASTERED_BINDING_PROFILE =
+	const BindingProfile DEFAULT_KEYBOARD_MOUSE_MODERN_BINDING_PROFILE =
 	{
 		{ In::Forward,        SDL_SCANCODE_W },
 		{ In::Back,           SDL_SCANCODE_S },
@@ -156,7 +156,7 @@ namespace TEN::Input
 		{ In::Load,           SDL_SCANCODE_F6 }
 	};
 
-	const BindingProfile DEFAULT_GAMEPAD_REMASTERED_BINDING_PROFILE =
+	const BindingProfile DEFAULT_GAMEPAD_MODERN_BINDING_PROFILE =
 	{
 		{ In::Forward,        GK_LSTICK_Y_NEG },
 		{ In::Back,           GK_LSTICK_Y_POS },
@@ -205,8 +205,8 @@ namespace TEN::Input
 		{ In::Load,           KEY_UNASSIGNED }
 	};
 
-	// Remastered controls: quick action shortcuts, pressed together with the modifier button. -- divezzi, 09.11.26
-	const BindingProfile DEFAULT_GAMEPAD_REMASTERED_SHORTCUT_BINDING_PROFILE =
+	// Modern controls: quick action shortcuts, pressed together with the modifier button. -- divezzi, 09.11.26
+	const BindingProfile DEFAULT_GAMEPAD_MODERN_SHORTCUT_BINDING_PROFILE =
 	{
 		{ In::Flare,   GK_RSHOULDER },
 		{ In::Weapon1, GK_SOUTH },
@@ -383,18 +383,18 @@ namespace TEN::Input
 
 	const std::string& BindingManager::GetBoundKeyName(ActionID actionID)
 	{
-		// Remastered controls fix: without it, Lua names Faster's and Slower's own keys instead of Sprint's and Walk's. -- divezzi, 02.11.26
+		// Modern controls fix: without it, Lua names Faster's and Slower's own keys instead of Sprint's and Walk's. -- divezzi, 02.11.26
 		actionID = ModernControls::GetKeyActionID(actionID);
 
-		// Remastered controls: names the gamepad binding when the gamepad was used last. -- divezzi, 08.10.26
-		bool isGamepadShown = g_Configuration.IsUsingRemasteredControls() && GetLastInputDevice() == InputDevice::Gamepad;
+		// Modern controls: names the gamepad binding when the gamepad was used last. -- divezzi, 08.10.26
+		bool isGamepadShown = g_Configuration.IsUsingModernControls() && GetLastInputDevice() == InputDevice::Gamepad;
 		auto defaultProfileID = isGamepadShown ? BindingProfileID::DefaultGamepad : BindingProfileID::Default;
 		auto customProfileID = isGamepadShown ? BindingProfileID::CustomGamepad : BindingProfileID::Custom;
 
 		int defaultKeyID = GetBoundKeyID(defaultProfileID, actionID);
 		int userKeyID = GetBoundKeyID(customProfileID, actionID);
 
-		// Remastered controls: a vehicle direction without a key names its General action's key. -- divezzi, 14.12.26
+		// Modern controls: a vehicle direction without a key names its General action's key. -- divezzi, 14.12.26
 		if (userKeyID == KEY_UNASSIGNED && (defaultKeyID == KEY_UNASSIGNED || TestConflict(actionID, defaultProfileID)))
 		{
 			auto followActionID = ModernControls::GetFollowActionID(actionID);

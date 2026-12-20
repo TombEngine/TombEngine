@@ -32,7 +32,7 @@ static void HandlePlayerOpticZoom(ItemInfo& item)
 	{
 		short rangeRate = isSlow ? (OPTICS_RANGE_RATE / 2) : OPTICS_RANGE_RATE;
 
-		// Remastered controls: the mouse wheel also zooms. -- divezzi, 01.11.26
+		// Modern controls: the mouse wheel also zooms. -- divezzi, 01.11.26
 		// NOTE: Zooming allowed with either StepLeft/StepRight or Walk/Sprint.
 		if ((IsHeld(In::StepLeft) && !IsHeld(In::StepRight)) ||
 			(IsHeld(In::Walk) && !IsHeld(In::Sprint)) ||
@@ -164,7 +164,7 @@ static void ResetPlayerOpticAnimations(ItemInfo& item)
 	player.Control.Look.IsUsingBinoculars = player.Control.Look.IsUsingLasersight = false;
 	player.Inventory.IsBusy = false;
 
-	// Remastered controls fix: without it, the Look toggle stays on after optics close. -- divezzi, 01.11.26
+	// Modern controls fix: without it, the Look toggle stays on after optics close. -- divezzi, 01.11.26
 	ModernControls::ResetLookToggle(player);
 
 	Camera.DisableInterpolation = true;
@@ -212,17 +212,17 @@ bool HandlePlayerOptics(ItemInfo& item)
 	if (item.Animation.ActiveState == LS_IDLE || item.Animation.AnimNumber == LA_STAND_IDLE)
 		breakOptics = false;
 
-	// Remastered controls fix: without it, releasing the Look key closes the sight while Look is toggled on. -- divezzi, 30.10.26
+	// Modern controls fix: without it, releasing the Look key closes the sight while Look is toggled on. -- divezzi, 30.10.26
 	// If lasersight and Look is not held, exit optics.
 	if (player.Control.Look.IsUsingLasersight && !ModernControls::IsLookHeld(player))
 		breakOptics = true;
 
-	// Remastered controls fix: without it, the sight flickers while Draw is held to aim. -- divezzi, 30.10.26
+	// Modern controls fix: without it, the sight flickers while Draw is held to aim. -- divezzi, 30.10.26
 	// If lasersight and weapon is holstered, exit optics.
 	if (player.Control.Look.IsUsingLasersight && ModernControls::IsHolsterRequested(player))
 		breakOptics = true;
 
-	// Remastered controls fix: without it, the sight opens on the Look key instead of the toggled Look. -- divezzi, 30.10.26
+	// Modern controls fix: without it, the sight opens on the Look key instead of the toggled Look. -- divezzi, 30.10.26
 	// Engage lasersight if available.
 	if (!breakOptics && !player.Control.Look.IsUsingLasersight && ModernControls::IsLookHeld(player))
 	{

@@ -92,8 +92,8 @@ void HandleLaraMovementParameters(ItemInfo* item, CollisionInfo* coll)
 		ResetPlayerFlex(item, 0.1f);
 	}
 
-	// Remastered controls: the heading solver turns the player in its states, so the turn rate is zeroed there. -- divezzi, 10.10.26
-	if (g_Configuration.IsUsingRemasteredControls() && ModernControls::DoesSolverOwnHeading(*item))
+	// Modern controls: the heading solver turns the player in its states, so the turn rate is zeroed there. -- divezzi, 10.10.26
+	if (g_Configuration.IsUsingModernControls() && ModernControls::DoesSolverOwnHeading(*item))
 		lara->Control.TurnRate = 0;
 
 	// Apply and reset turn rate.
@@ -361,7 +361,7 @@ void HandlePlayerQuickActions(ItemInfo& item)
 			player.Control.Weapon.RequestGunType = weaponType;
 	}
 
-	// Remastered controls: the mouse wheel scrolls through the weapons like Previous and Next Weapon. -- divezzi, 03.11.26
+	// Modern controls: the mouse wheel scrolls through the weapons like Previous and Next Weapon. -- divezzi, 03.11.26
 	int wheelScroll = ModernControls::GetWeaponWheelScroll(player);
 	if (wheelScroll != 0)
 	{
@@ -503,7 +503,7 @@ void HandlePlayerLookAround(ItemInfo& item, bool invertXAxis)
 	bool isSlow = IsHeld(In::Walk);
 	auto axisCoeff = Vector2::Zero;
 
-	// Remastered controls: look-around reads the keys as pressed, before the movement rewrite. -- divezzi, 10.10.26
+	// Modern controls: look-around reads the keys as pressed, before the movement rewrite. -- divezzi, 10.10.26
 	// Determine X axis coefficient.
 	if ((ModernControls::IsRawActionHeld(In::Forward) || ModernControls::IsRawActionHeld(In::Back)) &&
 		(player.Control.Look.Mode == LookMode::Free || player.Control.Look.Mode == LookMode::Vertical))
@@ -518,7 +518,7 @@ void HandlePlayerLookAround(ItemInfo& item, bool invertXAxis)
 		axisCoeff.y = AxisMap[AxisID::Move].x;
 	}
 
-	// Remastered controls fix: without it, Look and optics ignore the right stick, the mouse and the Y axis invert. -- divezzi, 31.10.26
+	// Modern controls fix: without it, Look and optics ignore the right stick, the mouse and the Y axis invert. -- divezzi, 31.10.26
 	ModernControls::ApplyLookAxisCoeff(item, axisCoeff);
 
 	// Determine turn rate base values.
@@ -1002,8 +1002,8 @@ void HandlePlayerElevationChange(ItemInfo* item, CollisionInfo* coll)
 		{
 			item->DisableInterpolation = true;
 
-			// Remastered controls: with Smooth Sprint Steps on, a sprint climbs the step without the step-up animation. -- divezzi, 10.10.26
-			if (g_Configuration.IsUsingRemasteredControls() && g_Configuration.EnableSmoothSprintSteps &&
+			// Modern controls: with Smooth Sprint Steps on, a sprint climbs the step without the step-up animation. -- divezzi, 10.10.26
+			if (g_Configuration.IsUsingModernControls() && g_Configuration.EnableSmoothSprintSteps &&
 				item->Animation.ActiveState == LS_SPRINT)
 			{
 				item->Pose.Position.y += coll->Middle.Floor;
@@ -1308,12 +1308,12 @@ void ModulateLaraTurnRateY(ItemInfo* item, short accelRate, short minTurnRate, s
 		axisCoeff = std::min(1.2f, abs(axisCoeff)) * sign;
 	}
 
-	// Remastered controls: in turn states, the turn keys turn the player at the full rate, since the stick's x axis is camera-relative. -- divezzi, 12.10.26
+	// Modern controls: in turn states, the turn keys turn the player at the full rate, since the stick's x axis is camera-relative. -- divezzi, 12.10.26
 	bool isUnscaledTurn = ModernControls::GetUnscaledTurnAxisCoeff(*item, axisCoeff);
 
 	lara->Control.TurnRate/*.y*/ = ModulateLaraTurnRate(lara->Control.TurnRate/*.y*/, accelRate, minTurnRate, maxTurnRate, axisCoeff, invert);
 
-	// Remastered controls: the armed turn does not overshoot the heading it turns to. -- divezzi, 12.10.26
+	// Modern controls: the armed turn does not overshoot the heading it turns to. -- divezzi, 12.10.26
 	if (isUnscaledTurn)
 		ModernControls::ClampArmedTurnRate(*item);
 }
@@ -1343,7 +1343,7 @@ void ModulateLaraSwimTurnRates(ItemInfo* item, CollisionInfo* coll)
 {
 	auto* lara = GetLaraInfo(item);
 
-	// Remastered controls: the stick steers in water, so the Forward it holds does not pitch the player down here. -- divezzi, 12.10.26
+	// Modern controls: the stick steers in water, so the Forward it holds does not pitch the player down here. -- divezzi, 12.10.26
 	if (ModernControls::DoesSolverOwnWaterHeading(*item))
 		return;
 

@@ -1790,7 +1790,7 @@ const std::vector<unsigned char> SaveGame::Build()
 	sgb.add_moveable_type_properties(moveableTypePropsOffset);
 	sgb.add_static_type_properties(staticTypePropsOffset);
 
-	// Remastered controls: saves the control mode set by a running script. -- divezzi, 02.11.26
+	// Modern controls: saves the control mode set by a running script. -- divezzi, 02.11.26
 	sgb.add_script_control_mode(ModernControls::GetScriptControlModeID());
 
 	auto sg = sgb.Finish();
@@ -3194,7 +3194,7 @@ void SaveGame::Parse(const std::vector<unsigned char>& buffer, bool hubMode)
 	ParseEffects(s);
 	ParsePlayer(s);
 
-	// Remastered controls: restores the control mode set by a running script, outside hub loads. -- divezzi, 02.11.26
+	// Modern controls: restores the control mode set by a running script, outside hub loads. -- divezzi, 02.11.26
 	ModernControls::SetScriptControlModeID(s->script_control_mode());
 }
 

@@ -96,11 +96,11 @@ namespace TEN::Renderer
 	{
 		constexpr auto BUFFER_SIZE = 128;
 
-		const char* name = g_GameFlow->GetString(controlMode == ControlMode::RemasteredControls ? STRING_CONTROL_MODE_REMASTERED : STRING_CONTROL_MODE_CLASSIC);
+		const char* name = g_GameFlow->GetString(controlMode == ControlMode::Modern ? STRING_CONTROL_MODE_MODERN : STRING_CONTROL_MODE_CLASSIC);
 		if (!isForced)
 			return name;
 
-		// Remastered controls: a mode set by the gameflow or a script reads "<mode> (Forced)". -- divezzi, 02.11.26
+		// Modern controls: a mode set by the gameflow or a script reads "<mode> (Forced)". -- divezzi, 02.11.26
 		char buffer[BUFFER_SIZE];
 		snprintf(buffer, BUFFER_SIZE, g_GameFlow->GetString(STRING_CONTROL_MODE_FORCED), name);
 		return buffer;
@@ -108,15 +108,15 @@ namespace TEN::Renderer
 
 	inline const int GetEffectiveBoundKeyID(ActionID actionID)
 	{
-		// Remastered controls: shows the gamepad bindings when the gamepad was used last. -- divezzi, 08.10.26
-		bool isGamepadShown = g_Configuration.IsUsingRemasteredControls() && GetLastInputDevice() == InputDevice::Gamepad;
+		// Modern controls: shows the gamepad bindings when the gamepad was used last. -- divezzi, 08.10.26
+		bool isGamepadShown = g_Configuration.IsUsingModernControls() && GetLastInputDevice() == InputDevice::Gamepad;
 		auto defaultProfileID = isGamepadShown ? BindingProfileID::DefaultGamepad : BindingProfileID::Default;
 		auto customProfileID = isGamepadShown ? BindingProfileID::CustomGamepad : BindingProfileID::Custom;
 
 		int defaultKeyID = g_Bindings.GetBoundKeyID(defaultProfileID, actionID);
 		int userKeyID = g_Bindings.GetBoundKeyID(customProfileID, actionID);
 
-		// Remastered controls: a vehicle direction without a key shows its General action's key. -- divezzi, 14.12.26
+		// Modern controls: a vehicle direction without a key shows its General action's key. -- divezzi, 14.12.26
 		if (userKeyID == KEY_UNASSIGNED && (defaultKeyID == KEY_UNASSIGNED || g_Bindings.TestConflict(actionID, defaultProfileID)))
 		{
 			auto followActionID = ModernControls::GetFollowActionID(actionID);
@@ -246,7 +246,7 @@ namespace TEN::Renderer
 
 		case Menu::Gameplay:
 			{
-				// Remastered controls: draws the rows of the selected control mode; the page top moves with the row count. -- divezzi, 29.10.26
+				// Modern controls: draws the rows of the selected control mode; the page top moves with the row count. -- divezzi, 29.10.26
 				const auto& config = g_Gui.GetCurrentSettings().Configuration;
 				auto options = GetGameplaySettingsOptions();
 				int optionCount = (int)options.size();

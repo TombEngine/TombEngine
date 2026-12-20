@@ -17,7 +17,7 @@ using namespace TEN::Input;
 namespace TEN::Scripting::Input
 {
 	/// Functions for input management.
-	// In Remastered control mode, @{Input.ActionID.JUMP} is reported as held while swimming underwater,
+	// In Modern control mode, @{Input.ActionID.JUMP} is reported as held while swimming underwater,
 	// and @{Input.ActionID.ACTION} while grabbing, so that scripts written for Classic controls keep working.
 	// @tentable Input
 	// @pragma nostrip

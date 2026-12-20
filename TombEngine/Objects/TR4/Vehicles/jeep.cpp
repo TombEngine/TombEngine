@@ -865,7 +865,7 @@ namespace TEN::Entities::Vehicles
 			}
 
 			// Brake/reverse
-			// Remastered controls: Accelerate and Reverse also shift gears and brake. -- divezzi, 06.11.26
+			// Modern controls: Accelerate and Reverse also shift gears and brake. -- divezzi, 06.11.26
 			if (ModernControls::IsVehicleBrakeHeld(jeep->Gear == 1))
 			{
 				if (jeep->Velocity < 0)

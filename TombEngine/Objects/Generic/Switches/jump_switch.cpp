@@ -38,7 +38,7 @@ namespace TEN::Entities::Switches
 
 		g_Hud.InteractionHighlighter.Test(*laraItem, *switchItem, InteractionMode::Activation);
 
-		// Remastered controls: the grab button (Fire) also pulls the jump switch, besides Action. -- divezzi, 18.11.26
+		// Modern controls: the grab button (Fire) also pulls the jump switch, besides Action. -- divezzi, 18.11.26
 		if ((IsHeld(In::Action) || ModernControls::IsGrabHeld()) &&
 			(laraItem->Animation.ActiveState == LS_REACH || laraItem->Animation.ActiveState == LS_JUMP_UP) &&
 			(laraItem->Status || laraItem->Animation.IsAirborne) &&

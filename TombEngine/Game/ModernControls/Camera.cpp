@@ -27,7 +27,7 @@ using namespace TEN::SpotCam;
 
 namespace TEN::Input::ModernControls
 {
-	// Remastered controls: states in which the player counts as stopped; they release the control-frame lock. -- divezzi, 09.10.26
+	// Modern controls: states in which the player counts as stopped; they release the control-frame lock. -- divezzi, 09.10.26
 	static const auto PLAYER_IDLE_STATE_IDS = std::vector<int>
 	{
 		LS_IDLE,
@@ -51,13 +51,13 @@ namespace TEN::Input::ModernControls
 	constexpr auto CAMERA_ALTITUDE_MAX     = ANGLE(85.0f);
 	constexpr auto CAMERA_WALL_PUSH        = 32;
 
-	// Remastered controls: orbit angles and last tick's values; not saved in savegames. -- divezzi, 08.10.26
+	// Modern controls: orbit angles and last tick's values; not saved in savegames. -- divezzi, 08.10.26
 	static short CameraAzimuth      = 0;
 	static short CameraAltitude     = CAMERA_ALTITUDE_DEFAULT;
 	static short CameraPrevAzimuth  = 0;
 	static short CameraPrevAltitude = CAMERA_ALTITUDE_DEFAULT;
 
-	// Remastered controls fix: right stick and mouse steer the player under fixed and flyby cameras. -- divezzi, 06.11.26
+	// Modern controls fix: right stick and mouse steer the player under fixed and flyby cameras. -- divezzi, 06.11.26
 	static auto CameraHeldTurn = Vector2i(0, 0); // Turn the orbit camera held by a wall has not taken yet. Only the fly cheat keeps one.
 	static auto ViewTurn	   = Vector2i(0, 0); // Turn added to the frame of a fixed shot or a flyby.
 
@@ -150,11 +150,11 @@ namespace TEN::Input::ModernControls
 		return Vector2i(yaw, g_Configuration.InvertCameraYAxis ? pitch : -pitch);
 	}
 
-	// Right stick and mouse turn under Remastered controls with a fixed or flyby camera. False otherwise.
+	// Right stick and mouse turn under Modern controls with a fixed or flyby camera. False otherwise.
 	bool GetViewFrameTurn(Vector2i& turn)
 	{
 		turn = Vector2i::Zero;
-		if (!g_Configuration.IsUsingRemasteredControls() || !IsViewFrame)
+		if (!g_Configuration.IsUsingModernControls() || !IsViewFrame)
 			return false;
 
 		turn = GetCameraTurn();
@@ -168,7 +168,7 @@ namespace TEN::Input::ModernControls
 	{
 		constexpr auto VIEW_TURN_COEFF = 0.8f; // Share of the camera's turn rate.
 
-		if (!g_Configuration.IsUsingRemasteredControls())
+		if (!g_Configuration.IsUsingModernControls())
 			return;
 
 		auto& player = GetLaraInfo(item);
@@ -490,7 +490,7 @@ namespace TEN::Input::ModernControls
 		CameraPrevAzimuth = CameraAzimuth;
 		CameraPrevAltitude = CameraAltitude;
 
-		// Remastered controls fix: the fly cheat has no idle state, so a turn the held camera could not take is kept for it only. -- divezzi, 09.11.26
+		// Modern controls fix: the fly cheat has no idle state, so a turn the held camera could not take is kept for it only. -- divezzi, 09.11.26
 		bool isTurnKept = (LaraItem->Animation.ActiveState == LS_FLY_CHEAT && IsMovePushed(*LaraItem));
 		auto turn = GetCameraTurn();
 		if (isTurnKept)
@@ -729,9 +729,9 @@ namespace TEN::Input::ModernControls
 			PushCameraOutOfPlayer(Camera.pos, item);
 	}
 
-	// The orbit camera is used under Remastered controls, except in the title level, which keeps the stock camera.
+	// The orbit camera is used under Modern controls, except in the title level, which keeps the stock camera.
 	bool IsOrbitCameraEnabled()
 	{
-		return (g_Configuration.IsUsingRemasteredControls() && CurrentLevel != 0);
+		return (g_Configuration.IsUsingModernControls() && CurrentLevel != 0);
 	}
 }

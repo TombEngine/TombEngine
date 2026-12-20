@@ -1069,7 +1069,7 @@ enum class TorchState
 	JustLit
 };
 
-// Remastered controls: how a rearward push is resolved this tick. -- divezzi, 09.10.26
+// Modern controls: how a rearward push is resolved this tick. -- divezzi, 09.10.26
 enum class ModernBackResolution
 {
 	None,
@@ -1252,7 +1252,7 @@ struct LookControlData
 	bool  IsUsingLasersight = false;
 };
 
-// Remastered controls: all player state of the Remastered scheme, kept together and read only under Remastered controls. -- divezzi, 10.10.26
+// Modern controls: all player state of the Modern scheme, kept together and read only under Modern controls. -- divezzi, 10.10.26
 struct ModernControlData
 {
 	ModernBackResolution BackResolution = ModernBackResolution::None;

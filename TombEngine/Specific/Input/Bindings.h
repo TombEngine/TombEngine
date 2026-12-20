@@ -8,9 +8,9 @@ namespace TEN::Input
 
 	extern const BindingProfile DEFAULT_KEYBOARD_MOUSE_BINDING_PROFILE;
 	extern const BindingProfile DEFAULT_GAMEPAD_BINDING_PROFILE;
-	extern const BindingProfile DEFAULT_KEYBOARD_MOUSE_REMASTERED_BINDING_PROFILE;
-	extern const BindingProfile DEFAULT_GAMEPAD_REMASTERED_BINDING_PROFILE;
-	extern const BindingProfile DEFAULT_GAMEPAD_REMASTERED_SHORTCUT_BINDING_PROFILE;
+	extern const BindingProfile DEFAULT_KEYBOARD_MOUSE_MODERN_BINDING_PROFILE;
+	extern const BindingProfile DEFAULT_GAMEPAD_MODERN_BINDING_PROFILE;
+	extern const BindingProfile DEFAULT_GAMEPAD_MODERN_SHORTCUT_BINDING_PROFILE;
 	extern const BindingProfile RAW_EVENT_BINDING_PROFILE;
 
 	// TODO: The true ideal solution will be to have the following:
@@ -26,7 +26,7 @@ namespace TEN::Input
 		Custom,
 		Raw,
 
-		// Remastered controls: gamepad profiles, live next to the keyboard/mouse ones. Empty under classic controls. -- divezzi, 08.10.26
+		// Modern controls: gamepad profiles, live next to the keyboard/mouse ones. Empty under classic controls. -- divezzi, 08.10.26
 		DefaultGamepad,
 		CustomGamepad,
 

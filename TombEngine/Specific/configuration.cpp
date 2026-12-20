@@ -176,7 +176,7 @@ static bool LoadConfigurationBuffer(const std::vector<unsigned char>& fileData)
 	int gamepadType = std::clamp(config->last_gamepad_type(), 0, (int)GamepadType::Count - 1);
 	g_Configuration.LastGamepadType = (GamepadType)gamepadType;
 
-	// Remastered controls: reads the control mode, falling back to a valid value if the file holds an unknown one. -- divezzi, 08.10.26
+	// Modern controls: reads the control mode, falling back to a valid value if the file holds an unknown one. -- divezzi, 08.10.26
 	int controlMode = std::clamp(config->control_mode(), 0, (int)ControlMode::Count - 1);
 	g_Configuration.ControlMode = (ControlMode)controlMode;
 
@@ -189,9 +189,9 @@ static bool LoadConfigurationBuffer(const std::vector<unsigned char>& fileData)
 	if (g_Configuration.Bindings.empty())
 		g_Configuration.Bindings = g_Bindings.GetBindingProfile(BindingProfileID::Default);
 
-	// Remastered controls: reads the Remastered keyboard/mouse and gamepad bindings, stored apart from the classic ones. -- divezzi, 08.10.26
-	LoadBindingProfile(config->remastered_bindings(), g_Configuration.RemasteredBindings);
-	LoadBindingProfile(config->remastered_gamepad_bindings(), g_Configuration.RemasteredGamepadBindings);
+	// Modern controls: reads the Modern keyboard/mouse and gamepad bindings, stored apart from the classic ones. -- divezzi, 08.10.26
+	LoadBindingProfile(config->modern_bindings(), g_Configuration.ModernBindings);
+	LoadBindingProfile(config->modern_gamepad_bindings(), g_Configuration.ModernGamepadBindings);
 
 	return true;
 }
@@ -247,8 +247,8 @@ void InitDefaultConfiguration()
 	g_Configuration.LastGamepadType = GamepadType::Xbox;
 	g_Configuration.Bindings = {};
 	g_Configuration.ControlMode = ControlMode::Classic;
-	g_Configuration.RemasteredBindings = {};
-	g_Configuration.RemasteredGamepadBindings = {};
+	g_Configuration.ModernBindings = {};
+	g_Configuration.ModernGamepadBindings = {};
 
 	g_Configuration.SupportedScreenResolutions = GetAllSupportedScreenResolutions();
 	g_Configuration.AdapterName = g_Renderer.GetDefaultAdapterName();
@@ -272,8 +272,8 @@ bool LoadConfiguration()
 	g_Configuration.EnableSound = g_Configuration.SoundDevice > 0;
 	SetAudioConfiguration(g_Configuration);
 
-	// Remastered controls: loads the Remastered binding profiles in place of the classic ones. -- divezzi, 08.10.26
-	if (g_Configuration.IsUsingRemasteredControls())
+	// Modern controls: loads the Modern binding profiles in place of the classic ones. -- divezzi, 08.10.26
+	if (g_Configuration.IsUsingModernControls())
 		ModernControls::RefreshBindingsForControlMode();
 
 	DefaultConflict();
@@ -294,8 +294,8 @@ static std::vector<unsigned char> BuildConfigurationBuffer()
 		bindings.push_back(CreateBinding(fbb, (int)action, keyId));
 
 	auto bindingsOffset = fbb.CreateVector(bindings);
-	auto remasteredBindingsOffset = CreateBindingProfileOffset(fbb, g_Configuration.RemasteredBindings);
-	auto remasteredGamepadBindingsOffset = CreateBindingProfileOffset(fbb, g_Configuration.RemasteredGamepadBindings);
+	auto modernBindingsOffset = CreateBindingProfileOffset(fbb, g_Configuration.ModernBindings);
+	auto modernGamepadBindingsOffset = CreateBindingProfileOffset(fbb, g_Configuration.ModernGamepadBindings);
 
 	ConfigurationBuilder builder{ fbb };
 	builder.add_screen_width(g_Configuration.ScreenWidth);
@@ -327,8 +327,8 @@ static std::vector<unsigned char> BuildConfigurationBuffer()
 	builder.add_last_gamepad_type((int)g_Configuration.LastGamepadType);
 	builder.add_bindings(bindingsOffset);
 	builder.add_control_mode((int)g_Configuration.ControlMode);
-	builder.add_remastered_bindings(remasteredBindingsOffset);
-	builder.add_remastered_gamepad_bindings(remasteredGamepadBindingsOffset);
+	builder.add_modern_bindings(modernBindingsOffset);
+	builder.add_modern_gamepad_bindings(modernGamepadBindingsOffset);
 	builder.add_invert_camera_y_axis(g_Configuration.InvertCameraYAxis);
 	builder.add_enable_sprint_toggle(g_Configuration.EnableSprintToggle);
 	builder.add_enable_look_toggle(g_Configuration.EnableLookToggle);

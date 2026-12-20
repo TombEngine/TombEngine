@@ -626,7 +626,7 @@ namespace TEN::Entities::Vehicles
 					ModulateVehicleTurnRateX(&UPV->TurnRate.x, UPV_X_TURN_RATE_ACCEL, -UPV_X_TURN_RATE_MAX, UPV_X_TURN_RATE_MAX);
 			}
 
-			// Remastered controls: Action accelerates with keyboard and mouse. -- divezzi, 05.11.26
+			// Modern controls: Action accelerates with keyboard and mouse. -- divezzi, 05.11.26
 			if (ModernControls::IsUnderwaterVehicleAccelerateHeld())
 			{
 				if (ModernControls::IsVehicleDiveHeld(*lara) &&
@@ -906,7 +906,7 @@ namespace TEN::Entities::Vehicles
 		{
 			UPVControl(UPVItem, laraItem);
 
-			// Remastered controls fix: without it, holding W pitches the UPV down until it hits the floor. -- divezzi, 02.11.26
+			// Modern controls fix: without it, holding W pitches the UPV down until it hits the floor. -- divezzi, 02.11.26
 			if (laraItem->Animation.ActiveState == UPV_STATE_MOVE || laraItem->Animation.ActiveState == UPV_STATE_IDLE)
 			{
 				ModernControls::HandleUnderwaterVehicleHeading(*UPVItem, *lara, UPV->TurnRate, EulerAngles(UPV_X_TURN_RATE_MAX, UPV_Y_TURN_RATE_MAX, 0),
@@ -1009,7 +1009,7 @@ namespace TEN::Entities::Vehicles
 		{
 			DoCurrent(UPVItem, laraItem);
 
-			// Remastered controls: the harpoon fires on Action, or on Fire with keyboard and mouse. -- divezzi, 05.11.26
+			// Modern controls: the harpoon fires on Action, or on Fire with keyboard and mouse. -- divezzi, 05.11.26
 			if (ModernControls::IsUnderwaterVehicleFireHeld() &&
 				UPV->Flags & UPV_FLAG_CONTROL &&
 				!UPV->HarpoonTimer)

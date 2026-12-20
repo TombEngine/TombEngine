@@ -125,7 +125,7 @@ namespace TEN::Gui
 		STRING_ACTIONS_LOAD
 	};
 
-	// Remastered controls: the Controls pages as action lists; the General page adds Fire, which shoots and grabs on foot. -- divezzi, 12.10.26
+	// Modern controls: the Controls pages as action lists; the General page adds Fire, which shoots and grabs on foot. -- divezzi, 12.10.26
 	static std::vector<ActionID> BuildContiguousActionIDs(ActionID baseActionID, int count)
 	{
 		auto actionIDs = std::vector<ActionID>{};
@@ -143,17 +143,17 @@ namespace TEN::Gui
 		{
 		case Menu::VehicleActions:
 		{
-			// Remastered controls fix: without it, the Vehicle page Fire row rebinds Fire/Grab, not the vehicle guns. -- divezzi, 02.11.26
+			// Modern controls fix: without it, the Vehicle page Fire row rebinds Fire/Grab, not the vehicle guns. -- divezzi, 02.11.26
 			auto actionIDs = BuildContiguousActionIDs(In::Accelerate, (int)VehicleActionStrings.size());
-			if (g_Configuration.IsUsingRemasteredControls())
+			if (g_Configuration.IsUsingModernControls())
 			{
 				std::replace(actionIDs.begin(), actionIDs.end(), In::Fire, In::VehicleFire);
 
-				// Remastered controls fix: without it, the Faster and Slower rows rebind keys the vehicles no longer read. -- divezzi, 02.11.26
+				// Modern controls fix: without it, the Faster and Slower rows rebind keys the vehicles no longer read. -- divezzi, 02.11.26
 				std::replace(actionIDs.begin(), actionIDs.end(), In::Faster, In::Sprint);
 				std::replace(actionIDs.begin(), actionIDs.end(), In::Slower, In::Walk);
 
-				// Remastered controls: the Vehicle page adds the steering rows after Reverse. -- divezzi, 14.12.26
+				// Modern controls: the Vehicle page adds the steering rows after Reverse. -- divezzi, 14.12.26
 				actionIDs.insert(actionIDs.begin() + 2, { In::VehicleLeft, In::VehicleRight });
 			}
 
@@ -170,7 +170,7 @@ namespace TEN::Gui
 		case Menu::GeneralActions:
 		{
 			auto actionIDs = BuildContiguousActionIDs(In::Forward, (int)GeneralActionStrings.size());
-			if (g_Configuration.IsUsingRemasteredControls())
+			if (g_Configuration.IsUsingModernControls())
 				actionIDs.push_back(In::Fire);
 
 			return actionIDs;
@@ -185,7 +185,7 @@ namespace TEN::Gui
 		case Menu::VehicleActions:
 		{
 			auto strings = VehicleActionStrings;
-			if (g_Configuration.IsUsingRemasteredControls())
+			if (g_Configuration.IsUsingModernControls())
 				strings.insert(strings.begin() + 2, { STRING_ACTIONS_LEFT, STRING_ACTIONS_RIGHT });
 
 			return strings;
@@ -201,7 +201,7 @@ namespace TEN::Gui
 		case Menu::GeneralActions:
 		{
 			auto strings = GeneralActionStrings;
-			if (g_Configuration.IsUsingRemasteredControls())
+			if (g_Configuration.IsUsingModernControls())
 				strings.push_back(STRING_ACTIONS_FIRE_GRAB);
 
 			return strings;
@@ -209,12 +209,12 @@ namespace TEN::Gui
 		}
 	}
 
-	// Remastered controls: the Gameplay page rows: Control Mode, the selected mode's rows, then the rows of both modes. -- divezzi, 29.10.26
+	// Modern controls: the Gameplay page rows: Control Mode, the selected mode's rows, then the rows of both modes. -- divezzi, 29.10.26
 	std::vector<GameplaySettingsOption> GetGameplaySettingsOptions()
 	{
 		auto options = std::vector<GameplaySettingsOption>{ GameplaySettingsOption::ControlModeOption };
 
-		if (g_Gui.GetCurrentSettings().Configuration.IsUsingRemasteredControls())
+		if (g_Gui.GetCurrentSettings().Configuration.IsUsingModernControls())
 		{
 			options.insert(options.end(),
 			{
@@ -955,13 +955,13 @@ namespace TEN::Gui
 
 						if (selectedKeyID != KEY_UNASSIGNED && !GetKeyName(selectedKeyID).empty())
 						{
-							// Remastered controls: stores a gamepad key in the custom gamepad profile. -- divezzi, 08.10.26
-							bool isRemasteredGamepadKey = g_Configuration.IsUsingRemasteredControls() && selectedKeyID >= KEY_OFFSET_GAMEPAD;
-							auto profileID = isRemasteredGamepadKey ? BindingProfileID::CustomGamepad : BindingProfileID::Custom;
+							// Modern controls: stores a gamepad key in the custom gamepad profile. -- divezzi, 08.10.26
+							bool isModernGamepadKey = g_Configuration.IsUsingModernControls() && selectedKeyID >= KEY_OFFSET_GAMEPAD;
+							auto profileID = isModernGamepadKey ? BindingProfileID::CustomGamepad : BindingProfileID::Custom;
 
 							g_Bindings.SetKeyBinding(profileID, pageActionIDs[SelectedOption], selectedKeyID);
 
-							// Remastered controls: a vehicle direction set to its General action's key follows it again. -- divezzi, 14.12.26
+							// Modern controls: a vehicle direction set to its General action's key follows it again. -- divezzi, 14.12.26
 							ModernControls::NormalizeVehicleBindings();
 							DefaultConflict();
 
@@ -1055,13 +1055,13 @@ namespace TEN::Gui
 
 				if (SelectedOption == (OptionCount - 1) || GuiIsDeselected()) // Apply.
 				{
-					// Remastered controls: saves the Remastered profiles, leaving the classic bindings untouched. -- divezzi, 08.10.26
-					if (g_Configuration.IsUsingRemasteredControls())
+					// Modern controls: saves the Modern profiles, leaving the classic bindings untouched. -- divezzi, 08.10.26
+					if (g_Configuration.IsUsingModernControls())
 					{
-						g_Configuration.RemasteredBindings = g_Bindings.GetBindingProfile(BindingProfileID::Custom);
-						g_Configuration.RemasteredGamepadBindings = g_Bindings.GetBindingProfile(BindingProfileID::CustomGamepad);
-						CurrentSettings.Configuration.RemasteredBindings = g_Configuration.RemasteredBindings;
-						CurrentSettings.Configuration.RemasteredGamepadBindings = g_Configuration.RemasteredGamepadBindings;
+						g_Configuration.ModernBindings = g_Bindings.GetBindingProfile(BindingProfileID::Custom);
+						g_Configuration.ModernGamepadBindings = g_Bindings.GetBindingProfile(BindingProfileID::CustomGamepad);
+						CurrentSettings.Configuration.ModernBindings = g_Configuration.ModernBindings;
+						CurrentSettings.Configuration.ModernGamepadBindings = g_Configuration.ModernGamepadBindings;
 					}
 					else
 					{
@@ -1073,11 +1073,11 @@ namespace TEN::Gui
 				}
 				else if (SelectedOption == OptionCount) // Cancel.
 				{
-					// Remastered controls: restores both Remastered profiles. -- divezzi, 08.10.26
-					if (g_Configuration.IsUsingRemasteredControls())
+					// Modern controls: restores both Modern profiles. -- divezzi, 08.10.26
+					if (g_Configuration.IsUsingModernControls())
 					{
-						g_Configuration.RemasteredBindings = CurrentSettings.Configuration.RemasteredBindings;
-						g_Configuration.RemasteredGamepadBindings = CurrentSettings.Configuration.RemasteredGamepadBindings;
+						g_Configuration.ModernBindings = CurrentSettings.Configuration.ModernBindings;
+						g_Configuration.ModernGamepadBindings = CurrentSettings.Configuration.ModernGamepadBindings;
 						ModernControls::RefreshBindingsForControlMode();
 					}
 					else
@@ -1143,7 +1143,7 @@ namespace TEN::Gui
 
 	void GuiController::HandleGameplaySettingsInput(bool fromPauseMenu)
 	{
-		// Remastered controls: the rows of the selected control mode, followed by Apply and Cancel. -- divezzi, 29.10.26
+		// Modern controls: the rows of the selected control mode, followed by Apply and Cancel. -- divezzi, 29.10.26
 		auto options = GetGameplaySettingsOptions();
 		int applyOption = (int)options.size();
 		int cancelOption = applyOption + 1;
@@ -1155,7 +1155,7 @@ namespace TEN::Gui
 		{
 			switch (option)
 			{
-			// Remastered controls: cycles the control mode between Classic and Remastered, unless the gameflow or a script sets it. -- divezzi, 02.11.26
+			// Modern controls: cycles the control mode between Classic and Modern, unless the gameflow or a script sets it. -- divezzi, 02.11.26
 			case GameplaySettingsOption::ControlModeOption:
 				if (!CurrentSettings.Configuration.IsControlModeForced())
 				{
@@ -1206,13 +1206,13 @@ namespace TEN::Gui
 				CurrentSettings.Configuration.EnableThumbstickCamera = !CurrentSettings.Configuration.EnableThumbstickCamera;
 				break;
 
-			// Remastered controls: toggles invert camera Y (Remastered camera only). -- divezzi, 08.10.26
+			// Modern controls: toggles invert camera Y (Modern camera only). -- divezzi, 08.10.26
 			case GameplaySettingsOption::InvertCameraYAxisOption:
 				SoundEffect(SFX_TR4_MENU_CHOOSE, nullptr, SoundEnvironment::Always);
 				CurrentSettings.Configuration.InvertCameraYAxis = !CurrentSettings.Configuration.InvertCameraYAxis;
 				break;
 
-			// Remastered controls: toggle rows and Smooth Sprint Steps. -- divezzi, 10.10.26
+			// Modern controls: toggle rows and Smooth Sprint Steps. -- divezzi, 10.10.26
 			case GameplaySettingsOption::SprintToggleOption:
 				SoundEffect(SFX_TR4_MENU_CHOOSE, nullptr, SoundEnvironment::Always);
 				CurrentSettings.Configuration.EnableSprintToggle = !CurrentSettings.Configuration.EnableSprintToggle;
@@ -1298,13 +1298,13 @@ namespace TEN::Gui
 				// Save the configuration.
 				g_Configuration = CurrentSettings.Configuration;
 
-				// Remastered controls: loads the binding profiles of the newly selected control mode. -- divezzi, 08.10.26
+				// Modern controls: loads the binding profiles of the newly selected control mode. -- divezzi, 08.10.26
 				if (hasControlModeChanged)
 					ModernControls::RefreshBindingsForControlMode();
 
 				SaveConfiguration();
 
-				// Remastered controls: puts the camera behind Lara on a mode change. -- divezzi, 08.10.26
+				// Modern controls: puts the camera behind Lara on a mode change. -- divezzi, 08.10.26
 				if (hasControlModeChanged && LaraItem != nullptr)
 					ModernControls::ResetCameraOrient(*LaraItem);
 
@@ -2445,8 +2445,8 @@ namespace TEN::Gui
 					return;
 			}
 
-			// Remastered controls: picking the current weapon in the inventory does not draw it; holding Draw does. -- divezzi, 12.10.26
-			if (!g_Configuration.IsUsingRemasteredControls() &&
+			// Modern controls: picking the current weapon in the inventory does not draw it; holding Draw does. -- divezzi, 12.10.26
+			if (!g_Configuration.IsUsingModernControls() &&
 				player.Control.HandStatus == HandStatus::Free &&
 				player.Control.Weapon.GunType == player.Control.Weapon.RequestGunType)
 			{
@@ -2515,7 +2515,7 @@ namespace TEN::Gui
 					return;
 			}
 
-			if (!g_Configuration.IsUsingRemasteredControls() &&
+			if (!g_Configuration.IsUsingModernControls() &&
 				player.Control.HandStatus == HandStatus::Free &&
 				player.Control.Weapon.GunType == player.Control.Weapon.RequestGunType)
 			{
