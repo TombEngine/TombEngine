@@ -127,20 +127,22 @@ namespace TEN::Collision::Interaction
 		routine(interactor, interactable);
 	}
 
-	static void SetPlayerInteraction(ItemInfo& interactor, ItemInfo& interactable, const InteractionBasis& basis, const InteractionRoutine& routine, InteractionType type)
+	static void SetPlayerInteraction(ItemInfo& interactor, ItemInfo& interactable, const InteractionBasis& basis, const InteractionRoutine& routine)
 	{
 		// Set player parameters.
 		if (interactor.IsLara())
 		{
 			auto& player = GetLaraInfo(interactor);
 
-			// FAILSAFE.
-			if (type == InteractionType::Walk &&
-				player.Control.WaterStatus != WaterStatus::Dry &&
-				player.Control.WaterStatus != WaterStatus::Wade)
+			// FAILSAFE. Smooth interactions resolve to walking on land or drifting underwater.
+			bool isUnderwater = (player.Control.WaterStatus == WaterStatus::Underwater);
+			bool isGrounded = (player.Control.WaterStatus == WaterStatus::Dry ||
+				player.Control.WaterStatus == WaterStatus::Wade);
+
+			if (!isUnderwater && !isGrounded)
 			{
 				SetLatchInteraction(interactor, interactable, basis, routine);
-				TENLog("SetPlayerInteraction(): Player not grounded. Setting latch interaction instead.", LogLevel::Warning);
+				TENLog("SetPlayerInteraction(): Player cannot smooth-interact from current water status. Setting latch interaction instead.", LogLevel::Warning);
 				return;
 			}
 
@@ -149,7 +151,6 @@ namespace TEN::Collision::Interaction
 			player.Context.InteractedItem = interactable.Index;
 			player.Context.Interaction.IsComplete = false;
 			player.Context.Interaction.TimeActive = 1;
-			player.Context.Interaction.Type = type;
 			player.Context.Interaction.Basis = basis;
 			player.Context.Interaction.Routine = routine;
 			return;
@@ -162,7 +163,7 @@ namespace TEN::Collision::Interaction
 
 	void SetInteraction(ItemInfo& interactor, ItemInfo& interactable, const InteractionBasis& basis, const InteractionRoutine& routine, InteractionType type, const Vector3i& extraPosOffset, const EulerAngles& extraOrientOffset)
 	{
-		constexpr auto WALK_DIST_MIN = BLOCK(0.05f);
+		constexpr auto SMOOTH_DIST_MIN = BLOCK(0.05f);
 
 		// Calculate relative offsets.
 		auto relPosOffset = basis.PosOffset + extraPosOffset;
@@ -183,14 +184,13 @@ namespace TEN::Collision::Interaction
 			SetLatchInteraction(interactor, interactable, resolvedBasis, routine);
 			break;
 
-		case InteractionType::Walk:
-		case InteractionType::Underwater:
+		case InteractionType::Smooth:
 		{
 			auto targetPos = Geometry::TranslatePoint(interactable.Pose.Position, interactable.Pose.Orientation, resolvedBasis.PosOffset);
 			float dist = Vector3i::Distance(interactor.Pose.Position, targetPos);
-			if (dist > WALK_DIST_MIN)
+			if (dist > SMOOTH_DIST_MIN)
 			{
-				SetPlayerInteraction(interactor, interactable, resolvedBasis, routine, type);
+				SetPlayerInteraction(interactor, interactable, resolvedBasis, routine);
 			}
 			else
 			{

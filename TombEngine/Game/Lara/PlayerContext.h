@@ -17,8 +17,6 @@ namespace TEN::Entities::Player
 		bool IsComplete = false;
 		int	 TimeActive = 0; // Time in game frames.
 
-		InteractionType Type = InteractionType::Walk;
-
 		std::optional<InteractionBasis> Basis = std::nullopt;
 		InteractionRoutine				Routine = nullptr;
 	};

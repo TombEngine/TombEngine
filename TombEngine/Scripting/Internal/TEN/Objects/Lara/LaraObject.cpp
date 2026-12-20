@@ -952,13 +952,13 @@ void LaraObject::SetSkin(sol::optional<GAME_OBJECT_ID> skin, sol::optional<GAME_
 // @tparam[opt=Input.ActionID.ACTION] Input.ActionID actionID Input action ID to trigger the alignment.
 // @tparam[opt] Objects.ObjID objectID Object ID required in inventory for interaction.
 // @tparam[opt] Objects.InteractionIcon interactionIcon Interaction icon type to show.
-// @tparam[opt=Objects.InteractionType.WALK] Objects.InteractionType type Interaction type. `LATCH` blends the player onto the interaction position, `WALK` walks the player to it first, `UNDERWATER` drifts the player to it.
+// @tparam[opt=Objects.InteractionType.SMOOTH] Objects.InteractionType type Interaction type. `LATCH` blends the player onto the interaction position, `SMOOTH` moves the player to it, walking on land or drifting underwater.
 // @usage
 // Lara:Interact(
 //     moveable, 197,
 //     Vec3(0, 0, 312), Vec3(-256, -512, -256), Vec3(256, 0, 512),
 //	   Rotation(-10, -30, -10), Rotation(10, 30, 10), TEN.Input.ActionID.ACTION,
-//     nil, nil, TEN.Objects.InteractionType.WALK)
+//     nil, nil, TEN.Objects.InteractionType.SMOOTH)
 void LaraObject::Interact(const Moveable& mov, TypeOrNil<int> animNumber,
 						  const TypeOrNil<Vec3>& offset, const TypeOrNil<Vec3>& offsetConstraintMin, const TypeOrNil<Vec3>& offsetConstraintMax,
 						  const TypeOrNil<Rotation>& rotConstraintMin, const TypeOrNil<Rotation>& rotConstraintMax, TypeOrNil<ActionID> actionID,
@@ -974,7 +974,7 @@ void LaraObject::Interact(const Moveable& mov, TypeOrNil<int> animNumber,
 	auto convertedActionID = ValueOr<ActionID>(actionID, In::Action);
 	auto convertedObjectID = ValueOr<GAME_OBJECT_ID>(objectID, ID_NO_OBJECT);
 	auto convertedIcon = ValueOr<InteractionIcon>(interactionIcon, InteractionIcon::Undefined);
-	auto convertedBasisType = ValueOr<InteractionType>(basisType, InteractionType::Walk);
+	auto convertedBasisType = ValueOr<InteractionType>(basisType, InteractionType::Smooth);
 
 	auto interactionBasis = MakeInteractionBasis(
 		convertedOffset, convertedConstraintMin, convertedConstraintMax,

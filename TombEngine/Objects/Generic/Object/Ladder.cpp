@@ -486,7 +486,7 @@ namespace TEN::Entities::Generic
 		for (auto face : { LadderFace::Front, LadderFace::Back })
 		{
 			mounts.push_back(Mount(LadderMountContext::Ground, LadderMountShape::Front, face,
-				LA_LADDER_MOUNT_FRONT, InteractionType::Walk, LadderAttachHeight::PlayerOrigin));
+				LA_LADDER_MOUNT_FRONT, InteractionType::Smooth, LadderAttachHeight::PlayerOrigin));
 		}
 
 		for (auto face : { LadderFace::Front, LadderFace::Back })

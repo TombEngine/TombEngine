@@ -70,13 +70,13 @@ static bool HandlePlayerInteractionMovement(ItemInfo& playerItem)
 	auto& interaction = player.Context.Interaction;
 	const auto& interactable = g_Level.Items[player.Context.InteractedItem];
 
-	bool isUnderwater = (interaction.Type == InteractionType::Underwater);
+	bool isUnderwater = (player.Control.WaterStatus == WaterStatus::Underwater);
 
 	// Calculate interaction pose.
 	auto interactPose = TEN::Collision::Interaction::GetInteractionTargetPose(interactable, *interaction.Basis);
 	auto interactPos = interactPose.Position;
 
-	// Walk interactions require a reachable, walkable target.
+	// Grounded (walking) interactions require a reachable, walkable target.
 	if (!isUnderwater)
 	{
 		// Get point collision.
@@ -214,11 +214,11 @@ static void HandlePlayerInteraction(ItemInfo& playerItem)
 		return;
 	}
 
-	bool isWalkInteraction = (interaction.Type == InteractionType::Walk);
+	bool isUnderwater = (player.Control.WaterStatus == WaterStatus::Underwater);
 
 	// Abort if the player is dead, has left the walk animation, or has timed out.
 	if (playerItem.HitPoints <= 0 ||
-		(player.Control.IsMoving && isWalkInteraction && !IsPlayerInteractionAnim(playerItem)) ||
+		(player.Control.IsMoving && !isUnderwater && !IsPlayerInteractionAnim(playerItem)) ||
 		(player.Control.IsMoving && interaction.TimeActive >= INTERACTION_TIMEOUT))
 	{
 		ResetPlayerInteraction(playerItem, true);

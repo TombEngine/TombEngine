@@ -17,12 +17,8 @@ namespace TEN::Scripting
 		// @mem LATCH
 		{ "LATCH", InteractionType::Latch },
 
-		/// Walk the player to the interaction position before executing the interaction.
-		// @mem WALK
-		{ "WALK", InteractionType::Walk },
-
-		/// Drift the player to the interaction position, as with underwater switches and doors.
-		// @mem UNDERWATER
-		{ "UNDERWATER", InteractionType::Underwater }
+		/// Move the player to the interaction position, walking on land or drifting underwater.
+		// @mem SMOOTH
+		{ "SMOOTH", InteractionType::Smooth }
 	};
 }
