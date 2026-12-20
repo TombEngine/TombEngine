@@ -249,7 +249,7 @@ bool SoundTrackManager::Play(const std::string& channelName, std::optional<std::
     }
     else if (HasTrackFlag(channel->Flags, TrackFlags::Crossfade))
     {
-        fadeInDuration = channelActive ? channel->CrossfadeTime : SOUND_XFADETIME_BGM_START;
+        fadeInDuration = channelActive ? channel->CrossfadeTime : 0;
     }
 
     // Fade out the current stream if one is active, using the same duration as the fade-in
@@ -285,8 +285,8 @@ bool SoundTrackManager::Play(const std::string& channelName, std::optional<std::
         BASS_ChannelSetAttribute(stream, BASS_ATTRIB_VOL, masterVol);
     }
 
-    // ShuffleStart: randomize playhead only when crossfading from an active track.
-    if (HasTrackFlag(channel->Flags, TrackFlags::ShuffleStart) && channelActive && !startPos.has_value())
+    // ShuffleStart: randomize playhead when crossfading or fading in explicitly.
+    if (HasTrackFlag(channel->Flags, TrackFlags::ShuffleStart) && fadeInDuration > 0 && !startPos.has_value())
     {
         auto trackLen = BASS_ChannelGetLength(stream, BASS_POS_BYTE);
         auto newPos   = (QWORD)(trackLen * ((float)GetRandomControl() / (float)RAND_MAX));
