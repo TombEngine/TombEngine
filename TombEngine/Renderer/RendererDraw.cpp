@@ -1572,12 +1572,12 @@ namespace TEN::Renderer
 		SetCullMode(CullMode::CounterClockwise);
 	}
 
-	void Renderer::AddDebugLine(const Vector3& origin, const Vector3& target, const Color& color, RendererDebugPage page)
+	void Renderer::AddDebugLine(const Vector3& origin, const Vector3& target, const Color& color, RendererDebugPage page, bool alwaysDraw)
 	{
 		if (_isLocked)
 			return;
 
-		if (!DebugMode || (_debugPage != page && page != RendererDebugPage::None))
+		if (!alwaysDraw && (!DebugMode || (_debugPage != page && page != RendererDebugPage::None)))
 			return;
 
 		auto line = RendererLine3D{};
@@ -1588,12 +1588,12 @@ namespace TEN::Renderer
 		_lines3DToDraw.push_back(line);
 	}
 
-	void Renderer::AddDebugTriangle(const Vector3& vertex0, const Vector3& vertex1, const Vector3& vertex2, const Color& color, RendererDebugPage page)
+	void Renderer::AddDebugTriangle(const Vector3& vertex0, const Vector3& vertex1, const Vector3& vertex2, const Color& color, RendererDebugPage page, bool alwaysDraw)
 	{
 		if (_isLocked)
 			return;
 
-		if (!DebugMode || (_debugPage != page && page != RendererDebugPage::None))
+		if (!alwaysDraw && (!DebugMode || (_debugPage != page && page != RendererDebugPage::None)))
 			return;
 
 		auto tri = RendererTriangle3D{};
@@ -1603,35 +1603,35 @@ namespace TEN::Renderer
 		_triangles3DToDraw.push_back(tri);
 	}
 
-	void Renderer::AddDebugTarget(const Vector3& center, const Quaternion& orient, float radius, const Color& color, RendererDebugPage page)
+	void Renderer::AddDebugTarget(const Vector3& center, const Quaternion& orient, float radius, const Color& color, RendererDebugPage page, bool alwaysDraw)
 	{
 		if (_isLocked)
 			return;
 
-		if (!DebugMode || (_debugPage != page && page != RendererDebugPage::None))
+		if (!alwaysDraw && (!DebugMode || (_debugPage != page && page != RendererDebugPage::None)))
 			return;
 
 		auto rotMatrix = Matrix::CreateFromQuaternion(orient);
 
 		auto origin0 = center + Vector3::Transform(Vector3(radius, 0.0f, 0.0f), rotMatrix);
 		auto target0 = center + Vector3::Transform(Vector3(-radius, 0.0f, 0.0f), rotMatrix);
-		AddDebugLine(origin0, target0, color);
+		AddDebugLine(origin0, target0, color, page, alwaysDraw);
 
 		auto origin1 = center + Vector3::Transform(Vector3(0.0f, radius, 0.0f), rotMatrix);
 		auto target1 = center + Vector3::Transform(Vector3(0.0f, -radius, 0.0f), rotMatrix);
-		AddDebugLine(origin1, target1, color);
+		AddDebugLine(origin1, target1, color, page, alwaysDraw);
 
 		auto origin2 = center + Vector3::Transform(Vector3(0.0f, 0.0f, radius), rotMatrix);
 		auto target2 = center + Vector3::Transform(Vector3(0.0f, 0.0f, -radius), rotMatrix);
-		AddDebugLine(origin2, target2, color);
+		AddDebugLine(origin2, target2, color, page, alwaysDraw);
 	}
 
-	void Renderer::AddDebugBox(const std::array<Vector3, BOX_VERTEX_COUNT>& corners, const Color& color, RendererDebugPage page, bool isWireframe)
+	void Renderer::AddDebugBox(const std::array<Vector3, BOX_VERTEX_COUNT>& corners, const Color& color, RendererDebugPage page, bool isWireframe, bool alwaysDraw)
 	{
 		if (_isLocked)
 			return;
 
-		if (!DebugMode || (_debugPage != page && page != RendererDebugPage::None))
+		if (!alwaysDraw && (!DebugMode || (_debugPage != page && page != RendererDebugPage::None)))
 			return;
 
 		// Construct box.
@@ -1642,42 +1642,42 @@ namespace TEN::Renderer
 				switch (i)
 				{
 				case 0:
-					AddDebugLine(corners[0], corners[1], color, page);
+					AddDebugLine(corners[0], corners[1], color, page, alwaysDraw);
 					break;
 				case 1:
-					AddDebugLine(corners[1], corners[2], color, page);
+					AddDebugLine(corners[1], corners[2], color, page, alwaysDraw);
 					break;
 				case 2:
-					AddDebugLine(corners[2], corners[3], color, page);
+					AddDebugLine(corners[2], corners[3], color, page, alwaysDraw);
 					break;
 				case 3:
-					AddDebugLine(corners[3], corners[0], color, page);
+					AddDebugLine(corners[3], corners[0], color, page, alwaysDraw);
 					break;
 
 				case 4:
-					AddDebugLine(corners[4], corners[5], color, page);
+					AddDebugLine(corners[4], corners[5], color, page, alwaysDraw);
 					break;
 				case 5:
-					AddDebugLine(corners[5], corners[6], color, page);
+					AddDebugLine(corners[5], corners[6], color, page, alwaysDraw);
 					break;
 				case 6:
-					AddDebugLine(corners[6], corners[7], color, page);
+					AddDebugLine(corners[6], corners[7], color, page, alwaysDraw);
 					break;
 				case 7:
-					AddDebugLine(corners[7], corners[4], color, page);
+					AddDebugLine(corners[7], corners[4], color, page, alwaysDraw);
 					break;
 
 				case 8:
-					AddDebugLine(corners[0], corners[4], color, page);
+					AddDebugLine(corners[0], corners[4], color, page, alwaysDraw);
 					break;
 				case 9:
-					AddDebugLine(corners[1], corners[5], color, page);
+					AddDebugLine(corners[1], corners[5], color, page, alwaysDraw);
 					break;
 				case 10:
-					AddDebugLine(corners[2], corners[6], color, page);
+					AddDebugLine(corners[2], corners[6], color, page, alwaysDraw);
 					break;
 				case 11:
-					AddDebugLine(corners[3], corners[7], color, page);
+					AddDebugLine(corners[3], corners[7], color, page, alwaysDraw);
 					break;
 				}
 			}
@@ -1689,87 +1689,87 @@ namespace TEN::Renderer
 				switch (i)
 				{
 				case 0:
-					AddDebugTriangle(corners[0], corners[1], corners[2], color, page);
-					AddDebugTriangle(corners[0], corners[2], corners[3], color, page);
+					AddDebugTriangle(corners[0], corners[1], corners[2], color, page, alwaysDraw);
+					AddDebugTriangle(corners[0], corners[2], corners[3], color, page, alwaysDraw);
 					break;
 
 				case 1:
-					AddDebugTriangle(corners[4], corners[5], corners[6], color, page);
-					AddDebugTriangle(corners[4], corners[6], corners[7], color, page);
+					AddDebugTriangle(corners[4], corners[5], corners[6], color, page, alwaysDraw);
+					AddDebugTriangle(corners[4], corners[6], corners[7], color, page, alwaysDraw);
 					break;
 
 				case 2:
-					AddDebugTriangle(corners[0], corners[1], corners[4], color, page);
-					AddDebugTriangle(corners[1], corners[4], corners[5], color, page);
+					AddDebugTriangle(corners[0], corners[1], corners[4], color, page, alwaysDraw);
+					AddDebugTriangle(corners[1], corners[4], corners[5], color, page, alwaysDraw);
 					break;
 
 				case 3:
-					AddDebugTriangle(corners[1], corners[2], corners[5], color, page);
-					AddDebugTriangle(corners[2], corners[5], corners[6], color, page);
+					AddDebugTriangle(corners[1], corners[2], corners[5], color, page, alwaysDraw);
+					AddDebugTriangle(corners[2], corners[5], corners[6], color, page, alwaysDraw);
 					break;
 
 				case 4:
-					AddDebugTriangle(corners[2], corners[3], corners[6], color, page);
-					AddDebugTriangle(corners[3], corners[6], corners[7], color, page);
+					AddDebugTriangle(corners[2], corners[3], corners[6], color, page, alwaysDraw);
+					AddDebugTriangle(corners[3], corners[6], corners[7], color, page, alwaysDraw);
 					break;
 
 				case 5:
-					AddDebugTriangle(corners[0], corners[3], corners[4], color, page);
-					AddDebugTriangle(corners[3], corners[4], corners[7], color, page);
+					AddDebugTriangle(corners[0], corners[3], corners[4], color, page, alwaysDraw);
+					AddDebugTriangle(corners[3], corners[4], corners[7], color, page, alwaysDraw);
 					break;
 				}
 			}
 		}
 	}
 
-	void Renderer::AddDebugBox(const Vector3& min, const Vector3& max, const Color& color, RendererDebugPage page, bool isWireframe)
+	void Renderer::AddDebugBox(const Vector3& min, const Vector3& max, const Color& color, RendererDebugPage page, bool isWireframe, bool alwaysDraw)
 	{
 		if (_isLocked)
 			return;
 
-		if (!DebugMode || (_debugPage != page && page != RendererDebugPage::None))
+		if (!alwaysDraw && (!DebugMode || (_debugPage != page && page != RendererDebugPage::None)))
 			return;
 
 		auto box = BoundingBox((max + min) / 2, (max - min) / 2);
-		AddDebugBox(box, color, page, isWireframe);
+		AddDebugBox(box, color, page, isWireframe, alwaysDraw);
 	}
 
-	void Renderer::AddDebugBox(const BoundingOrientedBox& box, const Color& color, RendererDebugPage page, bool isWireframe)
+	void Renderer::AddDebugBox(const BoundingOrientedBox& box, const Color& color, RendererDebugPage page, bool isWireframe, bool alwaysDraw)
 	{
 		if (_isLocked)
 			return;
 
-		if (!DebugMode || (_debugPage != page && page != RendererDebugPage::None))
+		if (!alwaysDraw && (!DebugMode || (_debugPage != page && page != RendererDebugPage::None)))
 			return;
 
 		auto corners = std::array<Vector3, BOX_VERTEX_COUNT>{};
 		box.GetCorners(corners.data());
 
-		AddDebugBox(corners, color, page, isWireframe);
+		AddDebugBox(corners, color, page, isWireframe, alwaysDraw);
 	}
 
-	void Renderer::AddDebugBox(const BoundingBox& box, const Color& color, RendererDebugPage page, bool isWireframe)
+	void Renderer::AddDebugBox(const BoundingBox& box, const Color& color, RendererDebugPage page, bool isWireframe, bool alwaysDraw)
 	{
 		if (_isLocked)
 			return;
 
-		if (!DebugMode || (_debugPage != page && page != RendererDebugPage::None))
+		if (!alwaysDraw && (!DebugMode || (_debugPage != page && page != RendererDebugPage::None)))
 			return;
 
 		auto corners = std::array<Vector3, BOX_VERTEX_COUNT>{};
 		box.GetCorners(corners.data());
 
-		AddDebugBox(corners, color, page, isWireframe);
+		AddDebugBox(corners, color, page, isWireframe, alwaysDraw);
 	}
 
-	void Renderer::AddDebugCone(const Vector3& center, const Quaternion& orient, float radius, float length, const Vector4& color, RendererDebugPage page, bool isWireframe)
+	void Renderer::AddDebugCone(const Vector3& center, const Quaternion& orient, float radius, float length, const Vector4& color, RendererDebugPage page, bool isWireframe, bool alwaysDraw)
 	{
 		constexpr auto SUBDIVISION_COUNT = 32;
 
 		if (_isLocked)
 			return;
 
-		if (!DebugMode || (_debugPage != page && page != RendererDebugPage::None))
+		if (!alwaysDraw && (!DebugMode || (_debugPage != page && page != RendererDebugPage::None)))
 			return;
 
 		auto rotMatrix = Matrix::CreateFromQuaternion(orient);
@@ -1801,27 +1801,27 @@ namespace TEN::Renderer
 
 			if (isWireframe)
 			{
-				AddDebugLine(vertex0, vertex1, color);
+				AddDebugLine(vertex0, vertex1, color, page, alwaysDraw);
 
 				if ((i % (SUBDIVISION_COUNT / 8)) == 0)
-					AddDebugLine(vertex0, topCenter, color);
+					AddDebugLine(vertex0, topCenter, color, page, alwaysDraw);
 			}
 			else
 			{
-				AddDebugTriangle(vertex0, vertex1, center, color);
-				AddDebugTriangle(vertex0, vertex1, topCenter, color);
+				AddDebugTriangle(vertex0, vertex1, center, color, page, alwaysDraw);
+				AddDebugTriangle(vertex0, vertex1, topCenter, color, page, alwaysDraw);
 			}
 		}
 	}
 
-	void Renderer::AddDebugCylinder(const Vector3& center, const Quaternion& orient, float radius, float length, const Color& color, RendererDebugPage page, bool isWireframe)
+	void Renderer::AddDebugCylinder(const Vector3& center, const Quaternion& orient, float radius, float length, const Color& color, RendererDebugPage page, bool isWireframe, bool alwaysDraw)
 	{
 		constexpr auto SUBDIVISION_COUNT = 32;
 
 		if (_isLocked)
 			return;
 
-		if (!DebugMode || (_debugPage != page && page != RendererDebugPage::None))
+		if (!alwaysDraw && (!DebugMode || (_debugPage != page && page != RendererDebugPage::None)))
 			return;
 
 		auto rotMatrix = Matrix::CreateFromQuaternion(orient);
@@ -1861,23 +1861,23 @@ namespace TEN::Renderer
 
 			if (isWireframe)
 			{
-				AddDebugLine(baseVertex0, baseVertex1, color);
-				AddDebugLine(topVertex0, topVertex1, color);
+				AddDebugLine(baseVertex0, baseVertex1, color, page, alwaysDraw);
+				AddDebugLine(topVertex0, topVertex1, color, page, alwaysDraw);
 
 				if ((i % (SUBDIVISION_COUNT / 8)) == 0)
-					AddDebugLine(baseVertex0, topVertex0, color);
+					AddDebugLine(baseVertex0, topVertex0, color, page, alwaysDraw);
 			}
 			else
 			{
-				AddDebugTriangle(baseVertex0, baseVertex1, center, color);
-				AddDebugTriangle(topVertex0, topVertex1, topCenter, color);
-				AddDebugTriangle(baseVertex0, baseVertex1, topVertex1, color);
-				AddDebugTriangle(baseVertex0, topVertex0, topVertex1, color);
+				AddDebugTriangle(baseVertex0, baseVertex1, center, color, page, alwaysDraw);
+				AddDebugTriangle(topVertex0, topVertex1, topCenter, color, page, alwaysDraw);
+				AddDebugTriangle(baseVertex0, baseVertex1, topVertex1, color, page, alwaysDraw);
+				AddDebugTriangle(baseVertex0, topVertex0, topVertex1, color, page, alwaysDraw);
 			}
 		}
 	}
 
-	void Renderer::AddDebugSphere(const Vector3& center, float radius, const Color& color, RendererDebugPage page, bool isWireframe)
+	void Renderer::AddDebugSphere(const Vector3& center, float radius, const Color& color, RendererDebugPage page, bool isWireframe, bool alwaysDraw)
 	{
 		constexpr auto AXIS_COUNT		 = 3;
 		constexpr auto SUBDIVISION_COUNT = 16;
@@ -1886,7 +1886,7 @@ namespace TEN::Renderer
 		if (_isLocked)
 			return;
 
-		if (!DebugMode || (_debugPage != page && page != RendererDebugPage::None))
+		if (!alwaysDraw && (!DebugMode || (_debugPage != page && page != RendererDebugPage::None)))
 			return;
 
 		// Construct sphere.
@@ -1912,7 +1912,7 @@ namespace TEN::Renderer
 					if (j > 0)
 					{
 						for (int k = 0; k < vertices.size(); k++)
-							AddDebugLine(prevVertices[k], vertices[k], color);
+							AddDebugLine(prevVertices[k], vertices[k], color, page, alwaysDraw);
 					}
 
 					prevVertices = vertices;
@@ -1949,22 +1949,22 @@ namespace TEN::Renderer
 					int index2 = ((i + 1) * SUBDIVISION_COUNT) + (j + 1) % SUBDIVISION_COUNT;
 					int index3 = (i * SUBDIVISION_COUNT) + ((j + 1) % SUBDIVISION_COUNT);
 
-					AddDebugTriangle(vertices[index0], vertices[index1], vertices[index2], color);
-					AddDebugTriangle(vertices[index0], vertices[index2], vertices[index3], color);
+					AddDebugTriangle(vertices[index0], vertices[index1], vertices[index2], color, page, alwaysDraw);
+					AddDebugTriangle(vertices[index0], vertices[index2], vertices[index3], color, page, alwaysDraw);
 				}
 			}
 		}
 	}
 
-	void Renderer::AddDebugSphere(const BoundingSphere& sphere, const Color& color, RendererDebugPage page, bool isWireframe)
+	void Renderer::AddDebugSphere(const BoundingSphere& sphere, const Color& color, RendererDebugPage page, bool isWireframe, bool alwaysDraw)
 	{
 		if (_isLocked)
 			return;
 
-		if (!DebugMode || (_debugPage != page && page != RendererDebugPage::None))
+		if (!alwaysDraw && (!DebugMode || (_debugPage != page && page != RendererDebugPage::None)))
 			return;
 
-		AddDebugSphere(sphere.Center, sphere.Radius, color, page, isWireframe);
+		AddDebugSphere(sphere.Center, sphere.Radius, color, page, isWireframe, alwaysDraw);
 	}
 
 	void Renderer::AddDynamicSpotLight(const Vector3& pos, const Vector3& dir, float radius, float falloff, float distance, const Color& color, bool castShadows, int hash)

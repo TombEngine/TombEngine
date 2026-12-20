@@ -13,6 +13,7 @@ static constexpr char ScriptReserved_Sound[]			= "Sound";
 static constexpr char ScriptReserved_View[]				= "View";
 static constexpr char ScriptReserved_Util[]				= "Util";
 static constexpr char ScriptReserved_Effects[]			= "Effects";
+static constexpr char ScriptReserved_Debug[]			= "Debug";
 
 // Classes
 static constexpr char ScriptReserved_Camera[]			= "Camera";
@@ -209,6 +210,7 @@ static constexpr char ScriptReserved_GetVelocity[]				= "GetVelocity";
 static constexpr char ScriptReserved_SetVelocity[]				= "SetVelocity";
 static constexpr char ScriptReserved_GetFrameNumber[]			= "GetFrame";
 static constexpr char ScriptReserved_GetEndFrame[]				= "GetEndFrame";
+static constexpr char ScriptReserved_GetAnimBounds[]			= "GetAnimBounds";
 static constexpr char ScriptReserved_SetFrameNumber[]			= "SetFrame";
 static constexpr char ScriptReserved_GetAnimSlot[]				= "GetAnimSlot";
 static constexpr char ScriptReserved_GetAnimNumber[]			= "GetAnim";
@@ -749,3 +751,13 @@ constexpr char ScriptReserved_Vec3Lerp[]			= "Lerp";
 constexpr char ScriptReserved_Vec3Normalize[]		= "Normalize";
 constexpr char ScriptReserved_Vec3Rotate[]			= "Rotate";
 constexpr char ScriptReserved_Vec3Translate[]		= "Translate";
+
+// Debug
+
+constexpr char ScriptReserved_DebugLine[]			= "Line";
+constexpr char ScriptReserved_DebugTarget[]			= "Target";
+constexpr char ScriptReserved_DebugBox[]			= "Box";
+constexpr char ScriptReserved_DebugOrientedBox[]	= "OrientedBox";
+constexpr char ScriptReserved_DebugSphere[]			= "Sphere";
+constexpr char ScriptReserved_DebugCylinder[]		= "Cylinder";
+constexpr char ScriptReserved_DebugCone[]			= "Cone";
