@@ -28,8 +28,8 @@ TombEngine releases are located in this repository (alongside with Tomb Editor):
 
 * Added `Moveable:Attach`, `Moveable:Detach`, `Moveable:IsAttached` and `Moveable:GetParent` to manage parenting via scripting.
 * Added optional `basisType` argument and `Objects.InteractionBasisType` enum to allow setting interaction type in `Lara:Interact`.
-* Added `Debug` module with `Debug.Line`, `Debug.Target`, `Debug.Box`, `Debug.OrientedBox`, `Debug.Sphere`, `Debug.Cylinder` and `Debug.Cone` functions for drawing debug geometry.
 * Added `Moveable:GetAnimBounds` to retrieve the world-space bounds of the active animation frame.
+* Added wireframe visual for photo mode light.
 * Fixed `Moveable:GetJointRotation` returning incorrect values.
 * Fixed `Collision.Ray` returning false intersections for objects with zero-sized bounding boxes.
 * Fixed `Objects.IsNameInUse` still reporting names of moveables destroyed before loading a savegame.
