@@ -1,7 +1,7 @@
 #include "framework.h"
 #include "Scripting/Internal/TEN/Input/InputHandler.h"
 
-#include "Game/ModernControls/ModernControls.h"
+#include "Game/ModernControls/Controls.h"
 #include "Renderer/RendererEnums.h"
 #include "Scripting/Internal/LuaHandler.h"
 #include "Scripting/Internal/ReservedScriptNames.h"

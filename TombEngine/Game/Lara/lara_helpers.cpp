@@ -16,7 +16,8 @@
 #include "Game/Lara/lara_collide.h"
 #include "Game/Lara/lara_fire.h"
 #include "Game/Lara/lara_tests.h"
-#include "Game/ModernControls/ModernControls.h"
+#include "Game/ModernControls/Controls.h"
+#include "Game/ModernControls/Input.h"
 #include "Game/savegame.h"
 #include "Game/Setup.h"
 #include "Math/Math.h"
@@ -504,14 +505,14 @@ void HandlePlayerLookAround(ItemInfo& item, bool invertXAxis)
 
 	// Remastered controls: look-around reads the keys as pressed, before the movement rewrite. -- divezzi, 10.10.26
 	// Determine X axis coefficient.
-	if ((IsRawActionHeld(In::Forward) || IsRawActionHeld(In::Back)) &&
+	if ((ModernControls::IsRawActionHeld(In::Forward) || ModernControls::IsRawActionHeld(In::Back)) &&
 		(player.Control.Look.Mode == LookMode::Free || player.Control.Look.Mode == LookMode::Vertical))
 	{
 		axisCoeff.x = AxisMap[AxisID::Move].y;
 	}
 
 	// Determine Y axis coefficient.
-	if ((IsRawActionHeld(In::Left) || IsRawActionHeld(In::Right)) &&
+	if ((ModernControls::IsRawActionHeld(In::Left) || ModernControls::IsRawActionHeld(In::Right)) &&
 		(player.Control.Look.Mode == LookMode::Free || player.Control.Look.Mode == LookMode::Horizontal))
 	{
 		axisCoeff.y = AxisMap[AxisID::Move].x;

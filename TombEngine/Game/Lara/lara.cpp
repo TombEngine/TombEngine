@@ -34,7 +34,8 @@
 #include "Game/Lara/lara_tests.h"
 #include "Game/Lara/PlayerStateMachine.h"
 #include "Game/misc.h"
-#include "Game/ModernControls/ModernControls.h"
+#include "Game/ModernControls/Controls.h"
+#include "Game/ModernControls/Input.h"
 #include "Game/savegame.h"
 #include "Objects/Generic/Doors/generic_doors.h"
 #include "Renderer/Renderer.h"
@@ -928,7 +929,7 @@ void UpdateLara(ItemInfo* item, bool isTitle)
 	// Remastered controls: the player input is rewritten for the player's tick, then restored. -- divezzi, 10.10.26
 	ModernControls::ApplyInput(*item);
 	LaraControl(item, &LaraCollision);
-	RestorePlayerInput();
+	ModernControls::RestorePlayerInput();
 	HandlePlayerFlyCheat(*item);
 	InItemControlLoop = false;
 	KillMoveItems();

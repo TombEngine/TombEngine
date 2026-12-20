@@ -12,6 +12,7 @@
 #include "Game/Hud/Hud.h"
 #include "Game/Lara/lara.h"
 #include "Game/Lara/lara_helpers.h"
+#include "Game/ModernControls/Input.h"
 #include "Game/savegame.h"
 #include "Game/Setup.h"
 #include "Math/Math.h"
@@ -118,7 +119,7 @@ namespace TEN::Renderer
 		// Remastered controls: a vehicle direction without a key shows its General action's key. -- divezzi, 14.12.26
 		if (userKeyID == KEY_UNASSIGNED && (defaultKeyID == KEY_UNASSIGNED || g_Bindings.TestConflict(actionID, defaultProfileID)))
 		{
-			auto followActionID = GetRemasteredFollowActionID(actionID);
+			auto followActionID = ModernControls::GetFollowActionID(actionID);
 			defaultKeyID = g_Bindings.GetBoundKeyID(defaultProfileID, followActionID);
 			userKeyID = g_Bindings.GetBoundKeyID(customProfileID, followActionID);
 		}

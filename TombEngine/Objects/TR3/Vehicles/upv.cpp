@@ -18,7 +18,7 @@
 #include "Game/Lara/lara_flare.h"
 #include "Game/Lara/lara_helpers.h"
 #include "Game/Lara/lara_one_gun.h"
-#include "Game/ModernControls/ModernControls.h"
+#include "Game/ModernControls/Controls.h"
 #include "Game/savegame.h"
 #include "Game/Setup.h"
 #include "Game/Sink.h"

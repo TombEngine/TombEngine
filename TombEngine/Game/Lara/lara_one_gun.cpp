@@ -25,7 +25,7 @@
 #include "Game/Lara/lara_helpers.h"
 #include "Game/Lara/lara_two_guns.h"
 #include "Game/misc.h"
-#include "Game/ModernControls/ModernControls.h"
+#include "Game/ModernControls/Controls.h"
 #include "Game/savegame.h"
 #include "Game/Setup.h"
 #include "Math/Math.h"

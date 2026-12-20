@@ -35,7 +35,7 @@
 #include "Game/Lara/lara_helpers.h"
 #include "Game/Lara/lara_one_gun.h"
 #include "Game/items.h"
-#include "Game/ModernControls/ModernControls.h"
+#include "Game/ModernControls/Controls.h"
 #include "Game/pickup/pickup.h"
 #include "Game/room.h"
 #include "Game/savegame.h"

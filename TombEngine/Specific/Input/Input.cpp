@@ -5,7 +5,7 @@
 #include "Game/control/box.h"
 #include "Game/gui.h"
 #include "Game/items.h"
-#include "Game/ModernControls/ModernControls.h"
+#include "Game/ModernControls/Input.h"
 #include "Game/savegame.h"
 #include "Math/Math.h"
 #include "Renderer/Renderer.h"
@@ -44,44 +44,6 @@ namespace TEN::Input
 	SDL_JoystickID ActiveGamepadId = 0;
 	bool ActiveGamepadHasRumble = false;
 
-	// Remastered controls: actions cleared or pushed this frame by scripts or ClearAllActions(). -- divezzi, 09.10.26
-	auto ClearedActions = std::array<bool, (int)ActionID::Count>{};
-	auto PushedActions	= std::array<bool, (int)ActionID::Count>{};
-
-	// General actions held in PlayerInput.
-	constexpr std::pair<ActionID, bool PlayerInput::*> PLAYER_INPUT_ACTIONS[] =
-	{
-		{ In::Forward, &PlayerInput::Forward },
-		{ In::Back, &PlayerInput::Back },
-		{ In::Left, &PlayerInput::Left },
-		{ In::Right, &PlayerInput::Right },
-		{ In::StepLeft, &PlayerInput::StepLeft },
-		{ In::StepRight, &PlayerInput::StepRight },
-		{ In::Walk, &PlayerInput::Walk },
-		{ In::Sprint, &PlayerInput::Sprint },
-		{ In::Crouch, &PlayerInput::Crouch },
-		{ In::Jump, &PlayerInput::Jump },
-		{ In::Roll, &PlayerInput::Roll },
-		{ In::Action, &PlayerInput::Action },
-		{ In::Draw, &PlayerInput::Draw },
-		{ In::Look, &PlayerInput::Look }
-	};
-	static_assert((int)std::size(PLAYER_INPUT_ACTIONS) == (int)In::Accelerate, "General action group size changed.");
-	static_assert(sizeof(PlayerInput) == (sizeof(bool) * std::size(PLAYER_INPUT_ACTIONS)), "PlayerInput field missing from PLAYER_INPUT_ACTIONS.");
-
-	// Raw and written values of the actions WritePlayerInput() changed this tick.
-	static auto RawActions	   = std::unordered_map<ActionID, Action>{};
-	static auto WrittenActions = std::unordered_map<ActionID, Action>{};
-
-	// Remastered controls: quick action shortcut state. Owned keys were pressed under the modifier button and stay owned until released. -- divezzi, 09.11.26
-	static auto PrevDownShortcutKeys = std::unordered_set<int>{};
-	static auto OwnedShortcutKeys	 = std::unordered_set<int>{};
-
-	static int	ShortcutModifierKeyID		= KEY_UNASSIGNED;
-	static bool IsShortcutModifierDown		= false;
-	static bool IsShortcutUsed				= false;
-	static bool IsShortcutModifierReleased	= false;
-
 	static bool HasMatchingBindings(const BindingProfile& bindingProfile)
 	{
 		for (const auto& [actionID, keyID] : bindingProfile)
@@ -94,41 +56,10 @@ namespace TEN::Input
 		return true;
 	}
 
-	static bool RestoreRemasteredDefaultBindings(DefaultBindingType bindingType, bool force)
-	{
-		bool isGamepad = (bindingType == DefaultBindingType::Gamepad);
-		if (isGamepad && ActiveGamepad == nullptr)
-			return false;
-
-		if (!isGamepad && !force && ActiveGamepad != nullptr)
-			return false;
-
-		// Both devices stay live, so connecting or disconnecting a gamepad only updates the gamepad options,
-		// and only while they still hold the other device's defaults.
-		if (!force)
-		{
-			bool hasKeyboardMouseOptions = !g_Configuration.EnableRumble && !g_Configuration.EnableThumbstickCamera;
-			if (isGamepad != hasKeyboardMouseOptions)
-				return false;
-		}
-		else
-		{
-			g_Configuration.RemasteredBindings = DEFAULT_KEYBOARD_MOUSE_REMASTERED_BINDING_PROFILE;
-			g_Configuration.RemasteredGamepadBindings = DEFAULT_GAMEPAD_REMASTERED_BINDING_PROFILE;
-			g_Bindings.SetBindingProfile(BindingProfileID::Custom, g_Configuration.RemasteredBindings);
-			g_Bindings.SetBindingProfile(BindingProfileID::CustomGamepad, g_Configuration.RemasteredGamepadBindings);
-		}
-
-		g_Configuration.EnableRumble = isGamepad && ActiveGamepadHasRumble;
-		g_Configuration.EnableThumbstickCamera = isGamepad;
-		return true;
-	}
-
 	static bool RestoreDefaultBindings(DefaultBindingType bindingType, bool force)
 	{
-		// Remastered controls: restores both Remastered profiles instead of swapping one profile per device. -- divezzi, 08.10.26
 		if (g_Configuration.IsUsingRemasteredControls())
-			return RestoreRemasteredDefaultBindings(bindingType, force);
+			return ModernControls::RestoreDefaultBindings(bindingType, force, ActiveGamepad != nullptr, ActiveGamepadHasRumble);
 
 		const BindingProfile* previousBindings = nullptr;
 		const BindingProfile* defaultBindings = nullptr;
@@ -355,47 +286,6 @@ namespace TEN::Input
 			axis = Vector2::Zero;
 	}
 
-	// Records a cleared action. A cleared direction also zeroes its half of the move axis,
-	// which Remastered movement steers from.
-	static void RecordClearedAction(ActionID actionID)
-	{
-		if (!g_Configuration.IsUsingRemasteredControls())
-			return;
-
-		ClearedActions[(int)actionID] = true;
-
-		auto& moveAxis = AxisMap[AxisID::Move];
-		switch (actionID)
-		{
-		case In::Forward:
-			moveAxis.y = std::min(moveAxis.y, 0.0f);
-			break;
-
-		case In::Back:
-			moveAxis.y = std::max(moveAxis.y, 0.0f);
-			break;
-
-		case In::Left:
-			moveAxis.x = std::max(moveAxis.x, 0.0f);
-			break;
-
-		case In::Right:
-			moveAxis.x = std::min(moveAxis.x, 0.0f);
-			break;
-
-		default:
-			break;
-		}
-	}
-
-	static void RecordPushedAction(ActionID actionID)
-	{
-		if (!g_Configuration.IsUsingRemasteredControls())
-			return;
-
-		PushedActions[(int)actionID] = true;
-	}
-
 	void ApplyActionQueue()
 	{
 		for (int i = 0; i < (int)ActionID::Count; i++)
@@ -409,44 +299,18 @@ namespace TEN::Input
 
 			case ActionQueueState::Update:
 				ActionMap[actionID].Update(true);
-				RecordPushedAction(actionID);
+				ModernControls::RecordPushedAction(actionID);
 				break;
 
 			case ActionQueueState::Clear:
 				ActionMap[actionID].Clear();
-				RecordClearedAction(actionID);
+				ModernControls::RecordClearedAction(actionID);
 				break;
 			}
 		}
 
 		for (auto& [actionID, queue] : ActionQueueMap)
 			queue = ActionQueueState::None;
-	}
-
-	static bool TestBoundKey(int keyID)
-	{
-		for (int i = 1; i >= 0; i--)
-		{
-			auto profileID = (BindingProfileID)i;
-			for (int j = 0; j < (int)ActionID::Count; j++)
-			{
-				auto actionID = (ActionID)j;
-				if (g_Bindings.GetBoundKeyID(profileID, actionID) == keyID)
-					return true;
-			}
-		}
-
-		// Remastered controls: also checks the gamepad profiles, which are empty under classic controls. -- divezzi, 08.10.26
-		for (auto profileID : { BindingProfileID::CustomGamepad, BindingProfileID::DefaultGamepad })
-		{
-			for (int j = 0; j < (int)ActionID::Count; j++)
-			{
-				if (g_Bindings.GetBoundKeyID(profileID, (ActionID)j) == keyID)
-					return true;
-			}
-		}
-
-		return false;
 	}
 
 	// Merge left/right Ctrl, Shift, and Alt scancodes onto the right-hand variant
@@ -461,54 +325,6 @@ namespace TEN::Input
 		}
 
 		return source;
-	}
-
-	static void DefaultGamepadConflict()
-	{
-		for (const auto& actionIDGroup : ACTION_ID_GROUPS)
-		{
-			for (auto actionID : actionIDGroup)
-			{
-				g_Bindings.SetConflict(actionID, false, BindingProfileID::DefaultGamepad);
-
-				int key = g_Bindings.GetBoundKeyID(BindingProfileID::DefaultGamepad, actionID);
-				if (key == KEY_UNASSIGNED)
-					continue;
-
-				for (auto conflictActionID : actionIDGroup)
-				{
-					if (key != g_Bindings.GetBoundKeyID(BindingProfileID::CustomGamepad, conflictActionID))
-						continue;
-
-					g_Bindings.SetConflict(actionID, true, BindingProfileID::DefaultGamepad);
-					break;
-				}
-			}
-		}
-	}
-
-	// Mark default bindings overridden by custom ones on the same device, so only the key on the Controls page works.
-	static void DefaultRemasteredConflict(BindingProfileID defaultProfileID, BindingProfileID customProfileID)
-	{
-		for (const auto& actionIDGroup : ACTION_ID_GROUPS)
-		{
-			for (auto actionID : actionIDGroup)
-			{
-				if (g_Bindings.GetBoundKeyID(customProfileID, actionID) != KEY_UNASSIGNED)
-					g_Bindings.SetConflict(actionID, true, defaultProfileID);
-			}
-		}
-
-		// Remastered controls fix: without it, a gamepad default key still works after its vehicle row goes back to following. -- divezzi, 14.12.26
-		for (auto actionID : { In::Accelerate, In::Reverse })
-		{
-			if (g_Bindings.GetBoundKeyID(customProfileID, actionID) == KEY_UNASSIGNED)
-				g_Bindings.SetConflict(actionID, true, defaultProfileID);
-		}
-
-		// Remastered controls: the vehicle gun action is in no group, so it is marked here. -- divezzi, 14.12.26
-		bool isVehicleFireRebound = (g_Bindings.GetBoundKeyID(customProfileID, In::VehicleFire) != KEY_UNASSIGNED);
-		g_Bindings.SetConflict(In::VehicleFire, isVehicleFireRebound, defaultProfileID);
 	}
 
 	void DefaultConflict()
@@ -531,185 +347,7 @@ namespace TEN::Input
 			}
 		}
 
-		// Remastered controls: marks gamepad defaults overridden by custom gamepad bindings. -- divezzi, 08.10.26
-		if (g_Configuration.IsUsingRemasteredControls())
-		{
-			DefaultGamepadConflict();
-
-			// Remastered controls fix: without it, a default key still works after its action is rebound. -- divezzi, 01.11.26
-			DefaultRemasteredConflict(BindingProfileID::Default, BindingProfileID::Custom);
-			DefaultRemasteredConflict(BindingProfileID::DefaultGamepad, BindingProfileID::CustomGamepad);
-		}
-	}
-
-	static void SetRemasteredDPadAxisValues(int keyID)
-	{
-		if (!g_Configuration.IsUsingRemasteredControls() || TestBoundKey(keyID))
-			return;
-
-		switch (keyID)
-		{
-		case GK_DPAD_UP:
-			AxisMap[AxisID::Move].y = 1.0f;
-			break;
-
-		case GK_DPAD_DOWN:
-			AxisMap[AxisID::Move].y = -1.0f;
-			break;
-
-		case GK_DPAD_LEFT:
-			AxisMap[AxisID::Move].x = -1.0f;
-			break;
-
-		case GK_DPAD_RIGHT:
-			AxisMap[AxisID::Move].x = 1.0f;
-			break;
-
-		default:
-			break;
-		}
-	}
-
-	static int GetRemasteredDPadKeyID(ActionID actionID)
-	{
-		if (!g_Configuration.IsUsingRemasteredControls())
-			return KEY_UNASSIGNED;
-
-		int keyID = KEY_UNASSIGNED;
-		switch (actionID)
-		{
-		case In::Forward:
-			keyID = GK_DPAD_UP;
-			break;
-
-		case In::Back:
-			keyID = GK_DPAD_DOWN;
-			break;
-
-		case In::Left:
-			keyID = GK_DPAD_LEFT;
-			break;
-
-		case In::Right:
-			keyID = GK_DPAD_RIGHT;
-			break;
-
-		default:
-			return KEY_UNASSIGNED;
-		}
-
-		// A D-pad button bound to an action stops moving Lara.
-		if (KeyMap[keyID] == 0.0f || TestBoundKey(keyID))
-			return KEY_UNASSIGNED;
-
-		return keyID;
-	}
-
-	// Touchpad on PS4 and PS5 pads, back button (View) on all others.
-	static int GetRemasteredShortcutModifierKeyID()
-	{
-		if (ActiveGamepad == nullptr)
-			return KEY_UNASSIGNED;
-
-		switch (SDL_GetGamepadType(ActiveGamepad))
-		{
-		case SDL_GAMEPAD_TYPE_PS4:
-		case SDL_GAMEPAD_TYPE_PS5:
-			return GK_TOUCHPAD;
-
-		default:
-			return GK_BACK;
-		}
-	}
-
-	static const BindingProfile& GetRemasteredShortcutProfile()
-	{
-		return DEFAULT_GAMEPAD_REMASTERED_SHORTCUT_BINDING_PROFILE;
-	}
-
-	static void UpdateRemasteredShortcuts()
-	{
-		if (!g_Configuration.IsUsingRemasteredControls())
-		{
-			PrevDownShortcutKeys.clear();
-			OwnedShortcutKeys.clear();
-			ShortcutModifierKeyID = KEY_UNASSIGNED;
-			IsShortcutModifierDown = false;
-			IsShortcutUsed = false;
-			IsShortcutModifierReleased = false;
-			return;
-		}
-
-		ShortcutModifierKeyID = GetRemasteredShortcutModifierKeyID();
-		bool isModifierDown = (ShortcutModifierKeyID != KEY_UNASSIGNED && KeyMap[ShortcutModifierKeyID] != 0.0f);
-
-		if (isModifierDown && !IsShortcutModifierDown)
-			IsShortcutUsed = false;
-
-		auto downKeys = std::unordered_set<int>{};
-		for (const auto& [actionID, keyID] : GetRemasteredShortcutProfile())
-		{
-			if (KeyMap[keyID] == 0.0f)
-			{
-				OwnedShortcutKeys.erase(keyID);
-				continue;
-			}
-
-			downKeys.insert(keyID);
-
-			// Buttons already down before the modifier keep their normal action.
-			if (isModifierDown && PrevDownShortcutKeys.count(keyID) == 0)
-			{
-				OwnedShortcutKeys.insert(keyID);
-				IsShortcutUsed = true;
-			}
-		}
-
-		PrevDownShortcutKeys = downKeys;
-
-		// The modifier button's own action fires on release, as a one-frame press, unless a shortcut was used.
-		IsShortcutModifierReleased = (!isModifierDown && IsShortcutModifierDown && !IsShortcutUsed && ShortcutModifierKeyID != KEY_UNASSIGNED);
-		if (IsShortcutModifierReleased)
-			KeyMap[ShortcutModifierKeyID] = 1.0f;
-
-		IsShortcutModifierDown = isModifierDown;
-	}
-
-	// Owned shortcut buttons and the modifier button are hidden from their normal actions. Raw events are not.
-	static bool IsRemasteredShortcutKey(int keyID, ActionID actionID)
-	{
-		// Remastered controls fix: the vehicle gun action sits after the raw events in ActionID, but its button is hidden like Action's. -- divezzi, 14.12.26
-		bool isRawEvent = ((int)actionID >= (int)In::MenuUp && actionID != In::VehicleFire);
-		if (!g_Configuration.IsUsingRemasteredControls() || keyID == KEY_UNASSIGNED || isRawEvent)
-			return false;
-
-		if (keyID == ShortcutModifierKeyID)
-			return !IsShortcutModifierReleased;
-
-		return (OwnedShortcutKeys.count(keyID) != 0);
-	}
-
-	static int GetRemasteredShortcutKeyID(ActionID actionID)
-	{
-		if (!g_Configuration.IsUsingRemasteredControls())
-			return KEY_UNASSIGNED;
-
-		const auto& profile = GetRemasteredShortcutProfile();
-		auto it = profile.find(actionID);
-		if (it == profile.end())
-			return KEY_UNASSIGNED;
-
-		return ((OwnedShortcutKeys.count(it->second) != 0) ? it->second : KEY_UNASSIGNED);
-	}
-
-	// Same as GetBoundKeyID(), but under Remastered controls skips default bindings overridden by custom ones.
-	static int GetRemasteredBoundKeyID(BindingProfileID profileID, ActionID actionID)
-	{
-		bool isDefaultProfile = (profileID == BindingProfileID::Default || profileID == BindingProfileID::DefaultGamepad);
-		if (g_Configuration.IsUsingRemasteredControls() && isDefaultProfile && g_Bindings.TestConflict(actionID, profileID))
-			return KEY_UNASSIGNED;
-
-		return g_Bindings.GetBoundKeyID(profileID, actionID);
+		ModernControls::UpdateBindingConflicts();
 	}
 
 	static void SetDiscreteAxisValues(unsigned int keyID)
@@ -718,20 +356,19 @@ namespace TEN::Input
 		{
 			auto profileID = (BindingProfileID)i;
 
-			// Remastered controls fix: without it, a default movement key still moves the player after rebinding. -- divezzi, 01.11.26
-			if (GetRemasteredBoundKeyID(profileID, In::Forward) == keyID)
+			if (ModernControls::GetBoundKeyID(profileID, In::Forward) == keyID)
 			{
 				AxisMap[AxisID::Move].y = 1.0f;
 			}
-			else if (GetRemasteredBoundKeyID(profileID, In::Back) == keyID)
+			else if (ModernControls::GetBoundKeyID(profileID, In::Back) == keyID)
 			{
 				AxisMap[AxisID::Move].y = -1.0f;
 			}
-			else if (GetRemasteredBoundKeyID(profileID, In::Left) == keyID)
+			else if (ModernControls::GetBoundKeyID(profileID, In::Left) == keyID)
 			{
 				AxisMap[AxisID::Move].x = -1.0f;
 			}
-			else if (GetRemasteredBoundKeyID(profileID, In::Right) == keyID)
+			else if (ModernControls::GetBoundKeyID(profileID, In::Right) == keyID)
 			{
 				AxisMap[AxisID::Move].x = 1.0f;
 			}
@@ -831,9 +468,7 @@ namespace TEN::Input
 			if (pressed)
 			{
 				SetDiscreteAxisValues(keyID);
-
-				// Remastered controls: the D-pad drives the move axis like the left stick. -- divezzi, 08.10.26
-				SetRemasteredDPadAxisValues(keyID);
+				ModernControls::SetDPadAxisValues(keyID);
 			}
 		}
 
@@ -886,8 +521,7 @@ namespace TEN::Input
 
 			int usedKeyID = (normalizedValue < 0) ? negKeyID : posKeyID;
 
-			// Remastered controls: reads stick directions from the custom gamepad profile. -- divezzi, 08.10.26
-			auto stickProfileID = g_Configuration.IsUsingRemasteredControls() ? BindingProfileID::CustomGamepad : BindingProfileID::Custom;
+			auto stickProfileID = ModernControls::GetStickProfileID();
 
 			if (g_Bindings.GetBoundKeyID(stickProfileID, In::Forward) == usedKeyID)
 			{
@@ -905,7 +539,7 @@ namespace TEN::Input
 			{
 				AxisMap[AxisID::Move].x = std::abs(scaledValue);
 			}
-			else if (!TestBoundKey(usedKeyID))
+			else if (!ModernControls::IsKeyBound(usedKeyID))
 			{
 				// Camera fallback: even axes drive Y, odd axes drive X (matches develop behavior).
 				if ((axis % 2) == 0)
@@ -955,57 +589,6 @@ namespace TEN::Input
 		}
 	}
 
-	// General action that a vehicle direction reads while it has no key of its own. -- divezzi, 14.12.26
-	ActionID GetRemasteredFollowActionID(ActionID actionID)
-	{
-		if (!g_Configuration.IsUsingRemasteredControls())
-			return actionID;
-
-		switch (actionID)
-		{
-		case In::Accelerate:
-			return In::Forward;
-
-		case In::Reverse:
-			return In::Back;
-
-		case In::VehicleLeft:
-			return In::Left;
-
-		case In::VehicleRight:
-			return In::Right;
-
-		default:
-			return actionID;
-		}
-	}
-
-	// Action whose binding an action reads. Under Remastered controls, Faster reads Sprint's key and Slower reads Walk's,
-	// and Left and Right read the vehicle steering keys while the player is in a vehicle.
-	ActionID GetRemasteredKeyActionID(ActionID actionID)
-	{
-		if (!g_Configuration.IsUsingRemasteredControls())
-			return actionID;
-
-		switch (actionID)
-		{
-		case In::Faster:
-			return In::Sprint;
-
-		case In::Slower:
-			return In::Walk;
-
-		case In::Left:
-			return ModernControls::IsPlayerInVehicle() ? In::VehicleLeft : In::Left;
-
-		case In::Right:
-			return ModernControls::IsPlayerInVehicle() ? In::VehicleRight : In::Right;
-
-		default:
-			return actionID;
-		}
-	}
-
 	static float Key(ActionID actionID)
 	{
 		// Hard-wired directional inputs for menu navigation, unaffected by user bindings.
@@ -1032,17 +615,13 @@ namespace TEN::Input
 		{
 			auto profileID = (BindingProfileID)i;
 
-			// Remastered controls: a vehicle direction without a key on this profile reads its General action's key. -- divezzi, 14.12.26
-			auto sourceActionID = actionID;
-			if (g_Bindings.GetBoundKeyID(profileID, actionID) == KEY_UNASSIGNED)
-				sourceActionID = GetRemasteredFollowActionID(actionID);
+			auto sourceActionID = ModernControls::GetSourceActionID(profileID, actionID);
 
-			if (profileID == BindingProfileID::Default && g_Bindings.TestConflict(sourceActionID))
+			if ((profileID == BindingProfileID::Default || profileID == BindingProfileID::DefaultGamepad) &&
+				g_Bindings.TestConflict(sourceActionID, profileID))
+			{
 				continue;
-
-			// Remastered controls: skips a gamepad default overridden by a custom gamepad binding. -- divezzi, 08.10.26
-			if (profileID == BindingProfileID::DefaultGamepad && g_Bindings.TestConflict(sourceActionID, BindingProfileID::DefaultGamepad))
-				continue;
+			}
 
 			int newKeyID = g_Bindings.GetBoundKeyID(profileID, sourceActionID);
 			if (newKeyID == KEY_UNASSIGNED)
@@ -1055,27 +634,13 @@ namespace TEN::Input
 			}
 		}
 
-		// Remastered controls: shortcut buttons and the modifier button are hidden from their normal actions. -- divezzi, 09.11.26
-		if (IsRemasteredShortcutKey(keyID, actionID))
-			keyID = KEY_UNASSIGNED;
-
-		// Remastered controls: the D-pad moves Lara like the movement keys. -- divezzi, 08.10.26
-		if (keyID == KEY_UNASSIGNED)
-			keyID = GetRemasteredDPadKeyID((actionID == In::VehicleLeft) ? In::Left : ((actionID == In::VehicleRight) ? In::Right : actionID));
-
-		// Remastered controls: modifier button plus shortcut button triggers a quick action. -- divezzi, 09.11.26
-		if (keyID == KEY_UNASSIGNED)
-			keyID = GetRemasteredShortcutKeyID(actionID);
+		keyID = ModernControls::ResolveKeyID(actionID, keyID);
 
 		float value = (keyID == KEY_UNASSIGNED) ? 0.0f : KeyMap[keyID];
 		if (keyID != KEY_UNASSIGNED && ActionMap[actionID].IsClicked())
 			UpdateLastInputDevice(actionID, keyID);
 
-		// Remastered controls fix: without it, Right Ctrl no longer confirms in menus, since Action is on E. -- divezzi, 02.11.26
-		if (actionID == In::Select && g_Configuration.IsUsingRemasteredControls())
-			value = std::max(value, KeyMap[SDL_SCANCODE_RCTRL]);
-
-		return value;
+		return ModernControls::ResolveActionValue(actionID, value);
 	}
 
 	void SolveActionCollisions()
@@ -1181,9 +746,7 @@ namespace TEN::Input
 
 	void UpdateInputActions(bool allowAsyncUpdate, bool applyQueue)
 	{
-		// Remastered controls: the cleared and pushed records last one frame. -- divezzi, 09.10.26
-		ClearedActions.fill(false);
-		PushedActions.fill(false);
+		ModernControls::ResetActionFlags();
 
 		// Don't update input data during frameskip.
 		if (allowAsyncUpdate || !g_Synchronizer.Locked())
@@ -1194,16 +757,14 @@ namespace TEN::Input
 			ReadMouse();
 			ReadGamepad();
 
-			// Remastered controls: tracks the quick action shortcuts. -- divezzi, 09.11.26
-			UpdateRemasteredShortcuts();
+			ModernControls::UpdateShortcuts(ActiveGamepad);
 		}
 
 		DefaultConflict();
 
 		// Update action map.
-		// Remastered controls fix: without it, Faster and Slower keep their own keys instead of Sprint's and Walk's. -- divezzi, 02.11.26
 		for (auto& [actionID, action] : ActionMap)
-			action.Update(Key(GetRemasteredKeyActionID(action.GetID())));
+			action.Update(Key(ModernControls::GetKeyActionID(action.GetID())));
 
 		if (applyQueue)
 			ApplyActionQueue();
@@ -1221,9 +782,7 @@ namespace TEN::Input
 		for (auto& [actionID, queue] : ActionQueueMap)
 			queue = ActionQueueState::None;
 
-		// Remastered controls: every action counts as cleared this frame. -- divezzi, 09.10.26
-		for (int i = 0; i < (int)ActionID::Count; i++)
-			RecordClearedAction((ActionID)i);
+		ModernControls::RecordAllClearedActions();
 	}
 
 	void Rumble(float power, float delaySec, RumbleMode mode)
@@ -1259,49 +818,6 @@ namespace TEN::Input
 	bool RestoreDefaultBindings(DefaultBindingType bindingType)
 	{
 		return RestoreDefaultBindings(bindingType, false);
-	}
-
-	// Remastered controls: a vehicle binding equal to its General action's binding goes back to following it. -- divezzi, 14.12.26
-	void NormalizeRemasteredVehicleBindings()
-	{
-		if (!g_Configuration.IsUsingRemasteredControls())
-			return;
-
-		const auto VEHICLE_ACTION_IDS = std::array<ActionID, 4>{ In::Accelerate, In::Reverse, In::VehicleLeft, In::VehicleRight };
-
-		for (auto profileID : { BindingProfileID::Custom, BindingProfileID::CustomGamepad })
-		{
-			for (auto actionID : VEHICLE_ACTION_IDS)
-			{
-				int keyID = g_Bindings.GetBoundKeyID(profileID, actionID);
-				if (keyID != KEY_UNASSIGNED && keyID == g_Bindings.GetBoundKeyID(profileID, GetRemasteredFollowActionID(actionID)))
-					g_Bindings.SetKeyBinding(profileID, actionID, KEY_UNASSIGNED);
-			}
-		}
-	}
-
-	void RefreshBindingsForControlMode()
-	{
-		if (g_Configuration.IsUsingRemasteredControls())
-		{
-			const auto& bindings = g_Configuration.RemasteredBindings.empty() ?
-				DEFAULT_KEYBOARD_MOUSE_REMASTERED_BINDING_PROFILE : g_Configuration.RemasteredBindings;
-			const auto& gamepadBindings = g_Configuration.RemasteredGamepadBindings.empty() ?
-				DEFAULT_GAMEPAD_REMASTERED_BINDING_PROFILE : g_Configuration.RemasteredGamepadBindings;
-
-			g_Bindings.SetBindingProfile(BindingProfileID::Default, DEFAULT_KEYBOARD_MOUSE_REMASTERED_BINDING_PROFILE);
-			g_Bindings.SetBindingProfile(BindingProfileID::Custom, bindings);
-			g_Bindings.SetBindingProfile(BindingProfileID::DefaultGamepad, DEFAULT_GAMEPAD_REMASTERED_BINDING_PROFILE);
-			g_Bindings.SetBindingProfile(BindingProfileID::CustomGamepad, gamepadBindings);
-			NormalizeRemasteredVehicleBindings();
-		}
-		else
-		{
-			g_Bindings.SetDefaultBindingProfile(BindingProfileID::Default);
-			g_Bindings.SetBindingProfile(BindingProfileID::Custom, g_Configuration.Bindings);
-			g_Bindings.SetBindingProfile(BindingProfileID::DefaultGamepad, {});
-			g_Bindings.SetBindingProfile(BindingProfileID::CustomGamepad, {});
-		}
 	}
 
 	InputDevice GetLastInputDevice()
@@ -1371,93 +887,6 @@ namespace TEN::Input
 	{
 		// Time in game frames.
 		return ActionMap[actionID].GetTimeInactive();
-	}
-
-	// True if a script or ClearAllActions() cleared the action this frame. Remastered controls only.
-	bool IsCleared(ActionID actionID)
-	{
-		return ClearedActions[(int)actionID];
-	}
-
-	// True if a script pushed the action this frame. Remastered controls only.
-	bool IsPushed(ActionID actionID)
-	{
-		return PushedActions[(int)actionID];
-	}
-
-	PlayerInput ReadPlayerInput()
-	{
-		auto input = PlayerInput{};
-		for (const auto& [actionID, field] : PLAYER_INPUT_ACTIONS)
-			input.*field = IsHeld(actionID);
-
-		return input;
-	}
-
-	// An action a level script cleared this tick is switched back off, even where a control mode rewrite turned it on.
-	void ApplyClearedActions(PlayerInput& input)
-	{
-		for (const auto& [actionID, field] : PLAYER_INPUT_ACTIONS)
-		{
-			if (IsCleared(actionID))
-				input.*field = false;
-		}
-	}
-
-	// Writes a rewritten value to the action map, keeping the raw and the written action for the restore.
-	// A held value written with isHeldWithoutClick is updated twice, so it reads as held but not as clicked.
-	static void WritePlayerInputAction(ActionID actionID, bool isHeld, bool isHeldWithoutClick)
-	{
-		auto& action = ActionMap[actionID];
-		if (action.IsHeld() == isHeld)
-			return;
-
-		RawActions.insert_or_assign(actionID, action);
-		action.Update(isHeld);
-
-		if (isHeld && isHeldWithoutClick)
-			action.Update(isHeld);
-
-		WrittenActions.insert_or_assign(actionID, action);
-	}
-
-	// Writes a rewritten PlayerInput to the action map for the player's tick, until RestorePlayerInput().
-	// An action set in heldWithoutClickInput is written as held but not clicked.
-	void WritePlayerInput(const PlayerInput& input, const PlayerInput& heldWithoutClickInput)
-	{
-		for (const auto& [actionID, field] : PLAYER_INPUT_ACTIONS)
-			WritePlayerInputAction(actionID, input.*field, heldWithoutClickInput.*field);
-	}
-
-	// Puts the raw actions back after the player's tick.
-	void RestorePlayerInput()
-	{
-		for (const auto& [actionID, writtenAction] : WrittenActions)
-		{
-			// An action changed by player code during the tick, such as a look-around clear, keeps that change.
-			const auto& action = ActionMap[actionID];
-			if (action.GetValue() != writtenAction.GetValue() ||
-				action.GetTimeActive() != writtenAction.GetTimeActive() ||
-				action.GetTimeInactive() != writtenAction.GetTimeInactive())
-			{
-				continue;
-			}
-
-			ActionMap[actionID] = RawActions[actionID];
-		}
-
-		RawActions.clear();
-		WrittenActions.clear();
-	}
-
-	// Held state of an action as pressed, before WritePlayerInput().
-	bool IsRawActionHeld(ActionID actionID)
-	{
-		auto it = RawActions.find(actionID);
-		if (it == RawActions.end())
-			return IsHeld(actionID);
-
-		return it->second.IsHeld();
 	}
 
 	bool IsDirectionalActionHeld()

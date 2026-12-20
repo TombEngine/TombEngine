@@ -14,6 +14,7 @@
 #include "Game/Lara/lara_one_gun.h"
 #include "Game/Lara/lara_two_guns.h"
 #include "Game/ModernControls/Camera.h"
+#include "Game/ModernControls/Input.h"
 #include "Game/pickup/pickup.h"
 #include "Game/savegame.h"
 #include "Game/spotcam.h"
@@ -961,7 +962,7 @@ namespace TEN::Gui
 							g_Bindings.SetKeyBinding(profileID, pageActionIDs[SelectedOption], selectedKeyID);
 
 							// Remastered controls: a vehicle direction set to its General action's key follows it again. -- divezzi, 14.12.26
-							NormalizeRemasteredVehicleBindings();
+							ModernControls::NormalizeVehicleBindings();
 							DefaultConflict();
 
 							CurrentSettings.NewKeyWaitTimer = 0;
@@ -1077,7 +1078,7 @@ namespace TEN::Gui
 					{
 						g_Configuration.RemasteredBindings = CurrentSettings.Configuration.RemasteredBindings;
 						g_Configuration.RemasteredGamepadBindings = CurrentSettings.Configuration.RemasteredGamepadBindings;
-						RefreshBindingsForControlMode();
+						ModernControls::RefreshBindingsForControlMode();
 					}
 					else
 					{
@@ -1299,7 +1300,7 @@ namespace TEN::Gui
 
 				// Remastered controls: loads the binding profiles of the newly selected control mode. -- divezzi, 08.10.26
 				if (hasControlModeChanged)
-					RefreshBindingsForControlMode();
+					ModernControls::RefreshBindingsForControlMode();
 
 				SaveConfiguration();
 

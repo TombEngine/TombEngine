@@ -5,7 +5,7 @@
 
 #include "Game/gui.h"
 #include "Game/Lara/lara_fire.h"
-#include "Game/ModernControls/ModernControls.h"
+#include "Game/ModernControls/Controls.h"
 #include "Game/pickup/pickup_ammo.h"
 #include "Game/pickup/pickup_consumable.h"
 #include "Game/savegame.h"

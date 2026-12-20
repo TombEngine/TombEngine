@@ -1,5 +1,5 @@
 #include "framework.h"
-#include "Game/ModernControls/ModernControls.h"
+#include "Game/ModernControls/Controls.h"
 
 #include "Game/camera.h"
 #include "Game/collision/collide_room.h"
@@ -13,6 +13,7 @@
 #include "Game/Lara/lara_struct.h"
 #include "Game/Lara/lara_tests.h"
 #include "Game/ModernControls/Camera.h"
+#include "Game/ModernControls/Input.h"
 #include "Game/spotcam.h"
 #include "Math/Math.h"
 #include "Scripting/Include/Flow/ScriptInterfaceFlowHandler.h"
@@ -103,7 +104,7 @@ namespace TEN::Input::ModernControls
 		return IsHeld(In::VehicleFire);
 	}
 
-	static bool IsRemasteredKeyboardInput()
+	static bool IsKeyboardInput()
 	{
 		return (g_Configuration.IsUsingRemasteredControls() && GetLastInputDevice() != InputDevice::Gamepad);
 	}
@@ -111,7 +112,7 @@ namespace TEN::Input::ModernControls
 	// UPV throttle: Accelerate, or Action with keyboard and mouse under Remastered controls.
 	bool IsUnderwaterVehicleAccelerateHeld()
 	{
-		if (!IsRemasteredKeyboardInput())
+		if (!IsKeyboardInput())
 			return IsHeld(In::Accelerate);
 
 		if (IsCleared(In::Accelerate))
@@ -126,7 +127,7 @@ namespace TEN::Input::ModernControls
 	// UPV harpoon: the vehicle gun button, or Fire with keyboard and mouse under Remastered controls.
 	bool IsUnderwaterVehicleFireHeld()
 	{
-		if (!IsRemasteredKeyboardInput())
+		if (!IsKeyboardInput())
 			return IsVehicleFireHeld();
 
 		return IsHeld(In::Fire);
@@ -1948,7 +1949,7 @@ namespace TEN::Input::ModernControls
 
 		// Stopped, only the stick's x axis turns it. With keyboard and mouse, the stock turn keys turn it instead.
 		auto headingAxis = isAccelerating ? axis : Vector2(axis.x, 0.0f);
-		if (!isAccelerating && IsRemasteredKeyboardInput())
+		if (!isAccelerating && IsKeyboardInput())
 			headingAxis = Vector2::Zero;
 
 		if ((isAccelerating && !isViewFrame) || headingAxis != Vector2::Zero)

@@ -19,7 +19,7 @@
 #include "Game/Lara/lara.h"
 #include "Game/Lara/lara_initialise.h"
 #include "Game/misc.h"
-#include "Game/ModernControls/ModernControls.h"
+#include "Game/ModernControls/Controls.h"
 #include "Game/Sink.h"
 #include "Game/spotcam.h"
 #include "Game/room.h"

@@ -1,6 +1,7 @@
 #include "framework.h"
 #include "Specific/Input/Bindings.h"
 
+#include "Game/ModernControls/Input.h"
 #include "Specific/configuration.h"
 #include "Specific/Input/Input.h"
 #include "Specific/Input/InputAction.h"
@@ -383,7 +384,7 @@ namespace TEN::Input
 	const std::string& BindingManager::GetBoundKeyName(ActionID actionID)
 	{
 		// Remastered controls fix: without it, Lua names Faster's and Slower's own keys instead of Sprint's and Walk's. -- divezzi, 02.11.26
-		actionID = GetRemasteredKeyActionID(actionID);
+		actionID = ModernControls::GetKeyActionID(actionID);
 
 		// Remastered controls: names the gamepad binding when the gamepad was used last. -- divezzi, 08.10.26
 		bool isGamepadShown = g_Configuration.IsUsingRemasteredControls() && GetLastInputDevice() == InputDevice::Gamepad;
@@ -396,7 +397,7 @@ namespace TEN::Input
 		// Remastered controls: a vehicle direction without a key names its General action's key. -- divezzi, 14.12.26
 		if (userKeyID == KEY_UNASSIGNED && (defaultKeyID == KEY_UNASSIGNED || TestConflict(actionID, defaultProfileID)))
 		{
-			auto followActionID = GetRemasteredFollowActionID(actionID);
+			auto followActionID = ModernControls::GetFollowActionID(actionID);
 			defaultKeyID = GetBoundKeyID(defaultProfileID, followActionID);
 			userKeyID = GetBoundKeyID(customProfileID, followActionID);
 		}

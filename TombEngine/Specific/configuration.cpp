@@ -1,6 +1,7 @@
 #include "framework.h"
 #include "Specific/configuration.h"
 
+#include "Game/ModernControls/Input.h"
 #include "Renderer/Renderer.h"
 #include "resource.h"
 #include "Scripting/Include/Flow/ScriptInterfaceFlowHandler.h"
@@ -273,7 +274,7 @@ bool LoadConfiguration()
 
 	// Remastered controls: loads the Remastered binding profiles in place of the classic ones. -- divezzi, 08.10.26
 	if (g_Configuration.IsUsingRemasteredControls())
-		RefreshBindingsForControlMode();
+		ModernControls::RefreshBindingsForControlMode();
 
 	DefaultConflict();
 	SaveConfiguration();

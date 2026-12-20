@@ -11,7 +11,7 @@
 #include "Game/Lara/lara_collide.h"
 #include "Game/Lara/lara_helpers.h"
 #include "Game/Lara/lara_tests.h"
-#include "Game/ModernControls/ModernControls.h"
+#include "Game/ModernControls/Controls.h"
 #include "Objects/Generic/Object/rope.h"
 #include "Sound/sound.h"
 #include "Specific/configuration.h"

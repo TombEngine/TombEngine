@@ -13,7 +13,7 @@
 #include "Game/Lara/lara_monkey.h"
 #include "Game/Lara/lara_slide.h"
 #include "Game/Lara/lara_tests.h"
-#include "Game/ModernControls/ModernControls.h"
+#include "Game/ModernControls/Controls.h"
 #include "Game/pickup/pickup.h"
 #include "Scripting/Include/Flow/ScriptInterfaceFlowHandler.h"
 #include "Game/Setup.h"

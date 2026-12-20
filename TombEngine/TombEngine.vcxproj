@@ -489,7 +489,8 @@ if not exist "%ScriptsDir%\Strings.lua" xcopy /Y "$(SolutionDir)Scripts\Strings.
     <ClInclude Include="Game\Lara\PlayerContextData.h" />
     <ClInclude Include="Game\Lara\PlayerStateMachine.h" />
     <ClInclude Include="Game\ModernControls\Camera.h" />
-    <ClInclude Include="Game\ModernControls\ModernControls.h" />
+    <ClInclude Include="Game\ModernControls\Input.h" />
+    <ClInclude Include="Game\ModernControls\Controls.h" />
     <ClInclude Include="Game\misc.h" />
     <ClInclude Include="Game\missile.h" />
     <ClInclude Include="Game\people.h" />
@@ -1154,7 +1155,8 @@ if not exist "%ScriptsDir%\Strings.lua" xcopy /Y "$(SolutionDir)Scripts\Strings.
     <ClCompile Include="Game\Lara\PlayerContext.cpp" />
     <ClCompile Include="Game\Lara\PlayerStateMachine.cpp" />
     <ClCompile Include="Game\ModernControls\Camera.cpp" />
-    <ClCompile Include="Game\ModernControls\ModernControls.cpp" />
+    <ClCompile Include="Game\ModernControls\Input.cpp" />
+    <ClCompile Include="Game\ModernControls\Controls.cpp" />
     <ClCompile Include="Game\misc.cpp" />
     <ClCompile Include="Game\missile.cpp" />
     <ClCompile Include="Game\people.cpp" />

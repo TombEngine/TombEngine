@@ -15,7 +15,7 @@
 #include "Game/Lara/lara_struct.h"
 #include "Game/Lara/lara_one_gun.h"
 #include "Game/Lara/lara_two_guns.h"
-#include "Game/ModernControls/ModernControls.h"
+#include "Game/ModernControls/Controls.h"
 #include "Game/Setup.h"
 #include "Objects/Generic/Object/burning_torch.h"
 #include "Renderer/Renderer.h"
