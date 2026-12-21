@@ -1823,10 +1823,11 @@ namespace TEN::Input::ModernControls
 		return (isHeld || IsGrabHeld());
 	}
 
-	// True if Lua input functions read Jump and Action the way the player's states do: Modern controls with the setting on.
+	// True if Lua input functions read Jump and Action the way the player's states do: Modern controls with the setting on,
+	// except in the title level, which has no player to follow.
 	static bool IsScriptViewEnabled()
 	{
-		return (g_Configuration.IsUsingModernControls() &&
+		return (g_Configuration.IsUsingModernControls() && CurrentLevel != 0 &&
 				g_GameFlow->GetSettings()->Input.TranslateModernToTankControlsForScripts);
 	}
 
