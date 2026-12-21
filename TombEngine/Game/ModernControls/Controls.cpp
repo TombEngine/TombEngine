@@ -1823,20 +1823,27 @@ namespace TEN::Input::ModernControls
 		return (isHeld || IsGrabHeld());
 	}
 
+	// True if Lua input functions read Jump and Action the way the player's states do: Modern controls with the setting on.
+	static bool IsScriptViewEnabled()
+	{
+		return (g_Configuration.IsUsingModernControls() &&
+				g_GameFlow->GetSettings()->Input.TranslateModernToTankControlsForScripts);
+	}
+
 	// Update the actions that Lua input functions read, once the action map is updated.
 	void UpdateScriptActions()
 	{
-		if (!g_Configuration.IsUsingModernControls())
+		if (!IsScriptViewEnabled())
 			return;
 
 		for (auto& [actionID, action] : ScriptActionMap)
 			action.Update(IsScriptActionHeld(*LaraItem, actionID));
 	}
 
-	// Get the action Lua input functions read: the action map entry, except Jump and Action under Modern controls.
+	// Get the action Lua input functions read: the action map entry, except Jump and Action when they are translated for scripts.
 	const Action& GetScriptAction(ActionID actionID)
 	{
-		if (g_Configuration.IsUsingModernControls())
+		if (IsScriptViewEnabled())
 		{
 			auto it = ScriptActionMap.find(actionID);
 			if (it != ScriptActionMap.end())
@@ -1882,7 +1889,7 @@ namespace TEN::Input::ModernControls
 			forcedControlMode = GetForcedControlMode(g_GameFlow->GetLevel(CurrentLevel)->GetScriptControlMode());
 
 		if (!forcedControlMode.has_value())
-			forcedControlMode = GetForcedControlMode(g_GameFlow->GetSettings()->Gameplay.ForcedControlMode.value_or(ScriptControlMode::Default));
+			forcedControlMode = GetForcedControlMode(g_GameFlow->GetSettings()->Input.ForcedControlMode.value_or(ScriptControlMode::Default));
 
 		g_Configuration.ForcedControlMode = forcedControlMode;
 		if (g_Configuration.GetControlMode() == prevControlMode)

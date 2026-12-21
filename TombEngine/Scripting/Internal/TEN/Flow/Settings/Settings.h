@@ -64,7 +64,6 @@ namespace TEN::Scripting
 		bool SetEnemiesOnFireWithWeapons = true;
 		bool SetEnemiesOnFireWithDeathFlag = true;
 		bool EnableInventory = true;
-		sol::optional<ScriptControlMode> ForcedControlMode = sol::nullopt;
 
 		static void Register(sol::table& parent);
 	};
@@ -110,6 +109,14 @@ namespace TEN::Scripting
 		bool PickupNotifier = true;
 		bool InteractionHighlighter = true;
 		bool TargetHighlighter = true;
+
+		static void Register(sol::table& parent);
+	};
+
+	struct InputSettings
+	{
+		sol::optional<ScriptControlMode> ForcedControlMode = sol::nullopt;
+		bool TranslateModernToTankControlsForScripts = false;
 
 		static void Register(sol::table& parent);
 	};
@@ -212,6 +219,7 @@ namespace TEN::Scripting
 		GraphicsSettings			Graphics    = {};
 		std::array<HairSettings, 3> Hair	    = {};
 		HudSettings					Hud		    = {};
+		InputSettings				Input	    = {};
 		PathfindingSettings			Pathfinding = {};
 		PhysicsSettings				Physics	    = {};
 		SystemSettings				System	    = {};

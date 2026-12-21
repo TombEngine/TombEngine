@@ -17,8 +17,9 @@ using namespace TEN::Input;
 namespace TEN::Scripting::Input
 {
 	/// Functions for input management.
-	// In Modern control mode, @{Input.ActionID.JUMP} is reported as held while swimming underwater,
-	// and @{Input.ActionID.ACTION} while grabbing, so that scripts written for Classic controls keep working.
+	// In Modern control mode, if @{Flow.Settings.Input.translateModernToTankControlsForScripts} is enabled,
+	// @{Input.ActionID.JUMP} is reported as held while swimming underwater and @{Input.ActionID.ACTION} while grabbing,
+	// so that scripts written for Classic controls keep working.
 	// @tentable Input
 	// @pragma nostrip
 

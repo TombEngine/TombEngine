@@ -29,7 +29,7 @@ TombEngine releases are located in this repository (alongside with Tomb Editor):
   * Jeep gear shifting with Accelerate and Reverse input actions in I-III Modern control mode.
   * Faster and Slower vehicle input actions follow Sprint and Walk bindings in I-III Modern control mode.
   * Key binding names given to scripts follow the gamepad when it was used last, and Sprint and Walk bindings for Faster and Slower input actions, in I-III Modern control mode.
-  * Input read by scripts follows what the player is doing in I-III Modern control mode.
+  * Input read by scripts follows what the player is doing, if `translateModernToTankControlsForScripts` setting is enabled, in I-III Modern control mode.
   * Separate default key bindings for keyboard and gamepad, usable at the same time, with quick save on right stick click in I-III Modern control mode.
   * Toggle options for sprint, look, crouch and grab, and smooth sprint steps option in I-III Modern control mode.
 * Reorganized options menu into Controls, Display, Gameplay and Sound pages.
@@ -49,7 +49,8 @@ TombEngine releases are located in this repository (alongside with Tomb Editor):
 
 ### Lua API changes
 
-* Added `Flow.SetControlMode` and `Flow.GetControlMode` functions, `Flow.ControlMode` constants, and `controlMode` fields in `Flow.Level` and `Flow.Settings.Gameplay` to set Classic or I-III Modern control mode from scripts.
+* Added `Flow.SetControlMode` and `Flow.GetControlMode` functions, `Flow.ControlMode` constants, and `controlMode` fields in `Flow.Level` and `Flow.Settings.Input` to set Classic or I-III Modern control mode from scripts.
+* Added `translateModernToTankControlsForScripts` field in `Flow.Settings.Input` to make input read by scripts follow what the player is doing in I-III Modern control mode.
 * Added `Moveable:Attach`, `Moveable:Detach`, `Moveable:IsAttached` and `Moveable:GetParent` to manage parenting via scripting.
 * Added optional `basisType` argument and `Objects.InteractionBasisType` enum to allow setting interaction type in `Lara:Interact`.
 * Fixed `Moveable:GetJointRotation` returning incorrect values.

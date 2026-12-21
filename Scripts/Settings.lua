@@ -38,7 +38,6 @@ local settings = Flow.Settings.new()
 	settings.Flare.flicker = true
 	settings.Flare.pickupCount = 12
 	
-	settings.Gameplay.controlMode = ControlMode.DEFAULT
 	settings.Gameplay.enableInventory = true
 	settings.Gameplay.killPoisonedEnemies = true
 	settings.Gameplay.setEnemiesOnFireWithWeapons = true
@@ -55,6 +54,9 @@ local settings = Flow.Settings.new()
 	settings.Hud.pickupNotifier = true
 	settings.Hud.interactionHighlighter = true
 	settings.Hud.targetHighlighter = true
+	
+	settings.Input.controlMode = ControlMode.DEFAULT
+	settings.Input.translateModernToTankControlsForScripts = false
 	
 	settings.Pathfinding.mode = PathfindingMode.ASTAR
 	settings.Pathfinding.searchDepth = 5
