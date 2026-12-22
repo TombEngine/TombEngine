@@ -881,7 +881,9 @@ namespace TEN::Renderer::Backend
 
         // Opaque objects get a small depth bias toward the camera, equal in the prepass and the opaque pass so that Equal still matches.
         // It keeps objects coplanar with a room surface (floor patches) in front of it, which the D32 depth buffer alone does not.
-        if (isObjects && !isShadow && modeIndex == (int)BlendMode::Opaque)
+        // 2D layer objects have no room surfaces, and their projections (display item near plane 0.01) would turn the bias into
+        // hundreds of units, drawing opaque buckets over the alpha tested ones and over other objects.
+        if (isObjects && !isShadow && !isInventory && modeIndex == (int)BlendMode::Opaque)
         {
             desc.Rasterizer.EnableDepthBias = true;
             desc.Rasterizer.DepthBiasConstant = -64.0f;
