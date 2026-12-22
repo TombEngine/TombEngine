@@ -40,7 +40,7 @@ constexpr auto REFERENCE_FONT_SIZE = 35.0f;
 
 // Near and far planes of the display item camera, kept tight for depth buffer precision to avoid z-fighting between
 // mesh faces. Display items are typically rendered about BLOCK(1) from the camera.
-constexpr auto DISPLAY_ITEM_NEAR_PLANE = 0.01f;
+constexpr auto DISPLAY_ITEM_NEAR_PLANE = 1.0f;
 constexpr auto DISPLAY_ITEM_FAR_PLANE  = (float)BLOCK(10);
 
 // Classic sky layer plane: a grid of SKY_TILES_COUNT x SKY_TILES_COUNT tiles, SKY_SIZE wide.
