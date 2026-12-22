@@ -16,6 +16,7 @@ namespace TEN::Renderer
 		RoomsToDraw.clear();
 		LightsToDraw.clear();
 		SpritesToDraw.clear();
+		BatchedSprites.clear();
 		DisplaySpritesToDraw.clear();
 		SortedStaticsToDraw.clear();
 		FogBulbsToDraw.clear();

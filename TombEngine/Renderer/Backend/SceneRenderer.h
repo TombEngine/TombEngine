@@ -1328,6 +1328,8 @@ namespace TEN::Renderer::Backend
         bool           CreateSpriteResources();
         RHI::ITexture* GetSpriteTexture(const Structures::RendererSprite* sprite) const;
         bool           AddSprite(const Structures::RendererSpriteToDraw& sprite, const RenderView& view, const Structures::RendererMirror* mirror = nullptr);
+        void           ExpandSprites(int firstSprite, const RenderView& view);
+        void           WriteSprite(const Structures::RendererSpriteToDraw& sprite, const RenderView& view, const Structures::RendererMirror* mirror, GpuSprite& gpuSprite) const;
         Vector3        GetSpriteLight(const Vector3& position) const;
         void           CollectSprites(const RenderView& view);
         void           DrawSpriteRun(RHI::ICommandBuffer& commandBuffer, RHI::IRenderPass& renderPass, const SpriteDraw& draw, const RHI::IGraphicsPipeline*& lastPipeline, const RHI::ITexture*& lastTexture, bool isSky = false, DrawCategory category = DrawCategory::Sprites);

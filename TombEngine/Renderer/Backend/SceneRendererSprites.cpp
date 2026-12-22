@@ -14,9 +14,11 @@
 #include "Renderer/Structures/RendererSprite.h"
 #include "Renderer/Structures/RendererSpriteToDraw.h"
 #include "Specific/level.h"
+#include "Specific/Parallel.h"
 
 using namespace TEN::Renderer::RHI;
 using namespace TEN::Renderer::Structures;
+using namespace TEN::Utils;
 
 namespace TEN::Renderer::Backend
 {
@@ -73,6 +75,30 @@ namespace TEN::Renderer::Backend
 
         default:
             return Matrix::Identity;
+        }
+    }
+
+    // Corners of a camera facing sprite, as the unit quad transformed by GetSpriteWorldMatrix but without building
+    // the scale, rotation and billboard matrices: the quad spans the right and up axes of the billboard.
+    static void GetBillboardCorners(const RendererSpriteToDraw& sprite, const Vector3& position, const RenderView& view, Vector3* corners)
+    {
+        constexpr Vector2 UNIT_CORNERS[4] = { Vector2(-0.5f, 0.5f), Vector2(0.5f, 0.5f), Vector2(0.5f, -0.5f), Vector2(-0.5f, -0.5f) };
+
+        auto cameraUp = Vector3(view.Camera.View._12, view.Camera.View._22, view.Camera.View._32);
+        auto billboard = Matrix::CreateBillboard(position, Camera.pos.ToVector3(), cameraUp);
+        auto right = Vector3(billboard._11, billboard._12, billboard._13);
+        auto up = Vector3(billboard._21, billboard._22, billboard._23);
+
+        float sine = std::sin(sprite.Rotation);
+        float cosine = std::cos(sprite.Rotation);
+        float width = sprite.Width * sprite.Scale;
+        float height = sprite.Height * sprite.Scale;
+
+        for (int i = 0; i < 4; i++)
+        {
+            float x = UNIT_CORNERS[i].x * width;
+            float y = UNIT_CORNERS[i].y * height;
+            corners[i] = position + right * (x * cosine - y * sine) + up * (x * sine + y * cosine);
         }
     }
 
@@ -168,11 +194,49 @@ namespace TEN::Renderer::Backend
 
     // As in the frontend, a mirror reflects the corners of 3D sprites, and the position of billboards,
     // which still face the camera. Returns false when the frame sprite capacity is exhausted.
+    // Unmirrored sprites only reserve their record here, as ExpandSprites writes all of them in parallel at the end of
+    // the collection.
     bool SceneRenderer::AddSprite(const RendererSpriteToDraw& sprite, const RenderView& view, const RendererMirror* mirror)
     {
-        if ((int)(_spriteData.size() / sizeof(GpuSprite)) >= INSTANCE_INDEX_COUNT)
+        int spriteIndex = (int)(_spriteData.size() / sizeof(GpuSprite));
+        if (spriteIndex >= INSTANCE_INDEX_COUNT)
             return false;
 
+        _spriteData.resize(_spriteData.size() + sizeof(GpuSprite));
+        // Mirror rendering re-adds sprites from their sources, reflected.
+        _spriteSources.push_back(&sprite);
+
+        if (mirror != nullptr)
+            WriteSprite(sprite, view, mirror, ((GpuSprite*)_spriteData.data())[spriteIndex]);
+
+        return true;
+    }
+
+    // Writes the records of the sprites reserved by AddSprite without a mirror, from the first sprite to the end.
+    void SceneRenderer::ExpandSprites(int firstSprite, const RenderView& view)
+    {
+        constexpr auto PARALLEL_SPRITE_COUNT_MIN = 1024;
+
+        int count = (int)_spriteSources.size() - firstSprite;
+        if (count <= 0)
+            return;
+
+        auto* gpuSprites = (GpuSprite*)_spriteData.data();
+        auto expand = [&](int start, int end)
+        {
+            for (int i = start; i < end; i++)
+                WriteSprite(*_spriteSources[firstSprite + i], view, nullptr, gpuSprites[firstSprite + i]);
+        };
+
+        if (count < PARALLEL_SPRITE_COUNT_MIN)
+            expand(0, count);
+        else
+            g_Parallel.AddTasks(count, expand).wait();
+    }
+
+    // Four world space corners, colors and UVs of a sprite. Only reads frame data, so sprites can be written in parallel.
+    void SceneRenderer::WriteSprite(const RendererSpriteToDraw& sprite, const RenderView& view, const RendererMirror* mirror, GpuSprite& gpuSprite) const
+    {
         Vector3 corners[4];
         if (sprite.Type == SpriteType::ThreeD)
         {
@@ -185,6 +249,11 @@ namespace TEN::Renderer::Backend
                 for (auto& corner : corners)
                     corner = Vector3::Transform(corner, mirror->ReflectionMatrix);
             }
+        }
+        else if (sprite.Type == SpriteType::Billboard)
+        {
+            auto position = (mirror != nullptr) ? Vector3::Transform(sprite.pos, mirror->ReflectionMatrix) : sprite.pos;
+            GetBillboardCorners(sprite, position, view, corners);
         }
         else
         {
@@ -216,18 +285,11 @@ namespace TEN::Renderer::Backend
             }
         }
 
-        auto gpuSprite = GpuSprite{};
         for (int i = 0; i < 4; i++)
             gpuSprite.Corners[i] = GpuSpriteCorner{ corners[i], PackSpriteColor(colors[i]) };
 
         gpuSprite.UVX = Vector4(uv[0].x, uv[1].x, uv[2].x, uv[3].x);
         gpuSprite.UVY = Vector4(uv[0].y, uv[1].y, uv[2].y, uv[3].y);
-
-        const auto* bytes = (const unsigned char*)&gpuSprite;
-        _spriteData.insert(_spriteData.end(), bytes, bytes + sizeof(gpuSprite));
-        // Mirror rendering re-adds sprites from their sources, reflected.
-        _spriteSources.push_back(&sprite);
-        return true;
     }
 
     // Sprites the frontend does not sort (opaque, alpha test, additive, distortion). The frontend SortAndPrepareSprites
@@ -238,15 +300,10 @@ namespace TEN::Renderer::Backend
         _spriteSources.clear();
         _spriteDraws.clear();
 
-        for (const auto& sprite : view.SpritesToDraw)
+        // Alpha blended sprites are not in the batched list: they are sorted with the faces.
+        for (int spriteToDraw : view.BatchedSprites)
         {
-            // Alpha blended sprites are not drawn here: they are sorted with the faces.
-            if (sprite.BlendMode != BlendMode::Opaque && sprite.BlendMode != BlendMode::AlphaTest &&
-                sprite.BlendMode != BlendMode::Additive && sprite.BlendMode != BlendMode::Distortion)
-            {
-                continue;
-            }
-
+            const auto& sprite = view.SpritesToDraw[spriteToDraw];
             auto* texture = GetSpriteTexture(sprite.Sprite);
             if (texture == nullptr)
                 continue;

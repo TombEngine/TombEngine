@@ -64,6 +64,7 @@ namespace TEN::Renderer
 		std::vector<RendererLight*>					LightsToDraw			 = {};
 		std::vector<RendererFogBulb>				FogBulbsToDraw			 = {};
 		std::vector<RendererSpriteToDraw>			SpritesToDraw			 = {};
+		std::vector<int>							BatchedSprites			 = {}; // Indices of the SpritesToDraw drawn in batches, grouped by sprite and state.
 		std::vector<RendererDisplaySpriteToDraw>	DisplaySpritesToDraw	 = {};
 		std::map<int, std::vector<RendererStatic*>> SortedStaticsToDraw		 = {};
 		std::vector<RendererSortableObject>			TransparentObjectsToDraw  = {};

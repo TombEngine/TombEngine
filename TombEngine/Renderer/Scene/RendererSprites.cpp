@@ -182,52 +182,60 @@ namespace TEN::Renderer
 		view.SpritesToDraw.push_back(sprite);
 	}
 
-	// Sorts the view sprites for batching and adds those with sorted blend modes to the sorted faces. Sorting only groups
-	// sprites sharing the sprite pointer and blend mode into runs; it is not a depth sort. Depth sorting of blended sprites
-	// is done later together with the other transparent faces.
+	// Blend modes the scene renderer draws in batches; sprites with other blend modes are sorted with the transparent faces.
+	static bool IsBatchedSpriteBlendMode(BlendMode blendMode)
+	{
+		return (blendMode == BlendMode::Opaque || blendMode == BlendMode::Additive ||
+				blendMode == BlendMode::Distortion || blendMode == BlendMode::AlphaTest);
+	}
+
+	// Adds the sprites with sorted blend modes to the sorted faces and orders the others for batching. Only the indices of
+	// the batched sprites are sorted, by sprite, blend mode and state, so sprite records never move; it is not a depth
+	// sort. Depth sorting of blended sprites is done later together with the other transparent faces.
 	void Renderer::SortAndPrepareSprites(RenderView& view)
 	{
-		if (view.SpritesToDraw.empty())
-			return;
+		view.BatchedSprites.clear();
 
-		// Sort sprites by sprite, blend mode and type for faster batching.
-		std::sort(
-			view.SpritesToDraw.begin(),
-			view.SpritesToDraw.end(),
-			[](RendererSpriteToDraw& rDrawSprite0, RendererSpriteToDraw& rDrawSprite1)
-			{
-				if (rDrawSprite0.Sprite != rDrawSprite1.Sprite)
-				{
-					return (rDrawSprite0.Sprite > rDrawSprite1.Sprite);
-				}
-				else if (rDrawSprite0.BlendMode != rDrawSprite1.BlendMode)
-				{
-					return (rDrawSprite0.BlendMode > rDrawSprite1.BlendMode);
-				}
-				else
-				{
-					return (rDrawSprite0.Type > rDrawSprite1.Type);
-				}
-			}
-		);
-
-		// Sorted blend modes go to the sorted faces; the others stay in the list, batched by the scene renderer.
-		for (auto& rDrawSprite : view.SpritesToDraw)
+		for (int i = 0; i < (int)view.SpritesToDraw.size(); i++)
 		{
-			if (rDrawSprite.BlendMode != BlendMode::Opaque &&
-				rDrawSprite.BlendMode != BlendMode::Additive &&
-				rDrawSprite.BlendMode != BlendMode::Distortion &&
-				rDrawSprite.BlendMode != BlendMode::AlphaTest)
+			auto& sprite = view.SpritesToDraw[i];
+			if (IsBatchedSpriteBlendMode(sprite.BlendMode))
 			{
-				// Distance to the camera is the key of the sprite in the transparent sort; for quads pos is the corner average.
-				int distance = (int)(rDrawSprite.pos - view.Camera.WorldPosition).Length();
-
-				auto object = RendererSortableObject{};
-				object.ObjectType = RendererObjectType::Sprite;
-				object.Sprite = &rDrawSprite;
-
-				CollectSortedSprite(view, object, distance);
+				view.BatchedSprites.push_back(i);
+				continue;
 			}
+
+			// Distance to the camera is the key of the sprite in the transparent sort; for quads pos is the corner average.
+			int distance = (int)(sprite.pos - view.Camera.WorldPosition).Length();
+
+			auto object = RendererSortableObject{};
+			object.ObjectType = RendererObjectType::Sprite;
+			object.Sprite = &sprite;
+
+			CollectSortedSprite(view, object, distance);
 		}
+
+		const auto* sprites = view.SpritesToDraw.data();
+		std::sort(
+			view.BatchedSprites.begin(), view.BatchedSprites.end(),
+			[sprites](int index0, int index1)
+			{
+				const auto& sprite0 = sprites[index0];
+				const auto& sprite1 = sprites[index1];
+
+				if (sprite0.Sprite != sprite1.Sprite)
+					return (sprite0.Sprite > sprite1.Sprite);
+
+				if (sprite0.BlendMode != sprite1.BlendMode)
+					return (sprite0.BlendMode > sprite1.BlendMode);
+
+				if (sprite0.SoftParticle != sprite1.SoftParticle)
+					return sprite0.SoftParticle;
+
+				if (sprite0.renderType != sprite1.renderType)
+					return (sprite0.renderType < sprite1.renderType);
+
+				return (index0 < index1);
+			});
 	}
 }

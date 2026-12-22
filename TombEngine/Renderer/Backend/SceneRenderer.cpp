@@ -3135,6 +3135,7 @@ namespace TEN::Renderer::Backend
         CollectSkySprites(view, environment);
         auto sortedStartTime = std::chrono::steady_clock::now();
         CollectSortedFaces(view, environment.InterpolationFactor);
+        ExpandSprites(0, view);
         _frameStats.SortedCollectTime = GetMilliseconds(sortedStartTime, std::chrono::steady_clock::now());
         CollectMirroredSorted(view);
         CollectDebugPrimitives(environment);
