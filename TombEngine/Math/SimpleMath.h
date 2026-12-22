@@ -1044,6 +1044,7 @@ namespace TEN::Math::Collision
 		bool Intersects(const BoundingBox& aabb) const;
 		bool Intersects(const BoundingSphere& sphere) const;
 		bool Intersects(const Vector3& origin, const Vector3& direction, float& dist) const;
+		bool Intersects(const Vector3& vertex0, const Vector3& vertex1, const Vector3& vertex2) const;
 
 		ContainmentType Contains(const Vector3& point) const;
 		ContainmentType Contains(const BoundingOrientedBox& other) const;
@@ -1395,6 +1396,52 @@ namespace TEN::Math::Collision
 
 		// As DirectXCollision, a ray starting inside returns the negative entry distance.
 		dist = tmin;
+		return true;
+	}
+
+	// Separating axis test of a triangle against the box in box space: the 3 box axes, the triangle normal and the
+	// 9 cross products of box axes and triangle edges. Degenerate axes never separate, as in DirectXCollision.
+	inline bool BoundingOrientedBox::Intersects(const Vector3& vertex0, const Vector3& vertex1, const Vector3& vertex2) const
+	{
+		Vector3 vertices[3] =
+		{
+			detail::RotateByQuatInverse(vertex0 - Center, Orientation),
+			detail::RotateByQuatInverse(vertex1 - Center, Orientation),
+			detail::RotateByQuatInverse(vertex2 - Center, Orientation)
+		};
+
+		auto isSeparated = [&](const Vector3& axis)
+		{
+			float proj0 = vertices[0].Dot(axis);
+			float proj1 = vertices[1].Dot(axis);
+			float proj2 = vertices[2].Dot(axis);
+			float projMin = std::min(proj0, std::min(proj1, proj2));
+			float projMax = std::max(proj0, std::max(proj1, proj2));
+			float radius = Extents.x * std::abs(axis.x) + Extents.y * std::abs(axis.y) + Extents.z * std::abs(axis.z);
+			return (projMin > radius || projMax < -radius);
+		};
+
+		const Vector3 boxAxes[3] = { Vector3(1.0f, 0.0f, 0.0f), Vector3(0.0f, 1.0f, 0.0f), Vector3(0.0f, 0.0f, 1.0f) };
+		Vector3 edges[3] = { vertices[1] - vertices[0], vertices[2] - vertices[1], vertices[0] - vertices[2] };
+
+		for (int i = 0; i < 3; i++)
+		{
+			if (isSeparated(boxAxes[i]))
+				return false;
+		}
+
+		if (isSeparated(edges[0].Cross(edges[1])))
+			return false;
+
+		for (int i = 0; i < 3; i++)
+		{
+			for (int j = 0; j < 3; j++)
+			{
+				if (isSeparated(boxAxes[i].Cross(edges[j])))
+					return false;
+			}
+		}
+
 		return true;
 	}
 
