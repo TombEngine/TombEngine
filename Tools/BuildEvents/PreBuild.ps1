@@ -46,23 +46,7 @@ $shaderDir = Join-Path $BuildDir "Shaders"
 Copy-Newer $shaderSourceDir $shaderDir "*"
 
 # Every .hlsl is compiled, so sources deleted from the project must not linger in the build folder.
-$sourceRoot = (Resolve-Path $shaderSourceDir).Path
-foreach ($file in Get-ChildItem -Path $shaderDir -File -Recurse | Where-Object { $_.FullName -notmatch '[\\/]Cache[\\/]' })
-{
-    $relativePath = $file.FullName.Substring((Resolve-Path $shaderDir).Path.Length).TrimStart('\', '/')
-    if (-not (Test-Path (Join-Path $sourceRoot $relativePath)))
-    {
-        Remove-Item $file.FullName -Force
-    }
-}
-
-foreach ($directory in Get-ChildItem -Path $shaderDir -Directory -Recurse | Sort-Object { $_.FullName.Length } -Descending)
-{
-    if (-not (Get-ChildItem -Path $directory.FullName -Force))
-    {
-        Remove-Item $directory.FullName -Force
-    }
-}
+Remove-Stale $shaderSourceDir $shaderDir '[\\/]Cache[\\/]'
 
 $offlineShaderDir = Join-Path $shaderDir "Bin"
 if (Test-Path $offlineShaderDir)
@@ -85,10 +69,17 @@ foreach ($library in Get-ChildItem -Path (Join-Path $rootDir "Libs") -Directory)
 
         foreach ($pattern in @("*.dll", "*.so", "*.so.*", "*.dylib"))
         {
-            Copy-Newer $platformDir $TargetDir $pattern $false
+            Copy-Newer $platformDir $TargetDir $pattern $false $true
         }
 
-        Copy-Newer (Join-Path $platformDir "plugins") (Join-Path $TargetDir "plugins") "*"
+        # Plugins of another libVLC version fail to load against this one, so the folder mirrors the bundled plugins.
+        # The plugin cache written by libVLC is kept.
+        $pluginDir = Join-Path $platformDir "plugins"
+        if (Test-Path $pluginDir)
+        {
+            Copy-Newer $pluginDir (Join-Path $TargetDir "plugins") "*" $true $true
+            Remove-Stale $pluginDir (Join-Path $TargetDir "plugins") 'plugins\.dat$'
+        }
     }
 }
 

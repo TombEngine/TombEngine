@@ -39,8 +39,9 @@ function Get-LibraryDirectoryNames([string]$platform)
     return @($platform)
 }
 
-# Copies the files matching the filter that are missing or older in the destination, like xcopy /D.
-function Copy-Newer([string]$source, [string]$destination, [string]$filter, [bool]$recurse = $true)
+# Copies the files matching the filter that are missing or older in the destination, like xcopy /D, or with exact
+# every file that differs in time or size.
+function Copy-Newer([string]$source, [string]$destination, [string]$filter, [bool]$recurse = $true, [bool]$exact = $false)
 {
     if (-not (Test-Path $source))
     {
@@ -52,13 +53,57 @@ function Copy-Newer([string]$source, [string]$destination, [string]$filter, [boo
     {
         $relativePath = $file.FullName.Substring($sourceRoot.Length).TrimStart('\', '/')
         $target = Join-Path $destination $relativePath
-        if ((Test-Path $target) -and ((Get-Item $target).LastWriteTimeUtc -ge $file.LastWriteTimeUtc))
+        if (Test-Path $target)
         {
-            continue
+            # Exact copies replace any differing file, also a newer one, such as a library of another version.
+            $targetFile = Get-Item $target
+            if ($exact -and $targetFile.LastWriteTimeUtc -eq $file.LastWriteTimeUtc -and $targetFile.Length -eq $file.Length)
+            {
+                continue
+            }
+
+            if (-not $exact -and $targetFile.LastWriteTimeUtc -ge $file.LastWriteTimeUtc)
+            {
+                continue
+            }
         }
 
         New-Item -ItemType Directory -Force -Path (Split-Path -Parent $target) | Out-Null
         Copy-Item $file.FullName $target -Force
+    }
+}
+
+# Removes the files of the destination that the source does not have, except those whose path matches the excluded
+# pattern, and the folders left empty.
+function Remove-Stale([string]$source, [string]$destination, [string]$excluded = "")
+{
+    if (-not (Test-Path $destination))
+    {
+        return
+    }
+
+    $sourceRoot = if (Test-Path $source) { (Resolve-Path $source).Path } else { "" }
+    $destinationRoot = (Resolve-Path $destination).Path
+    foreach ($file in Get-ChildItem -Path $destinationRoot -File -Recurse)
+    {
+        if ($excluded -ne "" -and $file.FullName -match $excluded)
+        {
+            continue
+        }
+
+        $relativePath = $file.FullName.Substring($destinationRoot.Length).TrimStart('\', '/')
+        if ($sourceRoot -eq "" -or -not (Test-Path (Join-Path $sourceRoot $relativePath)))
+        {
+            Remove-Item $file.FullName -Force
+        }
+    }
+
+    foreach ($directory in Get-ChildItem -Path $destinationRoot -Directory -Recurse | Sort-Object { $_.FullName.Length } -Descending)
+    {
+        if (-not (Get-ChildItem -Path $directory.FullName -Force))
+        {
+            Remove-Item $directory.FullName -Force
+        }
     }
 }
 
