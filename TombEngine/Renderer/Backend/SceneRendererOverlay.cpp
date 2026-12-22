@@ -743,8 +743,10 @@ namespace TEN::Renderer::Backend
     {
         commandBuffer.PushDebugGroup("Overlay");
 
-        // At full brightness the resolve itself can draw the scene background.
-        bool resolveSmaa = _deferredSmaaWeights != nullptr && _hasScene && ui.BackgroundFade == 1.0f;
+        // At full brightness the resolve itself can draw the scene background. Menus resolve into the color target instead,
+        // because their post-process writes the final frame over the antialiasing source that the resolve reads, and freeze
+        // mode presents the same background again without a new scene.
+        bool resolveSmaa = _deferredSmaaWeights != nullptr && _hasScene && ui.BackgroundFade == 1.0f && !ui.IsMenu;
         if (_deferredSmaaWeights != nullptr && ui.BackgroundFade > 0.0f && !resolveSmaa)
             ResolveDeferredSmaa(commandBuffer);
 
