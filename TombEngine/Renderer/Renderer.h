@@ -137,6 +137,8 @@ namespace TEN::Renderer
 		// stack holds the rooms on the current portal traversal path, to detect cycles.
 		bool _invalidateCache;
 		std::vector<short> _visitedRoomsStack;
+		std::vector<int> _itemCandidates;
+		std::vector<unsigned char> _itemCandidateVisibility;
 
 		// Dynamic lights are double buffered: this is the index of the list filled this frame, while the other list holds the
 		// previous frame, from which lights with the same hash take their previous position for interpolation.
@@ -273,6 +275,8 @@ namespace TEN::Renderer
 		void CollectMirrors(RenderView& renderView);
 		void CollectRooms(RenderView& renderView, bool onlyRooms);
 		void CollectItems(short roomNumber, RenderView& renderView);
+		void GetItemCandidates(RendererRoom& rendererRoom);
+		bool UpdateItemToDraw(int itemNumber, bool isRoomReflected, RenderView& renderView);
 		void FetchItemPose(const ItemInfo& item, RendererItem& rendererItem);
 		bool IsItemInFrustum(int itemNumber, RenderView& renderView);
 		void CollectStatics(short roomNumber, RenderView& renderView);

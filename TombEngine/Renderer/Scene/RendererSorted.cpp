@@ -455,9 +455,11 @@ namespace TEN::Renderer
 		auto groups = std::vector<SortedGroup>{};
 
 		// Polygons of one object are contiguous, so the group is resolved once per object and the
-		// per-polygon work is reduced to accumulating its distance.
+		// per-polygon work is reduced to accumulating its distance. Consecutive objects of one group,
+		// such as the sprites of an emitter, reuse the group of the previous object without a lookup.
 		int lastObjectIndex = NO_VALUE;
-		int groupIndex = 0;
+		int groupIndex = NO_VALUE;
+		auto lastKey = GroupKey{};
 
 		for (const auto& polygon : view.TransparentPolygonsToDraw)
 		{
@@ -465,23 +467,27 @@ namespace TEN::Renderer
 			{
 				auto& object = view.TransparentObjectsToDraw[polygon.ObjectIndex];
 				auto key = GetSortedGroupKey(object, polygon.Distance);
-
-				auto [it, isNewGroup] = groupIndices.try_emplace(key, (int)groups.size());
-				if (isNewGroup)
+				if (groupIndex == NO_VALUE || !(key == lastKey))
 				{
-					auto& group = groups.emplace_back();
-					group.IsRoom = (object.ObjectType == RendererObjectType::Room);
-					group.CanInterleave = CanInterleaveObject(object);
-					group.BlendPriority = getBlendPriority(GetSortedBlendMode(object));
-
-					if (group.IsRoom)
+					auto [it, isNewGroup] = groupIndices.try_emplace(key, (int)groups.size());
+					if (isNewGroup)
 					{
-						auto slot = roomSlots.find(object.Room);
-						group.RoomSlot = (slot != roomSlots.end()) ? slot->second : (int)view.RoomsToDraw.size();
+						auto& group = groups.emplace_back();
+						group.IsRoom = (object.ObjectType == RendererObjectType::Room);
+						group.CanInterleave = CanInterleaveObject(object);
+						group.BlendPriority = getBlendPriority(GetSortedBlendMode(object));
+
+						if (group.IsRoom)
+						{
+							auto slot = roomSlots.find(object.Room);
+							group.RoomSlot = (slot != roomSlots.end()) ? slot->second : (int)view.RoomsToDraw.size();
+						}
 					}
+
+					groupIndex = it->second;
+					lastKey = key;
 				}
 
-				groupIndex = it->second;
 				lastObjectIndex = polygon.ObjectIndex;
 
 				object.GroupIndex = groupIndex;

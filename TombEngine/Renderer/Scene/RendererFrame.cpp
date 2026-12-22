@@ -18,6 +18,7 @@
 #include "Scripting/Include/Flow/ScriptInterfaceFlowHandler.h"
 #include "Specific/clock.h"
 #include "Specific/level.h"
+#include "Specific/Parallel.h"
 #include "Specific/trutils.h"
 
 using namespace TEN::Animation;
@@ -455,18 +456,49 @@ namespace TEN::Renderer
 	}
 
 	// Collects the moveables of a room: updates their world and interpolated transforms, then adds those in the
-	// frustum (or casting shadows, or in a reflected room) to the room draw list with their lights.
+	// frustum (or casting shadows, or in a reflected room) to the room draw list with their lights. Items are filtered
+	// and posed on this thread, as game posing code is not thread safe; the per-item update runs in parallel in rooms
+	// with many items, and the draw list keeps the room item order.
 	void Renderer::CollectItems(short roomNumber, RenderView& renderView)
 	{
+		constexpr auto PARALLEL_ITEM_COUNT_MIN = 64;
+
 		if (_rooms.size() <= roomNumber)
 			return;
 
 		auto& rendererRoom = _rooms[roomNumber];
-		const auto& nativeRoom = g_Level.Rooms[rendererRoom.RoomNumber];
 
 		// Items of reflected rooms are never frustum-culled, as a mirror can show them from outside the view.
 		bool isRoomReflected = IsRoomReflected(renderView, roomNumber);
 
+		GetItemCandidates(rendererRoom);
+
+		int count = (int)_itemCandidates.size();
+		_itemCandidateVisibility.resize(count);
+		auto update = [&](int start, int end)
+		{
+			for (int i = start; i < end; i++)
+				_itemCandidateVisibility[i] = UpdateItemToDraw(_itemCandidates[i], isRoomReflected, renderView) ? 1 : 0;
+		};
+
+		if (count < PARALLEL_ITEM_COUNT_MIN)
+			update(0, count);
+		else
+			g_Parallel.AddTasks(count, update).wait();
+
+		for (int i = 0; i < count; i++)
+		{
+			if (_itemCandidateVisibility[i] != 0)
+				rendererRoom.ItemsToDraw.push_back(&_items[_itemCandidates[i]]);
+		}
+	}
+
+	// Moveables of a room that can be drawn, posed for the current game tick. Effect items are collected directly.
+	void Renderer::GetItemCandidates(RendererRoom& rendererRoom)
+	{
+		const auto& nativeRoom = g_Level.Rooms[rendererRoom.RoomNumber];
+
+		_itemCandidates.clear();
 		for (int itemNumber : nativeRoom.itemNumbers)
 		{
 			const auto& item = g_Level.Items[itemNumber];
@@ -494,67 +526,77 @@ namespace TEN::Renderer
 			if (!_moveableObjects[item.ObjectNumber].has_value())
 				continue;
 
-			const auto& rendererObject = _moveableObjects[item.ObjectNumber].value();
-			if (rendererObject.Hidden)
+			if (_moveableObjects[item.ObjectNumber]->Hidden)
 				continue;
 
-			auto worldMatrix = GetWorldMatrixForMoveable(item);
+			GetItemPoseCache(item);
+			_itemCandidates.push_back(itemNumber);
+		}
+	}
 
-			auto& newItem = _items[itemNumber];
+	// Updates the renderer item of a posed moveable and returns true when it must be drawn. Only writes the renderer item
+	// slot of the moveable, so moveables can be updated in parallel.
+	bool Renderer::UpdateItemToDraw(int itemNumber, bool isRoomReflected, RenderView& renderView)
+	{
+		const auto& item = g_Level.Items[itemNumber];
+		const auto& rendererObject = _moveableObjects[item.ObjectNumber].value();
 
-			newItem.ItemNumber = itemNumber;
-			newItem.ObjectID = item.ObjectNumber;
-			newItem.Color = item.Model.Color;
-			newItem.Position = item.Pose.Position.ToVector3();
-			newItem.World = worldMatrix;
-			FetchItemPose(item, newItem);
+		auto worldMatrix = GetWorldMatrixForMoveable(item);
 
-			// Disable interpolation either when renderer slot or item slot has flag.
-			// Renderer slot has no interpolation flag set in case it is fetched for the first time (e.g. item first time in frustum).
-			newItem.DisableInterpolation = item.DisableInterpolation || newItem.DisableInterpolation;
+		auto& newItem = _items[itemNumber];
 
-			// Disable interpolation when object has traveled significant distance.
-			// Needed because when object goes out of frustum, previous position doesn't update.
-			bool posChanged = Vector3::Distance(newItem.PrevPosition, newItem.Position) > BLOCK(1);
+		newItem.ItemNumber = itemNumber;
+		newItem.ObjectID = item.ObjectNumber;
+		newItem.Color = item.Model.Color;
+		newItem.Position = item.Pose.Position.ToVector3();
+		newItem.World = worldMatrix;
+		FetchItemPose(item, newItem);
 
-			if (newItem.DisableInterpolation || posChanged)
-			{
-				// NOTE: Interpolation always returns same result.
-				newItem.PrevPosition = newItem.Position;
-				newItem.PrevWorld = newItem.World;
+		// Disable interpolation either when renderer slot or item slot has flag.
+		// Renderer slot has no interpolation flag set in case it is fetched for the first time (e.g. item first time in frustum).
+		newItem.DisableInterpolation = item.DisableInterpolation || newItem.DisableInterpolation;
 
-				// Otherwise all frames until next ControlPhase will not be interpolated.
-				newItem.DisableInterpolation = false;
+		// Disable interpolation when object has traveled significant distance.
+		// Needed because when object goes out of frustum, previous position doesn't update.
+		bool posChanged = Vector3::Distance(newItem.PrevPosition, newItem.Position) > BLOCK(1);
 
-				for (int j = 0; j < BONE_COUNT_MAX; j++)
-					newItem.PrevAnimationTransforms[j] = newItem.AnimationTransforms[j];
-			}
+		if (newItem.DisableInterpolation || posChanged)
+		{
+			// NOTE: Interpolation always returns same result.
+			newItem.PrevPosition = newItem.Position;
+			newItem.PrevWorld = newItem.World;
 
-			// Fraction of the current game tick elapsed at render time. Interpolation is forced only for the player in
-			// player freeze mode.
-			bool forceValue = g_GameFlow->CurrentFreezeMode == FreezeMode::Player && item.ObjectNumber == ID_LARA;
-			float interpFactor = g_FrameClock.GetInterpolationFactor(forceValue);
-
-			newItem.InterpolatedPosition = Vector3::Lerp(newItem.PrevPosition, newItem.Position, interpFactor);
-			newItem.InterpolatedWorld = Matrix::Lerp(newItem.PrevWorld, newItem.World, interpFactor);
+			// Otherwise all frames until next ControlPhase will not be interpolated.
+			newItem.DisableInterpolation = false;
 
 			for (int j = 0; j < BONE_COUNT_MAX; j++)
-				newItem.InterpolatedAnimationTransforms[j] = Matrix::Lerp(newItem.PrevAnimationTransforms[j], newItem.AnimationTransforms[j], interpFactor);
-
-			// Clip object by frustum only if it does not cast shadows and is not in mirror room, otherwise disappearing
-			// shadows or reflections may be seen if object gets out of frustum.
-			bool inFrustum = (isRoomReflected || rendererObject.ShadowType != ShadowMode::None || IsItemInFrustum(itemNumber, renderView));
-
-			// NOTE: Positions and animations are updated above even for culled items, because GetJointPosition and
-			// similar functions need them off-screen too.
-			if (!inFrustum)
-				continue;
-
-			CalculateLightFades(&newItem);
-			CollectLightsForItem(&newItem);
-
-			rendererRoom.ItemsToDraw.push_back(&newItem);
+				newItem.PrevAnimationTransforms[j] = newItem.AnimationTransforms[j];
 		}
+
+		// Fraction of the current game tick elapsed at render time. Interpolation is forced only for the player in
+		// player freeze mode.
+		bool forceValue = g_GameFlow->CurrentFreezeMode == FreezeMode::Player && item.ObjectNumber == ID_LARA;
+		float interpFactor = g_FrameClock.GetInterpolationFactor(forceValue);
+
+		newItem.InterpolatedPosition = Vector3::Lerp(newItem.PrevPosition, newItem.Position, interpFactor);
+		newItem.InterpolatedWorld = Matrix::Lerp(newItem.PrevWorld, newItem.World, interpFactor);
+
+		for (int j = 0; j < BONE_COUNT_MAX; j++)
+			newItem.InterpolatedAnimationTransforms[j] = Matrix::Lerp(newItem.PrevAnimationTransforms[j], newItem.AnimationTransforms[j], interpFactor);
+
+		// Clip object by frustum only if it does not cast shadows and is not in mirror room, otherwise disappearing
+		// shadows or reflections may be seen if object gets out of frustum.
+		bool inFrustum = (isRoomReflected || rendererObject.ShadowType != ShadowMode::None || IsItemInFrustum(itemNumber, renderView));
+
+		// NOTE: Positions and animations are updated above even for culled items, because GetJointPosition and
+		// similar functions need them off-screen too.
+		if (!inFrustum)
+			return false;
+
+		CalculateLightFades(&newItem);
+		CollectLightsForItem(&newItem);
+
+		return true;
 	}
 
 	// Collects an item carrying FX data as a single-mesh effect of the room. Effect slots are indexed by item number,
