@@ -5,7 +5,6 @@
 #include "Scripting/Internal/ScriptUtil.h"
 #include "Scripting/Internal/TEN/Objects/NamedBase.h"
 #include "Scripting/Internal/TEN/Objects/Room/RoomObject.h"
-#include "Scripting/Internal/TEN/Types/Vec3/Vec3.h"
 
 namespace sol { class state; }
 namespace sol { template <typename T> struct as_table_t; }
@@ -70,7 +69,6 @@ public:
 	int GetAnimSlot() const;
 	int GetFrameNumber() const;
 	int GetEndFrame() const;
-	std::tuple<Vec3, Vec3> GetAnimBounds() const;
 	Vec3 GetVelocity() const;
 	ScriptColor GetColor() const;
 	short GetHP() const;

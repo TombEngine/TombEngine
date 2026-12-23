@@ -168,7 +168,6 @@ void Moveable::Register(sol::state& state, sol::table& parent)
 		ScriptReserved_GetAnimSlot, &Moveable::GetAnimSlot,
 		ScriptReserved_GetFrameNumber, &Moveable::GetFrameNumber,
 		ScriptReserved_GetEndFrame, &Moveable::GetEndFrame,
-		ScriptReserved_GetAnimBounds, &Moveable::GetAnimBounds,
 		ScriptReserved_GetHP, &Moveable::GetHP,
 		ScriptReserved_GetSlotHP, &Moveable::GetSlotHP,
 		ScriptReserved_GetOCB, &Moveable::GetOcb,
@@ -1009,16 +1008,6 @@ int Moveable::GetEndFrame() const
 {
 	const auto& anim = GetAnimData(*_moveable);
 	return anim.EndFrameNumber;
-}
-
-/// Get the world-space bounds of the moveable's current animation frame.
-// @function Moveable:GetAnimBounds
-// @treturn Vec3 Minimum corner of the bounding box.
-// @treturn Vec3 Maximum corner of the bounding box.
-std::tuple<Vec3, Vec3> Moveable::GetAnimBounds() const
-{
-	auto aabb = _moveable->GetAabb();
-	return std::make_tuple(Vec3(aabb.Center - aabb.Extents), Vec3(aabb.Center + aabb.Extents));
 }
 
 /// Determine whether the moveable is active or not.
