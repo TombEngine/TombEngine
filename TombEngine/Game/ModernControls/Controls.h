@@ -18,6 +18,7 @@ namespace TEN::Input::ModernControls
 	constexpr auto SPRINT_LEAN_CLAMP = ANGLE(16.1f);
 
 	bool  IsGrabHeld();
+	bool  IsGrabClicked();
 	bool  IsPlayerInVehicle();
 	bool  IsVehicleFireHeld();
 	bool  IsUnderwaterVehicleAccelerateHeld();

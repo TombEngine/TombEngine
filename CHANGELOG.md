@@ -18,6 +18,7 @@ TombEngine releases are located in this repository (alongside with Tomb Editor):
   * Camera-relative standing jumps and mid-air rolls in I-III Modern control mode.
   * Tank crawl with Walk input action in I-III Modern control mode.
   * Grabbing with Fire input action, with safety grab and crawlspace edge grab in I-III Modern control mode.
+  * Mounting and holding ladders with Fire input action, following the grab toggle setting, in I-III Modern control mode.
   * Hold-to-aim weapon handling with Draw input action and shooting with Fire input action in I-III Modern control mode.
   * Weapons drawn by scripts kept out until Draw input action is held and released in I-III Modern control mode.
   * Weapon selection with mouse wheel in I-III Modern control mode.

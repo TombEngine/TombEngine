@@ -83,6 +83,23 @@ namespace TEN::Input::ModernControls
 		return (IsHeld(In::Fire) && !GetLaraInfo(*LaraItem).Control.Modern.IsGrabBlocked);
 	}
 
+	// Grab button press: Fire under Modern controls, Action under Classic controls.
+	// A script clear of Action holds it off, and a script push of Action presses it.
+	// After Roll lets go of a grip, Fire is ignored until it is released. -- divezzi, 23.12.26
+	bool IsGrabClicked()
+	{
+		if (!g_Configuration.IsUsingModernControls())
+			return IsClicked(In::Action);
+
+		if (IsCleared(In::Action))
+			return false;
+
+		if (IsPushed(In::Action))
+			return IsClicked(In::Action);
+
+		return (IsClicked(In::Fire) && !GetLaraInfo(*LaraItem).Control.Modern.IsGrabBlocked);
+	}
+
 	bool IsPlayerInVehicle()
 	{
 		return (LaraItem != nullptr && GetLaraInfo(*LaraItem).Context.Vehicle != NO_VALUE);
@@ -327,6 +344,12 @@ namespace TEN::Input::ModernControls
 		case LS_WALL_CLIMB_DOWN:
 		case LS_WALL_CLIMB_LEFT:
 		case LS_WALL_CLIMB_RIGHT:
+		case LS_LADDER_IDLE:
+		case LS_LADDER_UP:
+		case LS_LADDER_DOWN:
+		case LS_LADDER_HANG:
+		case LS_LADDER_HANG_UP:
+		case LS_LADDER_HANG_DOWN:
 		case LS_ROPE_IDLE:
 		case LS_ROPE_UP:
 		case LS_ROPE_SWING:

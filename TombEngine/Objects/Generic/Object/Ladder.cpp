@@ -14,6 +14,7 @@
 #include "Game/Lara/lara_helpers.h"
 #include "Game/Lara/lara_struct.h"
 #include "Game/Lara/lara_tests.h"
+#include "Game/ModernControls/Controls.h"
 #include "Math/Math.h"
 #include "Objects/game_object_ids.h"
 #include "Renderer/Renderer.h"
@@ -544,7 +545,8 @@ namespace TEN::Entities::Generic
 			player.Control.IsMoving && player.Context.InteractedItem == ladderItem.Index);
 		if (!isInteracting)
 		{
-			bool hasInput = (context == LadderMountContext::Air) ? IsHeld(In::Action) : IsClicked(In::Action);
+			// Modern controls: ladder mounting reads the grab button. -- divezzi, 23.12.26
+			bool hasInput = (context == LadderMountContext::Air) ? ModernControls::IsGrabHeld() : ModernControls::IsGrabClicked();
 			if (!hasInput)
 				return false;
 		}
