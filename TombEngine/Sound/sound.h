@@ -14,6 +14,7 @@ constexpr auto SOUND_MAX_CHANNELS            = 32;
 constexpr auto SOUND_LEGACY_SOUNDMAP_SIZE    = 450;
 constexpr auto SOUND_NEW_SOUNDMAP_MAX_SIZE   = 4096;
 constexpr auto SOUND_LEGACY_TRACKTABLE_SIZE  = 136;
+constexpr auto SOUND_FLAG_PLAY_MODE_MASK     = 3;		// Bits 0-1.
 constexpr auto SOUND_FLAG_NO_PAN             = (1<<12);	// Unused flag
 constexpr auto SOUND_FLAG_RND_PITCH          = (1<<13);
 constexpr auto SOUND_FLAG_RND_GAIN           = (1<<14);
@@ -101,21 +102,6 @@ enum class SoundFilter
 	Count
 };
 
-struct SoundEffectSlot
-{
-	SoundState State;
-	short EffectID;
-	float Gain;
-	HCHANNEL Channel;
-	Vector3 Origin;
-};
-
-struct SoundTrackSlot
-{
-	HSTREAM Channel { 0 };
-	std::string Track {};
-};
-
 struct SampleInfo
 {
 	short Number;
@@ -126,6 +112,22 @@ struct SampleInfo
 	short Flags;
 };
 
+struct SoundEffectSlot
+{
+	SoundState State;
+	short EffectID;
+	float Gain;
+	HCHANNEL Channel;
+	Vector3 Origin;
+	SampleInfo Sample;
+};
+
+struct SoundTrackSlot
+{
+	HSTREAM Channel { 0 };
+	std::string Track {};
+};
+
 struct SoundTrackInfo
 {
 	std::string Name {};
@@ -133,12 +135,32 @@ struct SoundTrackInfo
 	int Mask { 0 };
 };
 
+struct SoundProperties
+{
+	std::optional<unsigned char> Volume;
+	std::optional<unsigned char> Radius;
+	std::optional<unsigned char> Randomness;
+	std::optional<signed char>	 Pitch;
+	std::optional<SoundPlayMode> PlayMode;
+	std::optional<bool>			 RandomPitch;
+	std::optional<bool>			 RandomGain;
+
+	bool IsEmpty() const
+	{
+		return !Volume.has_value() && !Radius.has_value() && !Randomness.has_value() &&
+			!Pitch.has_value() && !PlayMode.has_value() && !RandomPitch.has_value() &&
+			!RandomGain.has_value();
+	}
+};
+
 struct SoundSourceInfo
 {
-	Vector3i	Position = Vector3i::Zero;
-	int			SoundID	 = 0;
-	int			Flags	 = 0;
-	std::string	Name	 = {};
+	Vector3i		Position = Vector3i::Zero;
+	int				SoundID	 = 0;
+	int				Flags	 = 0;
+	bool			Enabled	 = true;
+	std::string		Name	 = {};
+	SoundProperties Properties;
 
 	SoundSourceInfo()
 	{
@@ -175,8 +197,10 @@ struct BassDevice
 extern std::map<std::string, int> SoundTrackMap;
 extern std::unordered_map<int, SoundTrackInfo> SoundTracks;
 
-bool SoundEffect(int soundID, Pose* pose, SoundEnvironment soundEnv = SoundEnvironment::Land, float pitchMult = 1.0f, float gainMult = 1.0f);
+bool SoundEffect(int soundID, Pose* pose, SoundEnvironment soundEnv = SoundEnvironment::Land, float pitchMult = 1.0f, float gainMult = 1.0f, const SoundProperties* properties = nullptr);
+std::optional<SampleInfo> Sound_GetEffectiveSample(int soundID, const SoundProperties& properties);
 void StopSoundEffect(short effectID);
+void StopSoundEffect(short effectID, const Vector3i& position);
 bool LoadSample(char *buffer, int compSize, int uncompSize, int currentIndex);
 void FreeSamples();
 void StopAllSounds();
