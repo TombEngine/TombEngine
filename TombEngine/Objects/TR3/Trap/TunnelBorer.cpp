@@ -22,9 +22,6 @@ using namespace TEN::Scripting::Properties;
 
 namespace TEN::Entities::Traps
 {
-	// NOTES:
-	// ItemFlags[0] = Vertical velocity. Positive value moves down, negative value moves up.
-
 	constexpr auto TUNNEL_BORER_DEFAULT_HARM_DAMAGE = 75;
 	constexpr auto TUNNEL_BORER_DEFAULT_SPEED = 5;
 
@@ -37,35 +34,24 @@ namespace TEN::Entities::Traps
 
 		AnimateItem(item);
 
-		// Determine height bounds.
-		auto bounds = GameBoundingBox(&item);
-		int upperFloorBound = bounds.Y2;
-		int lowerCeilBound = bounds.Y1;
-
-		// Get point collision.
-		auto pointColl = GetPointCollision(item);
-		int relFloorHeight = pointColl.GetFloorHeight() - item.Pose.Position.y;
-		int relCeilHeight = pointColl.GetCeilingHeight() - item.Pose.Position.y;
-
-		int verticalVel = PropertyHandler::Get(item, PropName_VerticalVelocity, TUNNEL_BORER_DEFAULT_SPEED);
-
-		// Stop moving.
-		if ((verticalVel > 0 && relFloorHeight <= upperFloorBound) ||
-			(verticalVel < 0 && relCeilHeight >= lowerCeilBound))
+		// Stop moving on collision with floor or ceiling.
+		bool shatterStatics = PropertyHandler::Get(item, PropName_ShatterStatics, true);
+		bool killEnemies = PropertyHandler::Get(item, PropName_KillEnemies, true);
+		if (TestMovingTrapCollision(item, shatterStatics, killEnemies))
 		{
 			item.Status = ITEM_DEACTIVATED;
 			StopSoundEffect(SFX_TR4_ROLLING_BALL);
+			return;
 		}
+
 		// Move.
-		else
-		{
-			item.Pose.Position.y += verticalVel;
+		auto pointColl = GetPointCollision(item);
+		item.Pose.Position.y += PropertyHandler::Get(item, PropName_VerticalVelocity, TUNNEL_BORER_DEFAULT_SPEED);
 
-			if (pointColl.GetRoomNumber() != item.RoomNumber)
-				ItemNewRoom(itemNumber, pointColl.GetRoomNumber());
+		if (pointColl.GetRoomNumber() != item.RoomNumber)
+			ItemNewRoom(itemNumber, pointColl.GetRoomNumber());
 
-			SoundEffect(SFX_TR4_ROLLING_BALL, &item.Pose);
-		}
+		SoundEffect(SFX_TR4_ROLLING_BALL, &item.Pose);
 	}
 
 	void CollideTunnelBorer(short itemNumber, ItemInfo* playerItem, CollisionInfo* coll)
