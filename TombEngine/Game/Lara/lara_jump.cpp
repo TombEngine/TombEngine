@@ -15,6 +15,7 @@
 #include "Game/Setup.h"
 #include "Scripting/Include/Flow/ScriptInterfaceFlowHandler.h"
 #include "Sound/sound.h"
+#include "Specific/configuration.h"
 #include "Specific/Input/Input.h"
 #include "Specific/level.h"
 
@@ -415,6 +416,8 @@ void lara_as_jump_back(ItemInfo* item, CollisionInfo* coll)
 
 		if (item->HitPoints <= 0)
 			item->Animation.TargetState = LS_DEATH;
+		else if (g_Configuration.IsUsingModernControls() && IsHeld(In::Back))
+			item->Animation.TargetState = LS_SKIP_BACK;
 		else
 			item->Animation.TargetState = LS_IDLE;
 

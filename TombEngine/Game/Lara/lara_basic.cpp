@@ -180,7 +180,14 @@ void lara_as_walk_forward(ItemInfo* item, CollisionInfo* coll)
 		}
 		else if (IsHeld(In::Walk))
 		{
-			item->Animation.TargetState = LS_WALK_FORWARD;
+			if (ModernControls::CanPerformTurnaround(*item) && TestStateDispatch(*item, LS_WALK_FORWARD_TURN_180))
+			{
+				item->Animation.TargetState = LS_WALK_FORWARD_TURN_180;
+			}
+			else
+			{
+				item->Animation.TargetState = LS_WALK_FORWARD;
+			}
 		}
 		else
 		{
@@ -244,6 +251,63 @@ void lara_col_walk_forward(ItemInfo* item, CollisionInfo* coll)
 
 		LaraCollideStop(item, coll);
 	}
+
+	if (CanChangeElevation(*item, *coll) && coll->CollisionType != CollisionType::Front)
+	{
+		HandlePlayerElevationChange(item, coll);
+		return;
+	}
+}
+
+// State:	  LS_WALK_FORWARD_TURN_180 (208)
+// Collision: lara_col_walk_forward_turn_180()
+void lara_as_walk_forward_turn_180(ItemInfo* item, CollisionInfo* coll)
+{
+	auto& player = GetLaraInfo(*item);
+
+	player.Control.Look.Mode = LookMode::Horizontal;
+
+	// The animation itself turns the player 180 degrees; the state only chains onward.
+	item->Animation.TargetState = LS_WALK_FORWARD;
+}
+
+// State:	LS_WALK_FORWARD_TURN_180 (208)
+// Control: lara_as_walk_forward_turn_180()
+void lara_col_walk_forward_turn_180(ItemInfo* item, CollisionInfo* coll)
+{
+	auto& player = GetLaraInfo(*item);
+
+	player.Control.MoveAngle = item->Pose.Orientation.y + ((item->Animation.Velocity.z >= 0.0f) ? 0 : ANGLE(180.0f));
+	item->Animation.IsAirborne = false;
+	item->Animation.Velocity.y = 0;
+	coll->Setup.LowerFloorBound = STEPUP_HEIGHT;
+	coll->Setup.UpperFloorBound = -STEPUP_HEIGHT;
+	coll->Setup.LowerCeilingBound = 0;
+	coll->Setup.BlockFloorSlopeUp = true;
+	coll->Setup.BlockFloorSlopeDown = true;
+	coll->Setup.BlockDeathFloorDown = true;
+	coll->Setup.ForwardAngle = player.Control.MoveAngle;
+	GetCollisionInfo(coll, item);
+
+	if (TestLaraHitCeiling(coll))
+	{
+		SetLaraHitCeiling(item, coll);
+		return;
+	}
+
+	if (CanFall(*item, *coll))
+	{
+		SetLaraFallAnimation(item);
+		return;
+	}
+
+	if (CanSlide(*item, *coll))
+	{
+		SetLaraSlideAnimation(item, coll);
+		return;
+	}
+
+	LaraDeflectEdge(item, coll);
 
 	if (CanChangeElevation(*item, *coll) && coll->CollisionType != CollisionType::Front)
 	{
@@ -323,6 +387,10 @@ void lara_as_run_forward(ItemInfo* item, CollisionInfo* coll)
 		else if (IsHeld(In::Sprint) && player.Status.Stamina > LARA_STAMINA_MIN)
 		{
 			item->Animation.TargetState = LS_SPRINT;
+		}
+		else if (ModernControls::CanPerformTurnaround(*item) && TestStateDispatch(*item, LS_RUN_FORWARD_TURN_180))
+		{
+			item->Animation.TargetState = LS_RUN_FORWARD_TURN_180;
 		}
 		else
 		{
@@ -409,6 +477,62 @@ void lara_col_run_forward(ItemInfo* item, CollisionInfo* coll)
 	}
 
 	if (CanChangeElevation(*item, *coll) && coll->CollisionType != CollisionType::Front)
+	{
+		HandlePlayerElevationChange(item, coll);
+		return;
+	}
+}
+
+// State:	  LS_RUN_FORWARD_TURN_180 (209)
+// Collision: lara_col_run_forward_turn_180()
+void lara_as_run_forward_turn_180(ItemInfo* item, CollisionInfo* coll)
+{
+	auto& player = GetLaraInfo(*item);
+
+	player.Control.Look.Mode = LookMode::Horizontal;
+
+	// The animation itself turns the player 180 degrees; the state only chains onward.
+	item->Animation.TargetState = LS_RUN_FORWARD;
+}
+
+// State:	LS_RUN_FORWARD_TURN_180 (209)
+// Control: lara_as_run_forward_turn_180()
+void lara_col_run_forward_turn_180(ItemInfo* item, CollisionInfo* coll)
+{
+	auto& player = GetLaraInfo(*item);
+
+	player.Control.MoveAngle = item->Pose.Orientation.y + ((item->Animation.Velocity.z >= 0.0f) ? 0 : ANGLE(180.0f));
+	item->Animation.IsAirborne = false;
+	item->Animation.Velocity.y = 0;
+	coll->Setup.LowerFloorBound = NO_LOWER_BOUND;
+	coll->Setup.UpperFloorBound = -STEPUP_HEIGHT;
+	coll->Setup.LowerCeilingBound = 0;
+	coll->Setup.BlockFloorSlopeUp = true;
+	coll->Setup.ForwardAngle = player.Control.MoveAngle;
+	GetCollisionInfo(coll, item);
+	LaraResetGravityStatus(item, coll);
+
+	if (TestLaraHitCeiling(coll))
+	{
+		SetLaraHitCeiling(item, coll);
+		return;
+	}
+
+	if (CanFall(*item, *coll))
+	{
+		SetLaraFallAnimation(item);
+		return;
+	}
+
+	if (CanSlide(*item, *coll))
+	{
+		SetLaraSlideAnimation(item, coll);
+		return;
+	}
+
+	LaraDeflectEdge(item, coll);
+
+	if (CanChangeElevation(*item, *coll))
 	{
 		HandlePlayerElevationChange(item, coll);
 		return;
@@ -521,7 +645,14 @@ void lara_as_idle(ItemInfo* item, CollisionInfo* coll)
 		{
 			if (CanWalkForward(*item, *coll))
 			{
-				item->Animation.TargetState = LS_WALK_FORWARD;
+				if (ModernControls::CanPerformTurnaround(*item) && TestStateDispatch(*item, LS_WALK_FORWARD_TURN_180))
+				{
+					item->Animation.TargetState = LS_WALK_FORWARD_TURN_180;
+				}
+				else
+				{
+					item->Animation.TargetState = LS_WALK_FORWARD;
+				}
 				return;
 			}
 		}
@@ -530,6 +661,10 @@ void lara_as_idle(ItemInfo* item, CollisionInfo* coll)
 			if (IsHeld(In::Sprint))
 			{
 				item->Animation.TargetState = LS_SPRINT;
+			}
+			else if (ModernControls::CanPerformTurnaround(*item) && TestStateDispatch(*item, LS_RUN_FORWARD_TURN_180))
+			{
+				item->Animation.TargetState = LS_RUN_FORWARD_TURN_180;
 			}
 			else
 			{
@@ -556,7 +691,7 @@ void lara_as_idle(ItemInfo* item, CollisionInfo* coll)
 		}
 		else if (CanRunBackward(*item, *coll))
 		{
-			item->Animation.TargetState = LS_RUN_BACK;
+			item->Animation.TargetState = ModernControls::CanStrafeBackward(*item) ? LS_SKIP_BACK : LS_HOP_BACK;
 			return;
 		}
 	}
@@ -716,9 +851,9 @@ void lara_as_pose(ItemInfo* item, CollisionInfo* coll)
 	item->Animation.TargetState = LS_IDLE;
 }
 
-// State:	  LS_RUN_BACK (5)
-// Collision: lara_col_run_back()
-void lara_as_run_back(ItemInfo* item, CollisionInfo* coll)
+// State:	  LS_HOP_BACK (5)
+// Collision: lara_col_hop_back()
+void lara_as_hop_back(ItemInfo* item, CollisionInfo* coll)
 {
 	auto& player = GetLaraInfo(*item);
 
@@ -730,23 +865,104 @@ void lara_as_run_back(ItemInfo* item, CollisionInfo* coll)
 		HandlePlayerLean(item, coll, LARA_LEAN_RATE / 4, LARA_LEAN_MAX / 3);
 	}
 
-	if (IsHeld(In::Roll))
+	if (!g_Configuration.IsUsingClassicControls())
 	{
-		item->Animation.TargetState = LS_ROLL_180_FORWARD;
+		if (IsHeld(In::Roll))
+		{
+			item->Animation.TargetState = LS_ROLL_180_FORWARD;
+			return;
+		}
+	}
+
+	if (IsHeld(In::Back))
+	{
+		item->Animation.TargetState = LS_HOP_BACK;
 		return;
 	}
 
 	item->Animation.TargetState = LS_IDLE;
 }
 
-// State:	LS_RUN_BACK (5)
-// Control: lara_as_run_back()
-void lara_col_run_back(ItemInfo* item, CollisionInfo* coll)
+// State:	LS_HOP_BACK (5)
+// Control: lara_as_hop_back()
+void lara_col_hop_back(ItemInfo* item, CollisionInfo* coll)
 {
 	auto& player = GetLaraInfo(*item);
 
 	player.Control.MoveAngle = item->Pose.Orientation.y + ANGLE(180.0f);
 	item->Animation.Velocity.y = 0;
+	item->Animation.IsAirborne = false;
+	coll->Setup.LowerFloorBound = NO_LOWER_BOUND;
+	coll->Setup.UpperFloorBound = -STEPUP_HEIGHT;
+	coll->Setup.LowerCeilingBound = 0;
+	coll->Setup.ForwardAngle = player.Control.MoveAngle;
+	GetCollisionInfo(coll, item);
+
+	if (TestLaraHitCeiling(coll))
+	{
+		SetLaraHitCeiling(item, coll);
+		return;
+	}
+
+	if (coll->Middle.Floor > (STEPUP_HEIGHT / 2))
+	{
+		SetLaraFallBackAnimation(item);
+		return;
+	}
+
+	if (CanSlide(*item, *coll))
+	{
+		SetLaraSlideAnimation(item, coll);
+		return;
+	}
+
+	if (LaraDeflectEdge(item, coll))
+		LaraCollideStop(item, coll);
+
+	if (CanChangeElevation(*item, *coll))
+	{
+		HandlePlayerElevationChange(item, coll);
+		return;
+	}
+}
+
+// State:	  LS_SKIP_BACK (207)
+// Collision: lara_col_skip_back()
+void lara_as_skip_back(ItemInfo* item, CollisionInfo* coll)
+{
+	auto& player = GetLaraInfo(*item);
+
+	player.Control.Look.Mode = LookMode::None;
+
+	if (IsHeld(In::Jump))
+	{
+		item->Animation.TargetState = LS_JUMP_BACK;
+		return;
+	}
+
+	if (IsHeld(In::Roll))
+	{
+		item->Animation.TargetState = LS_ROLL_180_FORWARD;
+		return;
+	}
+
+	if (IsHeld(In::Forward) || IsHeld(In::Back) || IsHeld(In::Left) || IsHeld(In::Right))
+	{
+		item->Animation.TargetState = (IsPlayerStrafing(*item) && ModernControls::CanStrafeBackward(*item)) ? LS_SKIP_BACK : LS_RUN_FORWARD;
+		return;
+	}
+
+	item->Animation.TargetState = LS_IDLE;
+}
+
+// State:	LS_SKIP_BACK (207)
+// Control: lara_as_skip_back()
+void lara_col_skip_back(ItemInfo* item, CollisionInfo* coll)
+{
+	auto& player = GetLaraInfo(*item);
+
+	player.Control.MoveAngle = item->Pose.Orientation.y + ANGLE(180.0f);
+	item->Animation.Velocity.y = 0.0f;
 	item->Animation.IsAirborne = false;
 	coll->Setup.LowerFloorBound = NO_LOWER_BOUND;
 	coll->Setup.UpperFloorBound = -STEPUP_HEIGHT;
@@ -855,7 +1071,14 @@ void lara_as_turn_slow(ItemInfo* item, CollisionInfo* coll)
 		{
 			if (CanWalkForward(*item, *coll))
 			{
-				item->Animation.TargetState = LS_WALK_FORWARD;
+				if (ModernControls::CanPerformTurnaround(*item) && TestStateDispatch(*item, LS_WALK_FORWARD_TURN_180))
+				{
+					item->Animation.TargetState = LS_WALK_FORWARD_TURN_180;
+				}
+				else
+				{
+					item->Animation.TargetState = LS_WALK_FORWARD;
+				}
 				return;
 			}
 		}
@@ -864,6 +1087,10 @@ void lara_as_turn_slow(ItemInfo* item, CollisionInfo* coll)
 			if (IsHeld(In::Sprint))
 			{
 				item->Animation.TargetState = LS_SPRINT;
+			}
+			else if (ModernControls::CanPerformTurnaround(*item) && TestStateDispatch(*item, LS_RUN_FORWARD_TURN_180))
+			{
+				item->Animation.TargetState = LS_RUN_FORWARD_TURN_180;
 			}
 			else
 			{
@@ -890,7 +1117,7 @@ void lara_as_turn_slow(ItemInfo* item, CollisionInfo* coll)
 		}
 		else if (CanRunBackward(*item, *coll))
 		{
-			item->Animation.TargetState = LS_RUN_BACK;
+			item->Animation.TargetState = ModernControls::CanStrafeBackward(*item) ? LS_SKIP_BACK : LS_HOP_BACK;
 			return;
 		}
 	}
@@ -1200,7 +1427,14 @@ void lara_as_turn_fast(ItemInfo* item, CollisionInfo* coll)
 		{
 			if (CanWalkForward(*item, *coll))
 			{
-				item->Animation.TargetState = LS_WALK_FORWARD;
+				if (ModernControls::CanPerformTurnaround(*item) && TestStateDispatch(*item, LS_WALK_FORWARD_TURN_180))
+				{
+					item->Animation.TargetState = LS_WALK_FORWARD_TURN_180;
+				}
+				else
+				{
+					item->Animation.TargetState = LS_WALK_FORWARD;
+				}
 				return;
 			}
 		}
@@ -1209,6 +1443,10 @@ void lara_as_turn_fast(ItemInfo* item, CollisionInfo* coll)
 			if (IsHeld(In::Sprint))
 			{
 				item->Animation.TargetState = LS_SPRINT;
+			}
+			else if (ModernControls::CanPerformTurnaround(*item) && TestStateDispatch(*item, LS_RUN_FORWARD_TURN_180))
+			{
+				item->Animation.TargetState = LS_RUN_FORWARD_TURN_180;
 			}
 			else
 			{
@@ -1235,7 +1473,7 @@ void lara_as_turn_fast(ItemInfo* item, CollisionInfo* coll)
 		}
 		else if (CanRunBackward(*item, *coll))
 		{
-			item->Animation.TargetState = LS_RUN_BACK;
+			item->Animation.TargetState = ModernControls::CanStrafeBackward(*item) ? LS_SKIP_BACK : LS_HOP_BACK;
 			return;
 		}
 	}

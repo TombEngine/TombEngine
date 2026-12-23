@@ -734,6 +734,40 @@ namespace TEN::Input::ModernControls
 		return GetCameraRelativeAngleY(player, player.Control.RefMoveAxis);
 	}
 
+	// Heading of the stick relative to the player's own heading. Positive is a push to the player's right.
+	static short GetPlayerRelHeadingAngleY(const ItemInfo& item)
+	{
+		const auto& player = GetLaraInfo(item);
+
+		auto dir = player.Control.RefMoveAxis;
+		dir.Normalize();
+
+		return Geometry::GetShortestAngle(GetCameraRelativeAngleY(player, dir), item.Pose.Orientation.y);
+	}
+
+	// True while the stick is pushed more than 110 degrees away from the player's facing, so walking or running
+	// forward chains into the turn 180 states.
+	bool CanPerformTurnaround(const ItemInfo& item)
+	{
+		constexpr auto BASE_ANGLE = ANGLE(110.0f);
+
+		if (!g_Configuration.IsUsingModernControls())
+			return false;
+
+		return (abs((int)GetPlayerRelHeadingAngleY(item)) > (int)BASE_ANGLE);
+	}
+
+	// True while strafing with the stick pushed toward the camera, so a backwards push skips back instead of turning.
+	bool CanStrafeBackward(const ItemInfo& item)
+	{
+		constexpr auto BASE_ANGLE = ANGLE(90.0f);
+
+		if (!IsPlayerStrafing(item))
+			return false;
+
+		return (abs((int)GetPlayerRelHeadingAngleY(item)) > (int)BASE_ANGLE);
+	}
+
 	// A diagonal step or wall met within 45 degrees of square-on resets the side collision, so the player
 	// moves on until the front probe stops her instead of being deflected every tick. Returns true if reset.
 	bool HandleDiagonalStep(const ItemInfo& item, CollisionInfo& coll)
@@ -1523,7 +1557,7 @@ namespace TEN::Input::ModernControls
 		}
 
 		if (!IsDirectionPushed() && !IsInCombatBackStance(item) &&
-			(item.Animation.ActiveState == LS_WALK_BACK || item.Animation.ActiveState == LS_RUN_BACK))
+			(item.Animation.ActiveState == LS_WALK_BACK || item.Animation.ActiveState == LS_HOP_BACK))
 		{
 			input.Back = false;
 		}
@@ -1593,6 +1627,36 @@ namespace TEN::Input::ModernControls
 			input.Forward = false;
 			input.Left = false;
 			input.Right = false;
+			return;
+		}
+
+		// Strafing: with weapons drawn or Look held, the stick sidesteps and steps toward it without turning the player.
+		if (IsPlayerStrafing(item))
+		{
+			// A jump plays toward the direction she faces.
+			if (input.Jump)
+				return;
+
+			// Holding Look while moving strafes instead of looking around.
+			if (IsHeld(In::Look))
+				input.Look = false;
+
+			input.Left = false;
+			input.Right = false;
+			input.StepLeft = false;
+			input.StepRight = false;
+
+			if (abs(dir.y) >= abs(dir.x))
+			{
+				input.Forward = (dir.y > 0.0f);
+				input.Back = (dir.y < 0.0f);
+			}
+			else
+			{
+				input.StepLeft = (dir.x < 0.0f);
+				input.StepRight = (dir.x > 0.0f);
+			}
+
 			return;
 		}
 
@@ -1714,6 +1778,10 @@ namespace TEN::Input::ModernControls
 			return;
 
 		player.Control.TurnRate = 0;
+
+		// Strafing keeps the player's heading; the sidestep states move her instead of turning.
+		if (IsPlayerStrafing(item))
+			return;
 
 		// No turn on a tank back step or on a mid-air roll push.
 		if (player.Control.Modern.BackResolution == ModernBackResolution::TankBack ||

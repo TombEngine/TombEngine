@@ -1253,6 +1253,32 @@ bool IsRunJumpCountableState(int state)
 	return TestState(state, runningJumpTimerStates);
 }
 
+bool IsPlayerStrafing(const ItemInfo& item)
+{
+	const auto& player = GetLaraInfo(item);
+
+	// 1) Check if modern control mode is set.
+	if (!g_Configuration.IsUsingModernControls())
+		return false;
+
+	// 2) Test for strafe state.
+	if (!TestState(item.Animation.ActiveState, PLAYER_STRAFE_STATE_IDS))
+		return false;
+
+	// 3) Test for Look input action.
+	if (IsHeld(In::Look))
+		return true;
+
+	// 4) Test for combat stance.
+	if (player.Control.HandStatus == HandStatus::WeaponDraw ||
+		player.Control.HandStatus == HandStatus::WeaponReady)
+	{
+		return true;
+	}
+
+	return false;
+}
+
 std::optional<VaultTestResult> TestLaraVaultTolerance(ItemInfo* item, CollisionInfo* coll, VaultTestSetup testSetup)
 {
 	auto* lara = GetLaraInfo(item);

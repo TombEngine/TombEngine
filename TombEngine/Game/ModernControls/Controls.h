@@ -37,6 +37,8 @@ namespace TEN::Input::ModernControls
 	bool  DoesSolverOwnHeading(const ItemInfo& item);
 	bool  DoesCameraAssistApply(const ItemInfo& item);
 	short GetPlayerHeadingAngleY(const ItemInfo& item);
+	bool  CanPerformTurnaround(const ItemInfo& item);
+	bool  CanStrafeBackward(const ItemInfo& item);
 	Vector2 GetHeldMoveAxis();
 	void  UpdateScriptActions();
 	const Action& GetScriptAction(ActionID actionID);
