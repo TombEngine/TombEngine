@@ -28,6 +28,7 @@ TombEngine releases are located in this repository (alongside with Tomb Editor):
 
 * Added `Moveable:Attach`, `Moveable:Detach`, `Moveable:IsAttached` and `Moveable:GetParent` to manage parenting via scripting.
 * Added optional `basisType` argument and `Objects.InteractionBasisType` enum to allow setting interaction type in `Lara:Interact`.
+* Added wireframe visual for photo mode light.
 * Fixed `Moveable:GetJointRotation` returning incorrect values.
 * Fixed `Collision.Ray` returning false intersections for objects with zero-sized bounding boxes.
 * Fixed `Objects.IsNameInUse` still reporting names of moveables destroyed before loading a savegame.

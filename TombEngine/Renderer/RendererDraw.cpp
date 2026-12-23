@@ -1572,6 +1572,25 @@ namespace TEN::Renderer
 		SetCullMode(CullMode::CounterClockwise);
 	}
 
+	void Renderer::AddLine3D(const Vector3& origin, const Vector3& target, const Color& color)
+	{
+		auto line = RendererLine3D{};
+		line.Origin = origin;
+		line.Target = target;
+		line.Color = color;
+
+		_lines3DToDraw.push_back(line);
+	}
+
+	void Renderer::AddTriangle3D(const Vector3& vertex0, const Vector3& vertex1, const Vector3& vertex2, const Color& color)
+	{
+		auto tri = RendererTriangle3D{};
+		tri.Vertices = { vertex0, vertex1, vertex2 };
+		tri.Color = color;
+
+		_triangles3DToDraw.push_back(tri);
+	}
+
 	void Renderer::AddDebugLine(const Vector3& origin, const Vector3& target, const Color& color, RendererDebugPage page)
 	{
 		if (_isLocked)
@@ -1580,12 +1599,7 @@ namespace TEN::Renderer
 		if (!DebugMode || (_debugPage != page && page != RendererDebugPage::None))
 			return;
 
-		auto line = RendererLine3D{};
-		line.Origin = origin;
-		line.Target = target;
-		line.Color = color;
-
-		_lines3DToDraw.push_back(line);
+		AddLine3D(origin, target, color);
 	}
 
 	void Renderer::AddDebugTriangle(const Vector3& vertex0, const Vector3& vertex1, const Vector3& vertex2, const Color& color, RendererDebugPage page)
@@ -1596,11 +1610,7 @@ namespace TEN::Renderer
 		if (!DebugMode || (_debugPage != page && page != RendererDebugPage::None))
 			return;
 
-		auto tri = RendererTriangle3D{};
-		tri.Vertices = { vertex0, vertex1, vertex2 };
-		tri.Color = color;
-
-		_triangles3DToDraw.push_back(tri);
+		AddTriangle3D(vertex0, vertex1, vertex2, color);
 	}
 
 	void Renderer::AddDebugTarget(const Vector3& center, const Quaternion& orient, float radius, const Color& color, RendererDebugPage page)
@@ -1877,16 +1887,13 @@ namespace TEN::Renderer
 		}
 	}
 
-	void Renderer::AddDebugSphere(const Vector3& center, float radius, const Color& color, RendererDebugPage page, bool isWireframe)
+	void Renderer::DrawSphere(const Vector3& center, float radius, const Color& color, bool isWireframe)
 	{
 		constexpr auto AXIS_COUNT		 = 3;
 		constexpr auto SUBDIVISION_COUNT = 16;
 		constexpr auto STEP_ANGLE		 = PI / (SUBDIVISION_COUNT / 4);
 
 		if (_isLocked)
-			return;
-
-		if (!DebugMode || (_debugPage != page && page != RendererDebugPage::None))
 			return;
 
 		// Construct sphere.
@@ -1912,7 +1919,7 @@ namespace TEN::Renderer
 					if (j > 0)
 					{
 						for (int k = 0; k < vertices.size(); k++)
-							AddDebugLine(prevVertices[k], vertices[k], color);
+							AddLine3D(prevVertices[k], vertices[k], color);
 					}
 
 					prevVertices = vertices;
@@ -1949,11 +1956,22 @@ namespace TEN::Renderer
 					int index2 = ((i + 1) * SUBDIVISION_COUNT) + (j + 1) % SUBDIVISION_COUNT;
 					int index3 = (i * SUBDIVISION_COUNT) + ((j + 1) % SUBDIVISION_COUNT);
 
-					AddDebugTriangle(vertices[index0], vertices[index1], vertices[index2], color);
-					AddDebugTriangle(vertices[index0], vertices[index2], vertices[index3], color);
+					AddTriangle3D(vertices[index0], vertices[index1], vertices[index2], color);
+					AddTriangle3D(vertices[index0], vertices[index2], vertices[index3], color);
 				}
 			}
 		}
+	}
+
+	void Renderer::AddDebugSphere(const Vector3& center, float radius, const Color& color, RendererDebugPage page, bool isWireframe)
+	{
+		if (_isLocked)
+			return;
+
+		if (!DebugMode || (_debugPage != page && page != RendererDebugPage::None))
+			return;
+
+		DrawSphere(center, radius, color, isWireframe);
 	}
 
 	void Renderer::AddDebugSphere(const BoundingSphere& sphere, const Color& color, RendererDebugPage page, bool isWireframe)
