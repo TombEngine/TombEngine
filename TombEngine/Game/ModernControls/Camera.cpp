@@ -35,6 +35,7 @@ namespace TEN::Input::ModernControls
 		LS_CRAWL_IDLE,
 		LS_MONKEY_IDLE,
 		LS_HANG,
+		LS_WALL_CLIMB_IDLE,
 		LS_LADDER_IDLE,
 		LS_POLE_IDLE,
 		LS_ROPE_IDLE,
