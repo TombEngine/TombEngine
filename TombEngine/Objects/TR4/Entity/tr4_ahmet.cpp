@@ -83,12 +83,15 @@ namespace TEN::Entities::TR4
 	{
 		if (!(Wibble & 7))
 		{
-			auto spheres = item->GetSpheres();
-			const auto* spherePtr = &spheres[(Wibble / 8) & 1];
+			const auto spheres = item->GetSpheres();
+			const size_t firstSphere = (Wibble / 8) & 1;
 
-			// TODO
-			for (int i = (int)spheres.size(); i > 0; i--, spherePtr += 2)
-				TriggerFireFlame(spherePtr->Center.x, spherePtr->Center.y, spherePtr->Center.z, FlameType::Medium);
+			for (size_t sphereIndex = firstSphere; sphereIndex < spheres.size(); sphereIndex += 2)
+			{
+				const auto& sphere = spheres[sphereIndex];
+
+				TriggerFireFlame(sphere.Center.x, sphere.Center.y, sphere.Center.z, FlameType::Medium);
+			}
 		}
 
 		SpawnDynamicLight(
