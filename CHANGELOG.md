@@ -8,7 +8,7 @@ TombEngine releases are located in this repository (alongside with Tomb Editor):
 ### New features
 
 * Added a parenting system for moveables that allows to parent a moveable to another.
-* Added LADDER and LADDER_DOUBLE_SIDED objects.
+* Added LADDER_ONE_SIDED and LADDER_DOUBLE_SIDED objects.
 * Added parenting for LADDER, LADDER_DOUBLE_SIDED, HORIZONTAL_BAR and POLEROPE objects.
 
 ### Bug fixes
@@ -26,6 +26,7 @@ TombEngine releases are located in this repository (alongside with Tomb Editor):
 
 ### Lua API changes
 
+* Added `Sound.AudioTrack`, a new Soundtrack Manager to manage music tracks. The manager supports multiple tracks and dynamic volume control.
 * Added `Moveable:Attach`, `Moveable:Detach`, `Moveable:IsAttached` and `Moveable:GetParent` to manage parenting via scripting.
 * Added optional `type` argument and `Objects.InteractionType` enum to allow setting interaction type in `Lara:Interact`.
 * Added wireframe visual for photo mode light.
@@ -183,7 +184,6 @@ TombEngine releases are located in this repository (alongside with Tomb Editor):
 * Fixed `TURN_SWITCH` not rotating the `OBELISK` correctly.
 
 ### Lua API changes
-* Added `Sound.AudioTrack`, a new Soundtrack Manager to manage music tracks. The manager supports multiple tracks and dynamic volume control.
 * Added ring inventory module.
 * Added photo mode module.
 * Added `Effects.ParticleGroup` class for managing particles via lua.
