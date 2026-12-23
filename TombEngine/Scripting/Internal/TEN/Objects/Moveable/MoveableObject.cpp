@@ -1575,10 +1575,10 @@ void Moveable::AnimFromObject(GAME_OBJECT_ID objectID, int animNumber, int state
 /// Show interaction highlight for the object for current game frame.
 // Can be useful if you have scripted an interaction with it.
 // @function Moveable:ShowInteractionHighlight
-// @tparam[opt] Objects.InteractionType interactionType Interaction icon type to show.
-void Moveable::ShowInteractionHighlight(const TypeOrNil<InteractionType> interactionType)
+// @tparam[opt] Objects.InteractionIcon interactionIcon Interaction icon type to show.
+void Moveable::ShowInteractionHighlight(const TypeOrNil<InteractionIcon> interactionIcon)
 {
-	auto convertedIcon = ValueOr<InteractionType>(interactionType, InteractionType::Undefined);
+	auto convertedIcon = ValueOr<InteractionIcon>(interactionIcon, InteractionIcon::Undefined);
 	g_Hud.InteractionHighlighter.Test(*LaraItem.Get(), *_moveable, InteractionMode::Always, convertedIcon);
 }
 

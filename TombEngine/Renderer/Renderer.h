@@ -366,6 +366,8 @@ namespace TEN::Renderer
 		void PrepareSplashes(RenderView& view);
 		void DrawDisplaySprites(RenderView& view, bool negativePriority);
 		void DrawDisplayItems();
+		void AddLine3D(const Vector3& origin, const Vector3& target, const Color& color);
+		void AddTriangle3D(const Vector3& vertex0, const Vector3& vertex1, const Vector3& vertex2, const Color& color);
 		void DrawOverlays(RenderView& view);
 		void PrepareRopes(RenderView& view);
 		void CollectSortedFishFaces(RenderView& view);
@@ -588,6 +590,7 @@ namespace TEN::Renderer
 		void AddDebugCylinder(const Vector3& center, const Quaternion& orient, float radius, float length, const Color& color, RendererDebugPage page = RendererDebugPage::None, bool isWireframe = true);
 		void AddDebugSphere(const Vector3& center, float radius, const Color& color, RendererDebugPage page = RendererDebugPage::None, bool isWireframe = true);
 		void AddDebugSphere(const BoundingSphere& sphere, const Color& color, RendererDebugPage page = RendererDebugPage::None, bool isWireframe = true);
+		void DrawSphere(const Vector3& center, float radius, const Color& color, bool isWireframe = true);
 
 		void PrintDebugMessage(const char* msg, va_list args);
 		void PrintDebugMessage(const char* msg, ...);

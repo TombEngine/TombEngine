@@ -127,40 +127,43 @@ namespace TEN::Collision::Interaction
 		routine(interactor, interactable);
 	}
 
-	static void SetWalkInteraction(ItemInfo& interactor, ItemInfo& interactable, const InteractionBasis& basis, const InteractionRoutine& routine)
+	static void SetPlayerInteraction(ItemInfo& interactor, ItemInfo& interactable, const InteractionBasis& basis, const InteractionRoutine& routine)
 	{
 		// Set player parameters.
 		if (interactor.IsLara())
 		{
 			auto& player = GetLaraInfo(interactor);
 
-			// FAILSAFE.
-			if (player.Control.WaterStatus != WaterStatus::Dry &&
-				player.Control.WaterStatus != WaterStatus::Wade)
+			// FAILSAFE. Smooth interactions resolve to walking on land or drifting underwater.
+			bool isUnderwater = (player.Control.WaterStatus == WaterStatus::Underwater);
+			bool isGrounded = (player.Control.WaterStatus == WaterStatus::Dry ||
+				player.Control.WaterStatus == WaterStatus::Wade);
+
+			if (!isUnderwater && !isGrounded)
 			{
 				SetLatchInteraction(interactor, interactable, basis, routine);
-				TENLog("SetWalkInteraction(): Player not grounded. Setting latch interaction instead.", LogLevel::Warning);
+				TENLog("SetPlayerInteraction(): Player cannot smooth-interact from current water status. Setting latch interaction instead.", LogLevel::Warning);
 				return;
 			}
 
 			player.Control.TurnRate = 0;
 			player.Control.HandStatus = HandStatus::Busy;
 			player.Context.InteractedItem = interactable.Index;
-			player.Context.WalkInteraction.IsComplete = false;
-			player.Context.WalkInteraction.TimeActive = 1;
-			player.Context.WalkInteraction.Basis = basis;
-			player.Context.WalkInteraction.Routine = routine;
+			player.Context.Interaction.IsComplete = false;
+			player.Context.Interaction.TimeActive = 1;
+			player.Context.Interaction.Basis = basis;
+			player.Context.Interaction.Routine = routine;
 			return;
 		}
 
 		// FAILSAFE.
 		SetLatchInteraction(interactor, interactable, basis, routine);
-		TENLog("SetWalkInteraction(): Non-player passed as interactor. Setting latch interaction instead.", LogLevel::Warning);
+		TENLog("SetPlayerInteraction(): Non-player passed as interactor. Setting latch interaction instead.", LogLevel::Warning);
 	}
 
-	void SetInteraction(ItemInfo& interactor, ItemInfo& interactable, const InteractionBasis& basis, const InteractionRoutine& routine, InteractionBasisType type, const Vector3i& extraPosOffset, const EulerAngles& extraOrientOffset)
+	void SetInteraction(ItemInfo& interactor, ItemInfo& interactable, const InteractionBasis& basis, const InteractionRoutine& routine, InteractionType type, const Vector3i& extraPosOffset, const EulerAngles& extraOrientOffset)
 	{
-		constexpr auto WALK_DIST_MIN = BLOCK(0.05f);
+		constexpr auto SMOOTH_DIST_MIN = BLOCK(0.05f);
 
 		// Calculate relative offsets.
 		auto relPosOffset = basis.PosOffset + extraPosOffset;
@@ -177,17 +180,17 @@ namespace TEN::Collision::Interaction
 		switch (type)
 		{
 		default:
-		case InteractionBasisType::Latch:
+		case InteractionType::Latch:
 			SetLatchInteraction(interactor, interactable, resolvedBasis, routine);
 			break;
 
-		case InteractionBasisType::Walk:
+		case InteractionType::Smooth:
 		{
 			auto targetPos = Geometry::TranslatePoint(interactable.Pose.Position, interactable.Pose.Orientation, resolvedBasis.PosOffset);
 			float dist = Vector3i::Distance(interactor.Pose.Position, targetPos);
-			if (dist > WALK_DIST_MIN)
+			if (dist > SMOOTH_DIST_MIN)
 			{
-				SetWalkInteraction(interactor, interactable, resolvedBasis, routine);
+				SetPlayerInteraction(interactor, interactable, resolvedBasis, routine);
 			}
 			else
 			{
