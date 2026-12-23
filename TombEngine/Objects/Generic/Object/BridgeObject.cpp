@@ -189,7 +189,6 @@ namespace TEN::Entities::Generic
 		auto offset = Vector3::Zero;
 		switch (item.ObjectNumber)
 		{
-		default:
 		case ID_BRIDGE_TILT1:
 			offset = Vector3(0.0f, CLICK(1), 0.0f);
 			break;
@@ -205,6 +204,9 @@ namespace TEN::Entities::Generic
 		case ID_BRIDGE_TILT4:
 			offset = Vector3(0.0f, CLICK(4), 0.0f);
 			break;
+
+		default:
+			break;
 		}
 
 		// Get AABB corners.
@@ -216,11 +218,11 @@ namespace TEN::Entities::Generic
 		// Collect attractor points. Traces only top plane of bridge.
 		auto points = std::vector<Vector3>
 		{
-			corners[0],
-			corners[4],
-			corners[5] + offset,
-			corners[1] + offset,
-			corners[0]
+			corners[0] + offset,
+			corners[4] + offset,
+			corners[5],
+			corners[1],
+			corners[0] + offset
 		};
 
 		// Set attractor.
