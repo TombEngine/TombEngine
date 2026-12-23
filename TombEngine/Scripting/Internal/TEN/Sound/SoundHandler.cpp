@@ -7,7 +7,6 @@
 #include "Scripting/Internal/TEN/Sound/SoundPlayModes.h"
 #include "Scripting/Internal/TEN/Sound/SoundTrackTypes.h"
 #include "Scripting/Internal/TEN/Types/Vec3/Vec3.h"
-#include "Specific/level.h"
 #include "Sound/sound.h"
 
 /// Functions for sound management.
@@ -24,30 +23,80 @@ namespace TEN::Scripting::Sound
 	static constexpr char RandomPitchKey[]	= "randomPitch";
 	static constexpr char RandomGainKey[]	= "randomGain";
 
+	static int ClampSoundProperty(const char* key, int value, int minValue, int maxValue)
+	{
+		if (value < minValue || value > maxValue)
+		{
+			TENLog(fmt::format("Sound property '{}' must be in range [{}, {}].", key, minValue, maxValue), LogLevel::Warning);
+			return std::clamp(value, minValue, maxValue);
+		}
+
+		return value;
+	}
+
 	SoundProperties ParseSoundProperties(const sol::table& table)
 	{
 		auto properties = SoundProperties{};
 
-		if (auto value = table.get<sol::optional<int>>(VolumeKey); value.has_value())
-			properties.Volume = (unsigned char)std::clamp(value.value(), 0, UCHAR_MAX);
+		for (const auto& [key, value] : table)
+		{
+			if (!key.is<std::string>())
+			{
+				TENLog("Sound properties table keys must be strings.", LogLevel::Warning);
+				continue;
+			}
 
-		if (auto value = table.get<sol::optional<int>>(RadiusKey); value.has_value())
-			properties.Radius = (unsigned char)std::clamp(value.value(), 0, UCHAR_MAX);
+			auto keyName = key.as<std::string>();
+			if (keyName == RandomPitchKey || keyName == RandomGainKey)
+			{
+				if (value.get_type() != sol::type::boolean)
+				{
+					TENLog(fmt::format("Sound property '{}' must be a boolean.", keyName), LogLevel::Warning);
+					continue;
+				}
 
-		if (auto value = table.get<sol::optional<int>>(RandomnessKey); value.has_value())
-			properties.Randomness = (unsigned char)std::clamp(value.value(), 0, UCHAR_MAX);
+				bool boolValue = value.as<bool>();
+				if (keyName == RandomPitchKey)
+					properties.RandomPitch = boolValue;
+				else
+					properties.RandomGain = boolValue;
 
-		if (auto value = table.get<sol::optional<int>>(PitchKey); value.has_value())
-			properties.Pitch = (signed char)std::clamp(value.value(), -127, 127);
+				continue;
+			}
 
-		if (auto value = table.get<sol::optional<int>>(PlayModeKey); value.has_value())
-			properties.PlayMode = (SoundPlayMode)std::clamp(value.value(), 0, (int)SoundPlayMode::Looped);
+			if (keyName != VolumeKey && keyName != RadiusKey && keyName != RandomnessKey &&
+				keyName != PitchKey && keyName != PlayModeKey)
+			{
+				TENLog(fmt::format("Unknown sound property '{}'.", keyName), LogLevel::Warning);
+				continue;
+			}
 
-		if (auto value = table.get<sol::optional<bool>>(RandomPitchKey); value.has_value())
-			properties.RandomPitch = value.value();
+			if (value.get_type() != sol::type::number)
+			{
+				TENLog(fmt::format("Sound property '{}' must be a number.", keyName), LogLevel::Warning);
+				continue;
+			}
 
-		if (auto value = table.get<sol::optional<bool>>(RandomGainKey); value.has_value())
-			properties.RandomGain = value.value();
+			auto number = value.as<double>();
+			if (!std::isfinite(number))
+			{
+				TENLog(fmt::format("Sound property '{}' must be a finite number.", keyName), LogLevel::Warning);
+				continue;
+			}
+
+			int intValue = (int)std::lround(number);
+
+			if (keyName == VolumeKey)
+				properties.Volume = (unsigned char)ClampSoundProperty(VolumeKey, intValue, 0, UCHAR_MAX);
+			else if (keyName == RadiusKey)
+				properties.Radius = (unsigned char)ClampSoundProperty(RadiusKey, intValue, 0, UCHAR_MAX);
+			else if (keyName == RandomnessKey)
+				properties.Randomness = (unsigned char)ClampSoundProperty(RandomnessKey, intValue, 0, UCHAR_MAX);
+			else if (keyName == PitchKey)
+				properties.Pitch = (signed char)ClampSoundProperty(PitchKey, intValue, -127, 127);
+			else
+				properties.PlayMode = (SoundPlayMode)ClampSoundProperty(PlayModeKey, intValue, 0, (int)SoundPlayMode::Looped);
+		}
 
 		return properties;
 	}
@@ -55,36 +104,19 @@ namespace TEN::Scripting::Sound
 	SoundProperties GetEffectiveSoundProperties(const SoundSourceInfo& soundSource)
 	{
 		auto properties = soundSource.Properties;
-
-		if (soundSource.SoundID < 0 || soundSource.SoundID >= (int)g_Level.SoundMap.size())
+		auto effectiveSample = Sound_GetEffectiveSample(soundSource.SoundID, properties);
+		if (!effectiveSample.has_value())
 			return properties;
 
-		int sampleIndex = g_Level.SoundMap[soundSource.SoundID];
-		if (sampleIndex < 0 || sampleIndex >= (int)g_Level.SoundDetails.size())
-			return properties;
+		const auto& sample = effectiveSample.value();
 
-		const auto& sample = g_Level.SoundDetails[sampleIndex];
-
-		if (!properties.Volume.has_value())
-			properties.Volume = sample.Volume;
-
-		if (!properties.Radius.has_value())
-			properties.Radius = sample.Radius;
-
-		if (!properties.Randomness.has_value())
-			properties.Randomness = sample.Randomness;
-
-		if (!properties.Pitch.has_value())
-			properties.Pitch = sample.Pitch;
-
-		if (!properties.PlayMode.has_value())
-			properties.PlayMode = (SoundPlayMode)(sample.Flags & 3);
-
-		if (!properties.RandomPitch.has_value())
-			properties.RandomPitch = (sample.Flags & SOUND_FLAG_RND_PITCH) != 0;
-
-		if (!properties.RandomGain.has_value())
-			properties.RandomGain = (sample.Flags & SOUND_FLAG_RND_GAIN) != 0;
+		properties.Volume = sample.Volume;
+		properties.Radius = sample.Radius;
+		properties.Randomness = sample.Randomness;
+		properties.Pitch = sample.Pitch;
+		properties.PlayMode = (SoundPlayMode)(sample.Flags & SOUND_FLAG_PLAY_MODE_MASK);
+		properties.RandomPitch = (sample.Flags & SOUND_FLAG_RND_PITCH) != 0;
+		properties.RandomGain = (sample.Flags & SOUND_FLAG_RND_GAIN) != 0;
 
 		return properties;
 	}

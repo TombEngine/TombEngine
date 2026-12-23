@@ -1,7 +1,5 @@
 #pragma once
 
-#include <sol/sol.hpp>
-
 #include "Sound/sound.h"
 
 namespace TEN::Scripting::Sound

@@ -1,7 +1,5 @@
 #pragma once
 
-#include <sol/sol.hpp>
-
 #include "Math/Math.h"
 #include "Scripting/Internal/TEN/Objects/NamedBase.h"
 

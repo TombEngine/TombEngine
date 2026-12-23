@@ -161,7 +161,7 @@ bool LoadSample(char* pointer, int compSize, int uncompSize, int index)
 	return true;
 }
 
-// Apply Lua-defined overrides on top of a catalogue sample.
+// Apply property overrides on top of a catalogue sample.
 static void ApplySoundProperties(SampleInfo& sample, const SoundProperties& properties)
 {
 	if (properties.Volume.has_value())
@@ -177,7 +177,7 @@ static void ApplySoundProperties(SampleInfo& sample, const SoundProperties& prop
 		sample.Pitch = properties.Pitch.value();
 
 	if (properties.PlayMode.has_value())
-		sample.Flags = (short)((sample.Flags & ~3) | (int)properties.PlayMode.value());
+		sample.Flags = (short)((sample.Flags & ~SOUND_FLAG_PLAY_MODE_MASK) | (int)properties.PlayMode.value());
 
 	if (properties.RandomPitch.has_value())
 	{
@@ -196,13 +196,44 @@ static void ApplySoundProperties(SampleInfo& sample, const SoundProperties& prop
 	}
 }
 
+// Get effective sample info for a sound ID with property overrides applied.
+std::optional<SampleInfo> Sound_GetEffectiveSample(int soundID, const SoundProperties& properties)
+{
+	if (soundID < 0 || soundID >= (int)g_Level.SoundMap.size())
+		return std::nullopt;
+
+	int sampleIndex = g_Level.SoundMap[soundID];
+	if (sampleIndex < 0 || sampleIndex >= (int)g_Level.SoundDetails.size())
+		return std::nullopt;
+
+	auto sample = g_Level.SoundDetails[sampleIndex];
+	ApplySoundProperties(sample, properties);
+	return sample;
+}
+
+// Apply 3D mode and distance range to a sound slot channel.
+static void Sound_UpdateEffect3DAttributes(int index, const Pose* position, float radius)
+{
+	if (index < 0 || index >= SOUND_MAX_CHANNELS || SoundSlot[index].Channel == NULL)
+		return;
+
+	BASS_ChannelSet3DAttributes(
+		SoundSlot[index].Channel,
+		position != nullptr ? BASS_3DMODE_NORMAL : BASS_3DMODE_OFF,
+		SOUND_MAXVOL_RADIUS,
+		radius,
+		360,
+		360,
+		0.0f);
+}
+
 // TODO: Use std::optional for pose argument.
 bool SoundEffect(int soundID, Pose* pose, SoundEnvironment soundEnv, float pitchMult, float gainMult, const SoundProperties* properties)
 {
 	if (!g_Configuration.EnableSound)
 		return false;
 
-	if (soundID >= g_Level.SoundMap.size())
+	if (soundID < 0 || soundID >= (int)g_Level.SoundMap.size())
 		return false;
 
 	if (BASS_GetDevice() == -1)
@@ -234,10 +265,11 @@ bool SoundEffect(int soundID, Pose* pose, SoundEnvironment soundEnv, float pitch
 		return false;
 	}
 
-	auto sample = g_Level.SoundDetails[sampleIndex];
-	if (properties != nullptr)
-		ApplySoundProperties(sample, *properties);
+	auto effectiveSample = Sound_GetEffectiveSample(soundID, properties != nullptr ? *properties : SoundProperties{});
+	if (!effectiveSample.has_value())
+		return false;
 
+	const auto& sample = effectiveSample.value();
 	if (sample.Number < 0)
 	{
 		TENLog("No valid samples count for effect " + std::to_string(sampleIndex), LogLevel::Warning);
@@ -281,8 +313,8 @@ bool SoundEffect(int soundID, Pose* pose, SoundEnvironment soundEnv, float pitch
 	// Get existing index, if any, of playing sound.
 	int existingChannel = Sound_EffectIsPlaying(soundID, pose);
 
-	// Select behaviour based on effect playback type (bytes 0-1 of flags field).
-	auto playMode = (SoundPlayMode)(sample.Flags & 3);
+	// Select behaviour based on effect playback type (bits 0-1 of flags field).
+	auto playMode = (SoundPlayMode)(sample.Flags & SOUND_FLAG_PLAY_MODE_MASK);
 	switch (playMode)
 	{
 	case SoundPlayMode::Normal:
@@ -304,6 +336,11 @@ bool SoundEffect(int soundID, Pose* pose, SoundEnvironment soundEnv, float pitch
 		// Update parameters and return if already playing.
 		if (existingChannel != SOUND_NO_CHANNEL)
 		{
+			auto& soundSlot = SoundSlot[existingChannel];
+			soundSlot.Gain = gain;
+			soundSlot.Sample = sample;
+
+			Sound_UpdateEffect3DAttributes(existingChannel, pose, radius);
 			Sound_UpdateEffectPosition(existingChannel, pose);
 			Sound_UpdateEffectAttributes(existingChannel, pitch, volume);
 			return false;
@@ -346,6 +383,7 @@ bool SoundEffect(int soundID, Pose* pose, SoundEnvironment soundEnv, float pitch
 	soundSlot.Channel = channel;
 	soundSlot.Gain = gain;
 	soundSlot.Origin = (pose != nullptr) ? pose->Position.ToVector3() : SOUND_OMNIPRESENT_ORIGIN;
+	soundSlot.Sample = sample;
 
 	if (Sound_CheckBASSError("Applying pitch/gain attribs on channel %x, sample %d", false, channel, sampleToPlay))
 		return false;
@@ -361,7 +399,7 @@ bool SoundEffect(int soundID, Pose* pose, SoundEnvironment soundEnv, float pitch
 		return false;
 
 	// Set attributes.
-	BASS_ChannelSet3DAttributes(channel, pose ? BASS_3DMODE_NORMAL : BASS_3DMODE_OFF, SOUND_MAXVOL_RADIUS, radius, 360, 360, 0.0f);
+	Sound_UpdateEffect3DAttributes(freeSlot, pose, radius);
 	Sound_UpdateEffectPosition(freeSlot, pose, true);
 	Sound_UpdateEffectAttributes(freeSlot, pitch, volume);
 
@@ -431,6 +469,23 @@ void StopSoundEffect(short effectID)
 	for (int i = 0; i < SOUND_MAX_CHANNELS; i++)
 	{
 		if (SoundSlot[i].Channel != NULL && SoundSlot[i].EffectID == effectID && BASS_ChannelIsActive(SoundSlot[i].Channel) == BASS_ACTIVE_PLAYING)
+			Sound_FreeSlot(i, SOUND_XFADETIME_CUTSOUND);
+	}
+}
+
+void StopSoundEffect(short effectID, const Vector3i& position)
+{
+	auto origin = position.ToVector3();
+
+	for (int i = 0; i < SOUND_MAX_CHANNELS; i++)
+	{
+		if (SoundSlot[i].Channel == NULL || SoundSlot[i].EffectID != effectID ||
+			BASS_ChannelIsActive(SoundSlot[i].Channel) != BASS_ACTIVE_PLAYING)
+		{
+			continue;
+		}
+
+		if (Vector3::Distance(SoundSlot[i].Origin, origin) < SOUND_MAXVOL_RADIUS)
 			Sound_FreeSlot(i, SOUND_XFADETIME_CUTSOUND);
 	}
 }
@@ -980,7 +1035,7 @@ void Sound_UpdateScene()
 	{
 		if ((SoundSlot[i].Channel != NULL) && (BASS_ChannelIsActive(SoundSlot[i].Channel) == BASS_ACTIVE_PLAYING))
 		{
-			SampleInfo* sampleInfo = &g_Level.SoundDetails[g_Level.SoundMap[SoundSlot[i].EffectID]];
+			const auto& sampleInfo = SoundSlot[i].Sample;
 
 			// Stop and clean up sounds which were in ending state in previous frame.
 			// In case sound is looping, make it ending unless they are re-fired in next frame.
@@ -991,14 +1046,14 @@ void Sound_UpdateScene()
 				Sound_FreeSlot(i, SOUND_XFADETIME_CUTSOUND);
 				continue;
 			}
-			else if ((SoundPlayMode)(sampleInfo->Flags & 3) == SoundPlayMode::Looped)
+			else if ((SoundPlayMode)(sampleInfo.Flags & SOUND_FLAG_PLAY_MODE_MASK) == SoundPlayMode::Looped)
 				SoundSlot[i].State = SoundState::Ending;
 
 			// Calculate attenuation and clean up sounds which are out of listener range (only for 3D sounds).
 
 			if (SoundSlot[i].Origin != SOUND_OMNIPRESENT_ORIGIN)
 			{
-				float radius = (float)(sampleInfo->Radius) * 1024.0f;
+				float radius = (float)(sampleInfo.Radius) * 1024.0f;
 				float distance = Sound_DistanceToListener(SoundSlot[i].Origin);
 
 				if (distance > radius)

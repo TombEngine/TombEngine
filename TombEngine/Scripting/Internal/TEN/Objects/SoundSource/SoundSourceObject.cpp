@@ -53,7 +53,7 @@ void SoundSource::Register(sol::table& parent)
 		// @treturn int The ID of the sound.
 		ScriptReserved_GetSoundID, &SoundSource::GetSoundID,
 
-		/// Set the sound source's ID.
+		/// Set the sound source's ID. Changing the sound ID clears any property overrides set with @{SoundSource:SetProperties}, so the new sound uses catalogue defaults.
 		// @function SoundSource:SetSoundID
 		// @tparam int name The sound source's new sound ID.
 		ScriptReserved_SetSoundID, &SoundSource::SetSoundID,
@@ -73,7 +73,7 @@ void SoundSource::Register(sol::table& parent)
 		// @treturn table Table of sound properties.
 		ScriptReserved_GetProperties, &SoundSource::GetProperties,
 
-		/// Set the sound source's property overrides. Properties not provided fall back to the sound catalogue.
+		/// Set the sound source's property overrides. Properties not provided fall back to the sound catalogue. Overrides are cleared when the sound ID is changed with @{SoundSource:SetSoundID}.
 		// @function SoundSource:SetProperties
 		// @tparam table properties Table of sound properties to override. Supported fields are `volume` (0-255), `radius` (0-255 sectors), `randomness` (0-255), `pitch` (-127-127), `playMode` (a @{Sound.SoundPlayMode} value), `randomPitch` (bool) and `randomGain` (bool). An empty table clears all overrides.
 		ScriptReserved_SetProperties, &SoundSource::SetProperties
@@ -137,7 +137,7 @@ bool SoundSource::GetEnabled() const
 void SoundSource::SetEnabled(bool enabled)
 {
 	if (!enabled)
-		StopSoundEffect((short)m_soundSource.SoundID);
+		StopSoundEffect((short)m_soundSource.SoundID, m_soundSource.Position);
 
 	m_soundSource.Enabled = enabled;
 }

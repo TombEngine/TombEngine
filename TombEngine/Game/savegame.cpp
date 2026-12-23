@@ -409,6 +409,8 @@ static std::vector<flatbuffers::Offset<Save::SoundSource>> BuildSoundSources(Fla
 	{
 		const auto& soundSource = g_Level.SoundSources[i];
 		auto nameOffset = fbb.CreateString(soundSource.Name);
+		auto propertiesOffset = soundSource.Properties.IsEmpty() ?
+			flatbuffers::Offset<Save::SoundProperties>() : BuildSoundProperties(fbb, soundSource.Properties);
 
 		Save::SoundSourceBuilder builder{ fbb };
 		builder.add_index(i);
@@ -418,8 +420,8 @@ static std::vector<flatbuffers::Offset<Save::SoundSource>> BuildSoundSources(Fla
 		builder.add_enabled(soundSource.Enabled);
 		builder.add_name(nameOffset);
 
-		if (!soundSource.Properties.IsEmpty())
-			builder.add_properties(BuildSoundProperties(fbb, soundSource.Properties));
+		if (!propertiesOffset.IsNull())
+			builder.add_properties(propertiesOffset);
 
 		soundSources.push_back(builder.Finish());
 	}
@@ -481,8 +483,20 @@ static void ParseSoundSources(const Save::SaveGame* s)
 
 		if (savedSource->name() != nullptr)
 		{
-			soundSource.Name = savedSource->name()->str();
-			g_GameScriptEntities->AddName(soundSource.Name, soundSource);
+			auto name = savedSource->name()->str();
+			if (!name.empty() && name != soundSource.Name)
+			{
+				if (g_GameScriptEntities->AddName(name, soundSource))
+				{
+					g_GameScriptEntities->RemoveName(soundSource.Name);
+					soundSource.Name = name;
+				}
+				else
+				{
+					TENLog(fmt::format("Could not set name '{}' for sound source '{}' - does an object with this name already exist?",
+						name, soundSource.Name), LogLevel::Warning);
+				}
+			}
 		}
 	}
 }

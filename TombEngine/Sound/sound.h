@@ -14,6 +14,7 @@ constexpr auto SOUND_MAX_CHANNELS            = 32;
 constexpr auto SOUND_LEGACY_SOUNDMAP_SIZE    = 450;
 constexpr auto SOUND_NEW_SOUNDMAP_MAX_SIZE   = 4096;
 constexpr auto SOUND_LEGACY_TRACKTABLE_SIZE  = 136;
+constexpr auto SOUND_FLAG_PLAY_MODE_MASK     = 3;		// Bits 0-1.
 constexpr auto SOUND_FLAG_NO_PAN             = (1<<12);	// Unused flag
 constexpr auto SOUND_FLAG_RND_PITCH          = (1<<13);
 constexpr auto SOUND_FLAG_RND_GAIN           = (1<<14);
@@ -101,21 +102,6 @@ enum class SoundFilter
 	Count
 };
 
-struct SoundEffectSlot
-{
-	SoundState State;
-	short EffectID;
-	float Gain;
-	HCHANNEL Channel;
-	Vector3 Origin;
-};
-
-struct SoundTrackSlot
-{
-	HSTREAM Channel { 0 };
-	std::string Track {};
-};
-
 struct SampleInfo
 {
 	short Number;
@@ -124,6 +110,22 @@ struct SampleInfo
 	unsigned char Randomness;
 	signed char Pitch;
 	short Flags;
+};
+
+struct SoundEffectSlot
+{
+	SoundState State;
+	short EffectID;
+	float Gain;
+	HCHANNEL Channel;
+	Vector3 Origin;
+	SampleInfo Sample;
+};
+
+struct SoundTrackSlot
+{
+	HSTREAM Channel { 0 };
+	std::string Track {};
 };
 
 struct SoundTrackInfo
@@ -196,7 +198,9 @@ extern std::map<std::string, int> SoundTrackMap;
 extern std::unordered_map<int, SoundTrackInfo> SoundTracks;
 
 bool SoundEffect(int soundID, Pose* pose, SoundEnvironment soundEnv = SoundEnvironment::Land, float pitchMult = 1.0f, float gainMult = 1.0f, const SoundProperties* properties = nullptr);
+std::optional<SampleInfo> Sound_GetEffectiveSample(int soundID, const SoundProperties& properties);
 void StopSoundEffect(short effectID);
+void StopSoundEffect(short effectID, const Vector3i& position);
 bool LoadSample(char *buffer, int compSize, int uncompSize, int currentIndex);
 void FreeSamples();
 void StopAllSounds();
