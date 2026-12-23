@@ -223,7 +223,9 @@ enum LaraState
 	LS_LADDER_DISMOUNT_TOP = 184,
 	LS_LADDER_DISMOUNT_BACK = 185,
 
-	// 186-188 are available and should be used before adding another state
+	LS_SKIP_BACK = 186,
+	LS_WALK_FORWARD_TURN_180 = 187,
+	LS_RUN_FORWARD_TURN_180 = 188,
 
 	LS_REMOVE_PUZZLE = 189,
 	LS_PUSHABLE_EDGE_SLIP = 190,
@@ -239,9 +241,7 @@ enum LaraState
 
 	// 199-206 are available and should be used before adding another state.
 
-	LS_SKIP_BACK = 207,
-	LS_WALK_FORWARD_TURN_180 = 208,
-	LS_RUN_FORWARD_TURN_180 = 209,
+	
 
 	NUM_LARA_STATES
 };
