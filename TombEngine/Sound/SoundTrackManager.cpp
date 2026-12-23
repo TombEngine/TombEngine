@@ -9,6 +9,9 @@
 
 using namespace TEN::Utils;
 
+static_assert(std::extent_v<decltype(SOUND_TRACK_CHANNEL_NAMES)> == (size_t)SoundTrackType::Count,
+    "SOUND_TRACK_CHANNEL_NAMES must contain one entry per SoundTrackType.");
+
 SoundTrackManager* g_SoundTrackManager = nullptr;
 
 static const std::string TRACKS_EXTENSIONS[] = { ".wav", ".ogg", ".mp3" };
@@ -151,9 +154,9 @@ void SoundTrackManager::DispatchEvents()
     for (const auto& event : events)
     {
         if (event.Type == ChannelEventType::Started)
-            g_GameScript->OnAudioChannelStarted(event.Name);
+            g_GameScript->OnAudioTrackStarted(event.Name);
         else
-            g_GameScript->OnAudioChannelStopped(event.Name);
+            g_GameScript->OnAudioTrackStopped(event.Name);
     }
 }
 
@@ -172,7 +175,7 @@ bool SoundTrackManager::EnsureChannelExists(const std::string& name)
 {
     if (name.empty())
     {
-        TENLog("Cannot create AudioChannel with empty name.", LogLevel::Warning);
+        TENLog("Cannot create AudioTrack with empty name.", LogLevel::Warning);
         return false;
     }
 
@@ -213,7 +216,7 @@ bool SoundTrackManager::Play(const std::string& channelName, std::optional<std::
     auto trackName = track.has_value() ? track.value() : channel->Track;
     if (trackName.empty())
     {
-        TENLog("AudioChannel '" + channelName + "' has no track to play.", LogLevel::Warning);
+        TENLog("AudioTrack '" + channelName + "' has no track to play.", LogLevel::Warning);
         return false;
     }
 
@@ -314,7 +317,7 @@ bool SoundTrackManager::Play(const std::string& channelName, std::optional<std::
     if (channel->Name == SOUND_TRACK_CHANNEL_VOICE)
         LoadSubtitles(trackName);
 
-    // Queue PRE_AUDIO_CHANNEL only on the transition from inactive to playing.
+    // Queue AUDIO_TRACK_START only on the transition from inactive to playing.
     if (fireCallbacks && !channelActive)
         QueueEvent(ChannelEventType::Started, channel->Name);
 
@@ -693,7 +696,7 @@ void SoundTrackManager::Clear(const std::string& channelName)
 {
     if (IsBuiltinName(channelName))
     {
-        TENLog("Cannot clear built-in audio channel '" + channelName + "'.", LogLevel::Warning);
+        TENLog("Cannot clear built-in audio track '" + channelName + "'.", LogLevel::Warning);
         return;
     }
 

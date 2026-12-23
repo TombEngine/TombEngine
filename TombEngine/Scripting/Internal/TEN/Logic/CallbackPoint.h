@@ -53,8 +53,8 @@ namespace TEN::Scripting
 		PostVehicleLeave,
 		PreFreeze,
 		PostFreeze,
-		PreAudioChannel,
-		PostAudioChannel,
+		AudioTrackStart,
+		AudioTrackFinish,
 
 		Count
 	};
@@ -158,13 +158,13 @@ namespace TEN::Scripting
 		// @mem POST_FREEZE
 		{ ScriptReserved_PostFreeze, CallbackPoint::PostFreeze },
 
-		/// Will be called once when a user-created audio channel starts playing.
-		// @mem PRE_AUDIO_CHANNEL
-		{ ScriptReserved_PreAudioChannel, CallbackPoint::PreAudioChannel },
+		/// Will be called once when a user-created audio track starts playing.
+		// @mem AUDIO_TRACK_START
+		{ ScriptReserved_AudioTrackStart, CallbackPoint::AudioTrackStart },
 
-		/// Will be called once when a user-created audio channel stops playing, whether it ended naturally or was stopped manually.
-		// @mem POST_AUDIO_CHANNEL
-		{ ScriptReserved_PostAudioChannel, CallbackPoint::PostAudioChannel },
+		/// Will be called once when a user-created audio track stops playing, whether it ended naturally or was stopped manually.
+		// @mem AUDIO_TRACK_FINISH
+		{ ScriptReserved_AudioTrackFinish, CallbackPoint::AudioTrackFinish },
 
 		// COMPATIBILITY
 		{ "POSTSTART", CallbackPoint::PostStart },

@@ -8,20 +8,20 @@ namespace sol { class state; }
 
 namespace TEN::Scripting::Sound
 {
-	class AudioChannel
+	class AudioTrack
 	{
 	private:
-		std::string _channelName = {};
+		std::string _trackName = {};
 
 	public:
 		static void Register(sol::state& state, sol::table& parent);
 
-		static std::unique_ptr<AudioChannel> Create(
+		static std::unique_ptr<AudioTrack> Create(
 			const std::string& name,
 			sol::optional<std::string> track,
 			sol::optional<SoundTrackType> type);
 
-		AudioChannel(const std::string& name);
+		AudioTrack(const std::string& name);
 
 		void  Play();
 		void  SetTrack(const std::string& track, sol::optional<TEN::Scripting::Time> crossfadeTime);

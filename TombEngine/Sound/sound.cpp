@@ -19,9 +19,6 @@ using namespace TEN::Gui;
 using namespace TEN::Math;
 using namespace TEN::Video;
 
-static_assert(std::extent_v<decltype(SOUND_TRACK_CHANNEL_NAMES)> == (size_t)SoundTrackType::Count,
-	"SOUND_TRACK_CHANNEL_NAMES must contain one entry per SoundTrackType.");
-
 enum SoundSourceFlags
 {
 	SS_FLAG_PLAY_FLIP_ROOM = 1 << 13,
