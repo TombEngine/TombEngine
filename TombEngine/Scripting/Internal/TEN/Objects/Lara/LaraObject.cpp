@@ -951,19 +951,19 @@ void LaraObject::SetSkin(sol::optional<GAME_OBJECT_ID> skin, sol::optional<GAME_
 // @tparam[opt=Rotation(10&#44; 40&#44; 10)] Rotation maxRotConstraint Maximum relative rotation constraint.
 // @tparam[opt=Input.ActionID.ACTION] Input.ActionID actionID Input action ID to trigger the alignment.
 // @tparam[opt] Objects.ObjID objectID Object ID required in inventory for interaction.
-// @tparam[opt] Objects.InteractionType interactionType Interaction icon type to show.
-// @tparam[opt=Objects.InteractionBasisType.WALK] Objects.InteractionBasisType basisType Interaction basis type. `LATCH` blends the player onto the interaction position, `WALK` walks the player to it first.
+// @tparam[opt] Objects.InteractionIcon interactionIcon Interaction icon type to show.
+// @tparam[opt=Objects.InteractionType.SMOOTH] Objects.InteractionType type Interaction type. `LATCH` blends the player onto the interaction position, `SMOOTH` moves the player to it, walking on land or drifting underwater.
 // @usage
 // Lara:Interact(
 //     moveable, 197,
 //     Vec3(0, 0, 312), Vec3(-256, -512, -256), Vec3(256, 0, 512),
 //	   Rotation(-10, -30, -10), Rotation(10, 30, 10), TEN.Input.ActionID.ACTION,
-//     nil, nil, TEN.Objects.InteractionBasisType.WALK)
+//     nil, nil, TEN.Objects.InteractionType.SMOOTH)
 void LaraObject::Interact(const Moveable& mov, TypeOrNil<int> animNumber,
 						  const TypeOrNil<Vec3>& offset, const TypeOrNil<Vec3>& offsetConstraintMin, const TypeOrNil<Vec3>& offsetConstraintMax,
 						  const TypeOrNil<Rotation>& rotConstraintMin, const TypeOrNil<Rotation>& rotConstraintMax, TypeOrNil<ActionID> actionID,
-							TypeOrNil<GAME_OBJECT_ID> objectID, const TypeOrNil<InteractionType> interactionType,
-							const TypeOrNil<InteractionBasisType> basisType) const
+							TypeOrNil<GAME_OBJECT_ID> objectID, const TypeOrNil<InteractionIcon> interactionIcon,
+							const TypeOrNil<InteractionType> basisType) const
 {
 	auto convertedOffset = ValueOr<Vec3>(offset, Vec3(0.0f, 0.0f, BLOCK(0.305f))).ToVector3i();
 	auto convertedConstraintMin = ValueOr<Vec3>(offsetConstraintMin, Vec3(-BLOCK(0.25f), -BLOCK(0.5f), 0.0f)).ToVector3();
@@ -973,8 +973,8 @@ void LaraObject::Interact(const Moveable& mov, TypeOrNil<int> animNumber,
 	int convertedAnimNumber = ValueOr<int>(animNumber, LA_BUTTON_SMALL_PUSH);
 	auto convertedActionID = ValueOr<ActionID>(actionID, In::Action);
 	auto convertedObjectID = ValueOr<GAME_OBJECT_ID>(objectID, ID_NO_OBJECT);
-	auto convertedIcon = ValueOr<InteractionType>(interactionType, InteractionType::Undefined);
-	auto convertedBasisType = ValueOr<InteractionBasisType>(basisType, InteractionBasisType::Walk);
+	auto convertedIcon = ValueOr<InteractionIcon>(interactionIcon, InteractionIcon::Undefined);
+	auto convertedBasisType = ValueOr<InteractionType>(basisType, InteractionType::Smooth);
 
 	auto interactionBasis = MakeInteractionBasis(
 		convertedOffset, convertedConstraintMin, convertedConstraintMax,
@@ -984,7 +984,7 @@ void LaraObject::Interact(const Moveable& mov, TypeOrNil<int> animNumber,
 	auto& interactedItem = g_Level.Items[mov.GetIndex()];
 
 	// Spawn interaction highlight.
-	if (convertedIcon != InteractionType::Undefined)
+	if (convertedIcon != InteractionIcon::Undefined)
 		g_Hud.InteractionHighlighter.Test(*LaraItem, interactedItem, InteractionMode::Always, convertedIcon);
 
 	// Interaction is already in progress; the interaction class drives it.

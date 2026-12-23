@@ -421,7 +421,7 @@ namespace TEN::Entities::Generic
 		int RequiredState;
 		InteractionBasis Basis;
 		InteractionRoutine Routine;
-		InteractionBasisType BasisType;
+		InteractionType BasisType;
 		LadderAttachHeight Height;
 		int RungReach;
 	};
@@ -435,7 +435,7 @@ namespace TEN::Entities::Generic
 	};
 
 	static LadderMountDef Mount(LadderMountContext context, LadderMountShape shape, LadderFace face, int animNumber,
-		InteractionBasisType basisType, LadderAttachHeight height, const LadderMountParams& params = {})
+		InteractionType basisType, LadderAttachHeight height, const LadderMountParams& params = {})
 	{
 		return LadderMountDef
 		{
@@ -458,10 +458,10 @@ namespace TEN::Entities::Generic
 		for (auto face : { LadderFace::Front, LadderFace::Back })
 		{
 			mounts.push_back(Mount(LadderMountContext::Air, LadderMountShape::Front, face,
-				LA_LADDER_MOUNT_JUMP_UP, InteractionBasisType::Latch, LadderAttachHeight::Rung,
+				LA_LADDER_MOUNT_JUMP_UP, InteractionType::Latch, LadderAttachHeight::Rung,
 				{ AIR_REACH, LS_JUMP_UP, false, 4 }));
 			mounts.push_back(Mount(LadderMountContext::Air, LadderMountShape::Front, face,
-				LA_LADDER_MOUNT_JUMP_REACH, InteractionBasisType::Latch, LadderAttachHeight::Rung,
+				LA_LADDER_MOUNT_JUMP_REACH, InteractionType::Latch, LadderAttachHeight::Rung,
 				{ AIR_REACH, LS_REACH }));
 		}
 
@@ -469,7 +469,7 @@ namespace TEN::Entities::Generic
 		for (auto face : { LadderFace::Front, LadderFace::Back })
 		{
 			mounts.push_back(Mount(LadderMountContext::Water, LadderMountShape::Front, face,
-				LA_LADDER_MOUNT_WATER, InteractionBasisType::Latch, LadderAttachHeight::Rung,
+				LA_LADDER_MOUNT_WATER, InteractionType::Latch, LadderAttachHeight::Rung,
 				{ WATER_REACH, ANY_PLAYER_STATE, true }));
 		}
 
@@ -477,24 +477,24 @@ namespace TEN::Entities::Generic
 		for (auto face : { LadderFace::Front, LadderFace::Back })
 		{
 			mounts.push_back(Mount(LadderMountContext::Ground, LadderMountShape::TopFront, face,
-				LA_LADDER_MOUNT_TOP_FRONT, InteractionBasisType::Latch, LadderAttachHeight::StackTop));
+				LA_LADDER_MOUNT_TOP_FRONT, InteractionType::Latch, LadderAttachHeight::StackTop));
 			mounts.push_back(Mount(LadderMountContext::Ground, LadderMountShape::TopBack, face,
-				LA_LADDER_MOUNT_TOP_BACK, InteractionBasisType::Latch, LadderAttachHeight::StackTop));
+				LA_LADDER_MOUNT_TOP_BACK, InteractionType::Latch, LadderAttachHeight::StackTop));
 		}
 
 		// Ground, regular mounts.
 		for (auto face : { LadderFace::Front, LadderFace::Back })
 		{
 			mounts.push_back(Mount(LadderMountContext::Ground, LadderMountShape::Front, face,
-				LA_LADDER_MOUNT_FRONT, InteractionBasisType::Walk, LadderAttachHeight::PlayerOrigin));
+				LA_LADDER_MOUNT_FRONT, InteractionType::Smooth, LadderAttachHeight::PlayerOrigin));
 		}
 
 		for (auto face : { LadderFace::Front, LadderFace::Back })
 		{
 			mounts.push_back(Mount(LadderMountContext::Ground, LadderMountShape::Left, face,
-				LA_LADDER_MOUNT_LEFT, InteractionBasisType::Latch, LadderAttachHeight::Rung));
+				LA_LADDER_MOUNT_LEFT, InteractionType::Latch, LadderAttachHeight::Rung));
 			mounts.push_back(Mount(LadderMountContext::Ground, LadderMountShape::Right, face,
-				LA_LADDER_MOUNT_RIGHT, InteractionBasisType::Latch, LadderAttachHeight::Rung));
+				LA_LADDER_MOUNT_RIGHT, InteractionType::Latch, LadderAttachHeight::Rung));
 		}
 
 		return mounts;
@@ -699,10 +699,16 @@ namespace TEN::Entities::Generic
 
 		g_Hud.InteractionHighlighter.Test(*playerItem, ladderItem);
 
-		// Try to mount the ladder.
+		// Try to mount the ladder. Rebuild the stack once the mount test passes so
+		// that ladder segments added at runtime are included before applying the interaction.
 		auto mount = FindLadderMount(ladderItem, *playerItem);
-		if (mount != nullptr && ApplyLadderMount(ladderItem, *playerItem, *mount))
-			return;
+		if (mount != nullptr)
+		{
+			ladderItem.Data = LadderObject(ladderItem.Index);
+
+			if (ApplyLadderMount(ladderItem, *playerItem, *mount))
+				return;
+		}
 
 		// Player is not mounting the ladder; do regular object collision.
 		if (!TestState(playerItem->Animation.ActiveState, LadderMountedPlayerStates) &&
