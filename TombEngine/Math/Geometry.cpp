@@ -292,6 +292,57 @@ namespace TEN::Math::Geometry
 			slopeAngle * sinDeltaAngle);
 	}
 
+	BoundingBox GetBoundingBox(const std::vector<Vector3>& points)
+	{
+		auto maxPoint = Vector3(-INFINITY);
+		auto minPoint = Vector3(INFINITY);
+
+		// Determine max and min AABB points.
+		for (const auto& point : points)
+		{
+			maxPoint = Vector3(
+				std::max(maxPoint.x, point.x),
+				std::max(maxPoint.y, point.y),
+				std::max(maxPoint.z, point.z));
+
+			minPoint = Vector3(
+				std::min(minPoint.x, point.x),
+				std::min(minPoint.y, point.y),
+				std::min(minPoint.z, point.z));
+		}
+
+		// Construct and return AABB.
+		auto center = (maxPoint + minPoint) / 2;
+		auto extents = (maxPoint - minPoint) / 2;
+		return BoundingBox(center, extents);
+	}
+
+	float GetBoundingBoxArea(const BoundingBox& box)
+	{
+		float width = box.Extents.x * 2;
+		float height = box.Extents.y * 2;
+		float depth = box.Extents.z * 2;
+
+		return (((width * height) + (width * depth) + (height * depth)) * 2);
+	}
+
+	BoundingBox CombineBoundingBoxes(const BoundingBox& box0, const BoundingBox& box1)
+	{
+		auto minPoint = Vector3(
+			std::min(box0.Center.x - box0.Extents.x, box1.Center.x - box1.Extents.x),
+			std::min(box0.Center.y - box0.Extents.y, box1.Center.y - box1.Extents.y),
+			std::min(box0.Center.z - box0.Extents.z, box1.Center.z - box1.Extents.z));
+
+		auto maxPoint = Vector3(
+			std::max(box0.Center.x + box0.Extents.x, box1.Center.x + box1.Extents.x),
+			std::max(box0.Center.y + box0.Extents.y, box1.Center.y + box1.Extents.y),
+			std::max(box0.Center.z + box0.Extents.z, box1.Center.z + box1.Extents.z));
+
+		auto center = (minPoint + maxPoint) / 2;
+		auto extents = (maxPoint - minPoint) / 2;
+		return BoundingBox(center, extents);
+	}
+
 	Quaternion ConvertDirectionToQuat(const Vector3& dir)
 	{
 		constexpr auto SINGULARITY_THRESHOLD = 1.0f - EPSILON;

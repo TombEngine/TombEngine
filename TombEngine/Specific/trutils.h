@@ -43,7 +43,7 @@ namespace TEN::Utils
 	}
 
 	// 2D space utilities
-
+	std::optional<Vector2> Get2DPosition(const Vector3& pos);
 	Vector2 GetAspectCorrect2DPosition(const Vector2& pos);
 	Vector2 Convert2DPositionToNDC(const Vector2& pos);
 	Vector2 ConvertNDCTo2DPosition(const Vector2& ndc);
@@ -65,6 +65,14 @@ namespace TEN::Utils
 		return (it != vector.end());
 	}
 
+	template <typename TContainer, typename TElement>
+	bool Contains(const TContainer& cont, const TElement& element)
+	{
+		auto it = std::find(cont.begin(), cont.end(), element);
+		return (it != cont.end());
+
+	}
+
 	template <typename TElement>
 	void Erase(std::vector<TElement>& vector, unsigned int elementId)
 	{
@@ -76,6 +84,24 @@ namespace TEN::Utils
 	{
 		if (!Contains(vector, element))
 			vector.push_back(element);
+	}
+
+	template <typename TElement>
+	std::vector<TElement> RemoveDuplicates(const std::vector<TElement>& vector)
+	{
+		auto uniqueElements = std::unordered_set<T>{};
+		auto newVector = std::vector<T>{};
+
+		for (const auto& element : vector)
+		{
+			if (uniqueElements.find(element) == uniqueElements.end())
+			{
+				uniqueElements.insert(element);
+				newVector.push_back(element);
+			}
+		}
+
+		return newVector;
 	}
 
 	template <typename TElement>

@@ -1,6 +1,7 @@
 #include "framework.h"
 #include "Game/Lara/PlayerContext.h"
 
+#include "Game/collision/Attractor.h"
 #include "Game/collision/collide_item.h"
 #include "Game/collision/collide_room.h"
 #include "Game/collision/Los.h"
@@ -15,6 +16,7 @@
 #include "Scripting/Include/Flow/ScriptInterfaceFlowHandler.h"
 #include "Specific/Input/Input.h"
 
+using namespace TEN::Collision::Attractor;
 using namespace TEN::Collision::Floordata;
 using namespace TEN::Collision::Los;
 using namespace TEN::Collision::Point;
@@ -22,6 +24,46 @@ using namespace TEN::Input;
 
 namespace TEN::Entities::Player
 {
+	PlayerAttractorData::~PlayerAttractorData()
+	{
+		// TODO: Polymorphism to avoid global.
+		Detach(*LaraItem);
+	}
+
+	void PlayerAttractorData::Attach(ItemInfo& playerItem, AttractorObject& attrac, float chainDist,
+		const Vector3& relPosOffset, const EulerAngles& relOrientOffset,
+		const Vector3& relDeltaPos, const EulerAngles& relDeltaOrient)
+	{
+		Detach(playerItem);
+
+		Attractor = &attrac;
+		PathDistance = chainDist;
+		RelPosOffset = relPosOffset;
+		RelOrientOffset = relOrientOffset;
+		RelDeltaPos = relDeltaPos;
+		RelDeltaOrient = relDeltaOrient;
+
+		Attractor->AttachItem(playerItem);
+	}
+
+	void PlayerAttractorData::Detach(ItemInfo& playerItem)
+	{
+		if (Attractor == nullptr)
+			return;
+
+		Attractor->DetachItem(playerItem);
+		*this = {};
+	};
+
+	void PlayerAttractorData::Update(ItemInfo& playerItem, AttractorObject& attrac, float chainDist,
+		const Vector3& relPosOffset, const EulerAngles& relOrientOffset)
+	{
+		Attach(
+			playerItem, attrac, chainDist,
+			relPosOffset, relOrientOffset,
+			RelDeltaPos, RelDeltaOrient);
+	}
+
 	PlayerContext::PlayerContext(const ItemInfo& item, const CollisionInfo& coll)
 	{
 		const auto& player = GetLaraInfo(item);
