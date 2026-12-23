@@ -1219,6 +1219,10 @@ local function UpdateLightEmission()
         math.min(255, math.floor(lightColor.b * i)))
 
     TEN.Effects.EmitLight(lightPos, modifiedColor, state.lightRadius, state.lightShadows, Configuration.Light.lightName)
+
+    if state.controlMode == States.Mode.LIGHT and not state.hideUI and state.screenshotHideFrames == 0 then
+        TEN.Util.DrawDebugSphere(lightPos, state.lightRadius * 256, lightColor)
+    end
 end
 
 -- ============================================================================

@@ -26,6 +26,7 @@
 #include "Game/Setup.h"
 #include "Game/StaticMesh.h"
 #include "Objects/Generic/Doors/generic_doors.h"
+#include "Objects/Generic/Object/Ladder.h"
 #include "Objects/Generic/Object/rope.h"
 #include "Objects/Generic/Switches/fullblock_switch.h"
 #include "Objects/Generic/puzzles_keys.h"
@@ -767,7 +768,7 @@ const std::vector<unsigned char> SaveGame::Build()
 	context.add_water_current_active(Lara.Context.WaterCurrentActive);
 	context.add_water_current_pull(&FromVector3i(Lara.Context.WaterCurrentPull));
 	context.add_water_surface_dist(Lara.Context.WaterSurfaceDist);
-	context.add_walk_interaction_time_active(Lara.Context.WalkInteraction.TimeActive);
+	context.add_walk_interaction_time_active(Lara.Context.Interaction.TimeActive);
 	auto contextOffset = context.Finish();
 
 	Save::LaraControlDataBuilder control{ fbb };
@@ -2262,7 +2263,7 @@ static void ParsePlayer(const Save::SaveGame* s)
 	Lara.Context.TargetOrientation = ToEulerAngles(s->lara()->context()->target_orient());
 	Lara.Context.Vehicle = s->lara()->context()->vehicle_item_number();
 	Lara.Context.WaterSurfaceDist = s->lara()->context()->water_surface_dist();
-	Lara.Context.WalkInteraction.TimeActive = s->lara()->context()->walk_interaction_time_active();
+	Lara.Context.Interaction.TimeActive = s->lara()->context()->walk_interaction_time_active();
 	Lara.Control.CanMonkeySwing = s->lara()->control()->can_monkey_swing();
 	Lara.Control.CanClimbLadder = s->lara()->control()->is_climbing_ladder();
 	Lara.Control.Count.Death = s->lara()->control()->count()->death();
@@ -3233,6 +3234,22 @@ static void ParseLevel(const Save::SaveGame* s, bool hubMode)
 			auto* data = savedItem->data();
 			const auto* savedData = (Common::Int*)data;
 			item->Data = savedData->scalar();
+		}
+	}
+		
+	// Sync parent poses now that all items have been restored.
+	for (int i = 0; i < (int)g_Level.Items.size(); i++)
+	{
+		auto& item = g_Level.Items[i];
+
+		if (auto* parent = item.Parenting.GetParent())
+			item.Parenting.PrevPose = parent->Pose;
+
+		// Ladder stack data is derived from item poses, so rebuild it now that all poses are restored.
+		if (item.ObjectNumber == ID_LADDER_ONE_SIDED ||
+			item.ObjectNumber == ID_LADDER_DOUBLE_SIDED)
+		{
+			item.Data = LadderObject((short)i);
 		}
 	}
 
