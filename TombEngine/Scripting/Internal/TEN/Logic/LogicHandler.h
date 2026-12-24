@@ -197,6 +197,6 @@ public:
 	void OnVehicleEnter(short itemNumber, bool postLoop) override;
 	void OnVehicleLeave(short itemNumber, bool postLoop) override;
 	void OnFreeze() override;
-	void OnAudioTrackStarted(const std::string& trackName) override;
-	void OnAudioTrackStopped(const std::string& trackName) override;
+	void OnAudioTrackStart(const std::string& trackName) override;
+	void OnAudioTrackStop(const std::string& trackName) override;
 };

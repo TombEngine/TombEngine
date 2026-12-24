@@ -153,10 +153,10 @@ void SoundTrackManager::DispatchEvents()
 
     for (const auto& event : events)
     {
-        if (event.Type == ChannelEventType::Started)
-            g_GameScript->OnAudioTrackStarted(event.Name);
+        if (event.Type == ChannelEventType::Start)
+            g_GameScript->OnAudioTrackStart(event.Name);
         else
-            g_GameScript->OnAudioTrackStopped(event.Name);
+            g_GameScript->OnAudioTrackStop(event.Name);
     }
 }
 
@@ -319,7 +319,7 @@ bool SoundTrackManager::Play(const std::string& channelName, std::optional<std::
 
     // Queue AUDIO_TRACK_START only on the transition from inactive to playing.
     if (fireCallbacks && !channelActive)
-        QueueEvent(ChannelEventType::Started, channel->Name);
+        QueueEvent(ChannelEventType::Start, channel->Name);
 
     return true;
 }
@@ -364,7 +364,7 @@ void SoundTrackManager::Stop(const std::string& channelName, std::optional<int> 
     if (wasDamping)
         ApplyBGMVolumes();
 
-    QueueEvent(ChannelEventType::Stopped, channelName);
+    QueueEvent(ChannelEventType::Stop, channelName);
 }
 
 void SoundTrackManager::StopAll(std::optional<int> fadeOutTime)
@@ -715,7 +715,7 @@ void SoundTrackManager::Clear(const std::string& channelName)
         ApplyBGMVolumes();
 
     if (wasActive)
-        QueueEvent(ChannelEventType::Stopped, channelName);
+        QueueEvent(ChannelEventType::Stop, channelName);
 }
 
 void SoundTrackManager::ClearUserChannels()
@@ -779,7 +779,7 @@ void SoundTrackManager::Update()
 
             channel.Status = TrackStatus::Inactive;
             channel.Stream = 0;
-            QueueEvent(ChannelEventType::Stopped, channel.Name);
+            QueueEvent(ChannelEventType::Stop, channel.Name);
         }
     }
 

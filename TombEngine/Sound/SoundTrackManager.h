@@ -69,8 +69,8 @@ class SoundTrackManager
 private:
     enum class ChannelEventType
     {
-        Started,
-        Stopped
+        Start,
+        Stop
     };
 
     struct ChannelEvent

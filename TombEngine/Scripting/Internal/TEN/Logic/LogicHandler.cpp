@@ -1134,12 +1134,12 @@ void LogicHandler::OnFreeze()
 	HandleAllGlobalEvents(EventType::Freeze, (Activator)short(LaraItem->Index));
 }
 
-void LogicHandler::OnAudioTrackStarted(const std::string& trackName)
+void LogicHandler::OnAudioTrackStart(const std::string& trackName)
 {
 	PerformCallbacks(CallbackPoint::AudioTrackStart, trackName);
 }
 
-void LogicHandler::OnAudioTrackStopped(const std::string& trackName)
+void LogicHandler::OnAudioTrackStop(const std::string& trackName)
 {
 	PerformCallbacks(CallbackPoint::AudioTrackFinish, trackName);
 }
