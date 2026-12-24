@@ -4,6 +4,7 @@
 #include <lz4.h>
 
 #include "Game/Animation/Animation.h"
+#include "Game/collision/Attractor.h"
 #include "Game/control/box.h"
 #include "Game/control/control.h"
 #include "Game/control/volume.h"
@@ -32,6 +33,7 @@
 using namespace TEN::Physics;
 using TEN::Renderer::g_Renderer;
 
+using namespace TEN::Collision::Attractor;
 using namespace TEN::Entities::Doors;
 using namespace TEN::Input;
 using namespace TEN::SpotCam;
@@ -952,6 +954,31 @@ void LoadDynamicRoomData()
 
 			g_GameScriptEntities->AddName(volume.Name, volume);
 		}
+
+		auto attracIds = std::vector<int>{};
+		auto attracAabbs = std::vector<BoundingBox>{};
+
+		// Load attractors.
+		int attracCount = ReadInt32();
+		room.Attractors.reserve(attracCount);
+		for (int j = 0; j < attracCount; j++)
+		{
+			auto type = (AttractorType)ReadInt32();
+
+			int pointCount = ReadInt32();
+			auto points = std::vector<Vector3>{};
+			points.reserve(pointCount);
+			for (int k = 0; k < pointCount; k++)
+			{
+				auto point = ReadVector3();
+				points.push_back(point);
+			}
+
+			room.Attractors.push_back(AttractorObject(type, Vector3::Zero, i, Quaternion::Identity, points));
+			attracIds.push_back(j);
+			attracAabbs.push_back(room.Attractors.back().GetAabb());
+		}
+		room.AttractorTree = Bvh(attracIds, attracAabbs);
 
 		g_GameScriptEntities->AddName(room.Name, room);
 	}

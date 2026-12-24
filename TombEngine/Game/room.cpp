@@ -576,6 +576,7 @@ static void RemoveRoomFlipItems(const RoomData& room)
 		if (item.IsBridge())
 		{
 			auto& bridge = GetBridgeObject(item);
+			bridge.GetAttractor().DetachAllItems();
 			bridge.Disable(item);
 		}
 	}
@@ -584,6 +585,9 @@ static void RemoveRoomFlipItems(const RoomData& room)
 static void FlipRooms(int roomNumber, RoomData& activeRoom, RoomData& flippedRoom)
 {
 	RemoveRoomFlipItems(activeRoom);
+
+	for (auto& attrac : activeRoom.Attractors)
+		attrac.DetachAllItems();
 
 	// Save active room's item list before swap so items stay associated
 	// with the physical location after the geometry flip.
