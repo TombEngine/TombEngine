@@ -17,6 +17,7 @@ namespace TEN::Benchmark
     constexpr auto BENCHMARK_MENU_EXIT_TICK       = 150;
     constexpr auto BENCHMARK_HEADER_WAIT_FRAMES   = 16; // Frames to wait for the first GPU timings, which are read a few frames late.
 
+    static bool _captureFrames = true;
     static bool _isActive = false;
     static bool _isStarted = false;
     static bool _isFinished = false;
@@ -148,6 +149,7 @@ namespace TEN::Benchmark
         _isActive = true;
         _isStarted = false;
         _isFinished = false;
+        _captureFrames = (SDL_getenv("TEN_BENCHMARK_NO_CAPTURE") == nullptr);
         _duration = durationInSeconds;
         _recordedFrames = 0;
         _headerWaitFrames = 0;
@@ -176,7 +178,7 @@ namespace TEN::Benchmark
 
     bool ConsumeBenchmarkScreenshotRequest(int gameFrame)
     {
-        if (!_isActive || gameFrame < (BENCHMARK_SCREENSHOT_GAME_FRAME + (_screenshotCount * BENCHMARK_SCREENSHOT_INTERVAL)))
+        if (!_captureFrames || !_isActive || gameFrame < (BENCHMARK_SCREENSHOT_GAME_FRAME + (_screenshotCount * BENCHMARK_SCREENSHOT_INTERVAL)))
             return false;
 
         _screenshotCount++;

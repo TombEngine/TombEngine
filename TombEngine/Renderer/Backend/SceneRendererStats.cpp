@@ -83,7 +83,7 @@ namespace TEN::Renderer::Backend
         if (_device == nullptr)
             return info;
 
-        constexpr const char* BACKEND_NAMES[] = { "None", "Direct3D 11", "Vulkan", "Direct3D 12", "OpenGL", "Metal" };
+        constexpr const char* BACKEND_NAMES[] = { "None", "Direct3D 11", "Vulkan SDL_GPU", "Direct3D 12", "OpenGL", "Metal", "Vulkan" };
         int backend = (int)_device->GetBackend();
         info.Backend = (backend >= 0 && backend < (int)std::size(BACKEND_NAMES)) ? BACKEND_NAMES[backend] : "Unknown";
         info.DeviceName = _device->GetDeviceName();

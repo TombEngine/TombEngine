@@ -63,7 +63,8 @@ namespace TEN::Renderer::RHI
         switch (backend)
         {
         case GraphicsApi::Direct3D11:  return "Direct3D11";
-        case GraphicsApi::Vulkan:     return "Vulkan";
+        case GraphicsApi::VulkanNative: return "Vulkan";
+        case GraphicsApi::VulkanSDLGPU: return "VulkanSDLGPU";
         case GraphicsApi::Direct3D12: return "Direct3D12";
         case GraphicsApi::OpenGL:     return "OpenGL";
         case GraphicsApi::Metal:      return "Metal";

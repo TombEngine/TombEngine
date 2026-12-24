@@ -100,7 +100,7 @@ namespace TEN::Renderer::Backend
         }
 
         // Only Vulkan uses the independent present; its event wakes the window thread when a frame is queued.
-        _independentPresentEvent = (_device->GetBackend() == GraphicsApi::Vulkan) ? SDL_RegisterEvents(1) : 0;
+        _independentPresentEvent = (_device->GetBackend() == GraphicsApi::VulkanSDLGPU) ? SDL_RegisterEvents(1) : 0;
         _independentPresentStopped = false;
 
         TENLog(fmt::format("Scene renderer initialized on {}, window {}x{}.", _device->GetDeviceName(), width, height), LogLevel::Info);

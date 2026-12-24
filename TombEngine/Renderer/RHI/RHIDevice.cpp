@@ -4,6 +4,7 @@
 #include "Renderer/RHI/Direct3D11/D3D11Device.h"
 #include "Renderer/RHI/OpenGL/GLDevice.h"
 #include "Renderer/RHI/SDLGPU/SDLGPUDevice.h"
+#include "Renderer/RHI/Vulkan/VulkanDevice.h"
 
 // Backend independent format helpers and the device factory, which picks the first backend that initializes.
 
@@ -92,7 +93,7 @@ namespace TEN::Renderer::RHI
     std::unique_ptr<IDevice> CreateDevice(GraphicsApi preferredBackend, SDL_Window* window, bool debugMode, bool preferLowPower)
     {
         // Try the requested backend first, then fall back in order of preference: Vulkan, D3D12, Metal, D3D11, OpenGL.
-        GraphicsApi order[] = { preferredBackend, GraphicsApi::Vulkan, GraphicsApi::Direct3D12, GraphicsApi::Metal, GraphicsApi::Direct3D11, GraphicsApi::OpenGL };
+        GraphicsApi order[] = { preferredBackend, GraphicsApi::VulkanSDLGPU, GraphicsApi::Direct3D12, GraphicsApi::Metal, GraphicsApi::Direct3D11, GraphicsApi::OpenGL };
 
         for (auto backend : order)
         {
@@ -100,7 +101,11 @@ namespace TEN::Renderer::RHI
 
             switch (backend)
             {
-            case GraphicsApi::Vulkan:
+            case GraphicsApi::VulkanNative:
+                device = Vulkan::CreateDevice(window, debugMode, preferLowPower);
+                break;
+
+            case GraphicsApi::VulkanSDLGPU:
                 device = SDLGPU::CreateSDLGPUDevice(window, "vulkan", debugMode, preferLowPower);
                 break;
 
@@ -133,9 +138,12 @@ namespace TEN::Renderer::RHI
         return nullptr;
     }
 
-    // Only OpenGL needs a flag and context attributes before the window exists; the other backends attach later.
+    // OpenGL and native Vulkan require flags at window creation.
     unsigned int GetWindowFlags(GraphicsApi backend)
     {
+        if (backend == GraphicsApi::VulkanNative)
+            return Vulkan::WindowFlags();
+
         return (backend == GraphicsApi::OpenGL) ? OpenGL::PrepareGLWindow() : 0;
     }
 }

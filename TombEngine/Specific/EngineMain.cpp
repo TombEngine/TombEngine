@@ -77,13 +77,19 @@ TEN::Renderer::RHI::GraphicsApi ParseRHIBackend(const std::string& name)
 	if (name == "d3d12")
 		return TEN::Renderer::RHI::GraphicsApi::Direct3D12;
 
-	if (name == "opengl")
+    if (name == "vulkansdlgpu")
+        return TEN::Renderer::RHI::GraphicsApi::VulkanSDLGPU;
+
+    if (name == "vulkan" || name == "vulkan_native")
+        return TEN::Renderer::RHI::GraphicsApi::VulkanNative;
+
+    if (name == "opengl")
 		return TEN::Renderer::RHI::GraphicsApi::OpenGL;
 
 	if (name == "metal")
 		return TEN::Renderer::RHI::GraphicsApi::Metal;
 
-	return TEN::Renderer::RHI::GraphicsApi::Vulkan;
+    return TEN::Renderer::RHI::GraphicsApi::VulkanNative;
 }
 
 // Backend of the display settings, used when the command line does not name one.
@@ -91,8 +97,11 @@ TEN::Renderer::RHI::GraphicsApi GetConfiguredRHIBackend(GraphicsBackend backend)
 {
 	switch (GetEffectiveGraphicsBackend(backend))
 	{
-	case GraphicsBackend::Vulkan:
-		return TEN::Renderer::RHI::GraphicsApi::Vulkan;
+    case GraphicsBackend::VulkanSDLGPU:
+        return TEN::Renderer::RHI::GraphicsApi::VulkanSDLGPU;
+
+    case GraphicsBackend::Vulkan:
+        return TEN::Renderer::RHI::GraphicsApi::VulkanNative;
 
 	case GraphicsBackend::Direct3D12:
 		return TEN::Renderer::RHI::GraphicsApi::Direct3D12;
@@ -387,7 +396,7 @@ int main(int argc, char* argv[])
 		}
 		else if (ArgEquals(arg.c_str(), "backend") && i + 1 < argc)
 		{
-			// Renderer backend of the main window: d3d11, d3d12, vulkan or opengl.
+			// Renderer backend of the main window: d3d11, d3d12, vulkan, vulkansdlgpu, metal or opengl.
 			gameBackendName = argv[++i];
 		}
 		else if (ArgEquals(arg.c_str(), "rhitest") && i + 1 < argc)
@@ -579,7 +588,7 @@ int main(int argc, char* argv[])
 	int width = g_Configuration.ScreenWidth;
 	int height = g_Configuration.ScreenHeight;
 
-	// OpenGL needs its window flag at creation, which only the rhitest mode can request.
+	// OpenGL and native Vulkan need their window flags at creation.
 	auto windowBackend = !rhiTestBackend.empty() ? ParseRHIBackend(rhiTestBackend) :
 		(!gameBackendName.empty() ? ParseRHIBackend(gameBackendName) : GetConfiguredRHIBackend(g_Configuration.GraphicsBackend));
 	unsigned int windowFlags = SDL_WINDOW_RESIZABLE | TEN::Renderer::RHI::GetWindowFlags(windowBackend);
@@ -599,6 +608,14 @@ int main(int argc, char* argv[])
 		height,
 		windowFlags);
 
+    if (!sdlWindow && windowBackend == TEN::Renderer::RHI::GraphicsApi::VulkanNative)
+    {
+        TENLog(std::string("Native Vulkan window unavailable, retrying with SDL GPU: ") + SDL_GetError(), LogLevel::Warning);
+        windowBackend = TEN::Renderer::RHI::GraphicsApi::VulkanSDLGPU;
+        windowFlags &= ~SDL_WINDOW_VULKAN;
+        sdlWindow = SDL_CreateWindow(g_GameFlow->GetString(STRING_WINDOW_TITLE), width, height, windowFlags);
+    }
+
 	if (!sdlWindow)
 	{
 		auto errorMessage = std::string("Failed to create SDL window: ") + SDL_GetError();
@@ -613,7 +630,7 @@ int main(int argc, char* argv[])
 	// Backend validation run: render the RHI test scene, save a screenshot and quit.
 	if (!rhiTestBackend.empty())
 	{
-		auto backend = ParseRHIBackend(rhiTestBackend);
+		auto backend = windowBackend;
 
 		SDL_ShowWindow(sdlWindow);
 		bool result = TEN::Renderer::RHI::RunRHITest(sdlWindow, backend, GameDirectory, 120);

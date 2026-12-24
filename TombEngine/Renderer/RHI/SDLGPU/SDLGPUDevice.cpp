@@ -1665,7 +1665,7 @@ namespace TEN::Renderer::RHI::SDLGPU
     {
         // Each driver takes one shader format: DXIL on Direct3D 12, MSL on Metal, SPIR-V on Vulkan.
         auto driver = std::string(driverName);
-        auto backend = GraphicsApi::Vulkan;
+        auto backend = GraphicsApi::VulkanSDLGPU;
         auto shaderFormat = ShaderFormat::Spirv;
         const char* shaderProperty = SDL_PROP_GPU_DEVICE_CREATE_SHADERS_SPIRV_BOOLEAN;
 

@@ -15,6 +15,31 @@ Nothing has to be installed for the shaders: every platform compiles them at run
 libraries of `Libs/dxc` and the SPIRV-Cross built into the engine. The first start takes longer, while the cache is
 filled; F9 recompiles the shaders that changed while the game runs.
 
+## Native Vulkan backend
+
+On Windows and Linux, the default Vulkan selection tries native Vulkan first, then SDL GPU. Other saved
+graphics API choices remain in effect. macOS defaults to Metal. Use `backend vulkansdlgpu` to request
+SDL GPU or `backend vulkan` to request native Vulkan. The alias `backend vulkan_native` is also accepted.
+The display menu lists Vulkan and Vulkan SDL_GPU separately. To build native Vulkan, install an SDK containing
+`volk/volk.h`, `volk/volk.c` and `vma/vk_mem_alloc.h` and set `VULKAN_SDK` before starting Visual Studio or
+configuring CMake. The native backend uses Vulkan 1.3 dynamic rendering and the existing SPIR-V shaders.
+SDL still creates the window and surface. The Vulkan loader and a compatible driver are required at runtime.
+
+Run `TombEngine.exe rhitest vulkan` and `TombEngine.exe rhitest vulkansdlgpu` to compare offscreen images in
+`Logs`. Check the device name in the log for `(vulkan_native)` because initialization can fall back to SDL GPU.
+A build without the optional headers keeps the other backends available. The native path currently uses a
+single graphics queue and conservative pass barriers. For performance comparisons use `nogputiming` on both
+backends because native Vulkan does not yet expose per-pass timings.
+
+The native backend uses sparse image binding on discrete GPUs supporting sparse 2D residency, memory priority
+and a graphics queue with sparse binding. For RGBA8 texture arrays of at least 256 MiB with mipmaps it keeps
+the full-resolution mip and the smaller mips in separate allocations. Both are fully backed. This lets the
+driver prioritize smaller mips, geometry and render targets under memory pressure. Unsupported images use
+the regular VMA allocation path. Set `TEN_VK_NO_SPARSE=1` before launch to compare the regular path.
+
+Set `TEN_BENCHMARK_NO_CAPTURE=1` to skip automatic gameplay screenshots during timed benchmarks on any
+backend. Unset it for image comparisons. Use the same setting for both backends.
+
 ## Two project files, one file list
 
 `TombEngine/TombEngine.vcxproj` (Visual Studio) and `CMakeLists.txt` (CMake) list the same sources, headers and

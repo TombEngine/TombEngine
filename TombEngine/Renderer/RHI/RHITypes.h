@@ -22,15 +22,16 @@ namespace TEN::Renderer::RHI
     constexpr auto MAX_SAMPLER_SLOTS     = 16; // Texture and sampler pairs per stage.
     constexpr auto MAX_STORAGE_SLOTS     = 8;  // Storage buffers per stage, and read-write resources per compute pass.
 
-    // Vulkan, Direct3D12 and Metal run through SDL GPU.
+    // VulkanSDLGPU, Direct3D12 and Metal run through SDL GPU.
     enum class GraphicsApi
     {
         None,
         Direct3D11,
-        Vulkan,
+        VulkanSDLGPU,
         Direct3D12,
         OpenGL,
-        Metal
+        Metal,
+        VulkanNative
     };
 
     // Shader code formats compiled at run time by ShaderCompiler.cpp: DXBC (d3dcompiler_47) for D3D11, SPIR-V (DXC) for

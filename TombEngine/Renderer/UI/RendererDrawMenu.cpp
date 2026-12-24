@@ -280,12 +280,16 @@ namespace TEN::Renderer
 				constexpr const char* GRAPHICS_BACKEND_STRINGS[(int)GraphicsBackend::Count] =
 				{
 					STRING_GRAPHICS_BACKEND_DIRECT3D11, STRING_GRAPHICS_BACKEND_DIRECT3D11, STRING_GRAPHICS_BACKEND_VULKAN, STRING_GRAPHICS_BACKEND_DIRECT3D12,
-					STRING_GRAPHICS_BACKEND_OPENGL, STRING_GRAPHICS_BACKEND_METAL
+					STRING_GRAPHICS_BACKEND_OPENGL, STRING_GRAPHICS_BACKEND_METAL, STRING_GRAPHICS_BACKEND_VULKAN
 				};
 
 				int backend = (int)GetEffectiveGraphicsBackend(g_Gui.GetCurrentSettings().Configuration.GraphicsBackend);
 				AddString(MENU_LEFT_SIDE_ENTRY, y, g_GameFlow->GetString(STRING_GRAPHICS_BACKEND), optionColor, GetStringFlags(titleOption == 11));
-				AddString(MENU_RIGHT_SIDE_ENTRY, y, g_GameFlow->GetString(GRAPHICS_BACKEND_STRINGS[backend]), plainColor, GetStringFlags(titleOption == 11));
+				auto backendName = std::string(g_GameFlow->GetString(GRAPHICS_BACKEND_STRINGS[backend]));
+                if (backend == (int)GraphicsBackend::VulkanSDLGPU)
+                    backendName += " SDL_GPU";
+
+                AddString(MENU_RIGHT_SIDE_ENTRY, y, backendName, plainColor, GetStringFlags(titleOption == 11));
 			}
 			GetNextBlockPosition(&y);
 

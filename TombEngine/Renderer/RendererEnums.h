@@ -141,6 +141,7 @@ enum class GraphicsBackend
 	Direct3D12,
 	OpenGL,
 	Metal,
+    VulkanSDLGPU,
 
 	Count
 };

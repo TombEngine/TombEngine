@@ -471,6 +471,7 @@ set(TEN_SOURCES
     "${TEN_PROJECT_DIR}/Renderer/RHI/Direct3D11/D3D11Device.cpp"
     "${TEN_PROJECT_DIR}/Renderer/RHI/OpenGL/GLDevice.cpp"
     "${TEN_PROJECT_DIR}/Renderer/RHI/SDLGPU/SDLGPUDevice.cpp"
+    "${TEN_PROJECT_DIR}/Renderer/RHI/Vulkan/VulkanDevice.cpp"
     "${TEN_PROJECT_DIR}/Renderer/RHI/ShaderCache.cpp"
     "${TEN_PROJECT_DIR}/Renderer/RHI/ShaderCompiler.cpp"
     "${TEN_PROJECT_DIR}/Renderer/RHI/ShaderLibrary.cpp"
@@ -1061,6 +1062,7 @@ set(TEN_HEADERS
     "${TEN_PROJECT_DIR}/Renderer/RHI/Direct3D11/D3D11Device.h"
     "${TEN_PROJECT_DIR}/Renderer/RHI/OpenGL/GLDevice.h"
     "${TEN_PROJECT_DIR}/Renderer/RHI/SDLGPU/SDLGPUDevice.h"
+    "${TEN_PROJECT_DIR}/Renderer/RHI/Vulkan/VulkanDevice.h"
     "${TEN_PROJECT_DIR}/Renderer/RHI/ShaderCache.h"
     "${TEN_PROJECT_DIR}/Renderer/RHI/ShaderCompiler.h"
     "${TEN_PROJECT_DIR}/Renderer/RHI/ShaderLibrary.h"
@@ -1493,6 +1495,9 @@ else()
 endif()
 
 add_executable(TombEngine ${TEN_SOURCES} ${TEN_HEADERS} ${TEN_SHADERS})
+if(DEFINED ENV{VULKAN_SDK})
+    set_property(SOURCE "${TEN_PROJECT_DIR}/Renderer/RHI/Vulkan/VulkanDevice.cpp" APPEND PROPERTY INCLUDE_DIRECTORIES "$ENV{VULKAN_SDK}/include")
+endif()
 if(WIN32)
     target_sources(TombEngine PRIVATE ${TEN_RESOURCES})
 endif()

@@ -735,6 +735,7 @@
     <ClInclude Include="Renderer\RHI\Direct3D11\D3D11Device.h" />
     <ClInclude Include="Renderer\RHI\OpenGL\GLDevice.h" />
     <ClInclude Include="Renderer\RHI\SDLGPU\SDLGPUDevice.h" />
+    <ClInclude Include="Renderer\RHI\Vulkan\VulkanDevice.h" />
     <ClInclude Include="Renderer\RHI\ShaderCache.h" />
     <ClInclude Include="Renderer\RHI\ShaderCompiler.h" />
     <ClInclude Include="Renderer\RHI\ShaderLibrary.h" />
@@ -1326,6 +1327,9 @@
     <ClCompile Include="Renderer\RHI\Direct3D11\D3D11Device.cpp" />
     <ClCompile Include="Renderer\RHI\OpenGL\GLDevice.cpp" />
     <ClCompile Include="Renderer\RHI\SDLGPU\SDLGPUDevice.cpp" />
+    <ClCompile Include="Renderer\RHI\Vulkan\VulkanDevice.cpp">
+      <AdditionalIncludeDirectories>$(VULKAN_SDK)\Include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
     <ClCompile Include="Renderer\RHI\ShaderCache.cpp" />
     <ClCompile Include="Renderer\RHI\ShaderCompiler.cpp" />
     <ClCompile Include="Renderer\RHI\ShaderLibrary.cpp" />
