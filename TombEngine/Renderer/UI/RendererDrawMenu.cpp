@@ -286,10 +286,10 @@ namespace TEN::Renderer
 				int backend = (int)GetEffectiveGraphicsBackend(g_Gui.GetCurrentSettings().Configuration.GraphicsBackend);
 				AddString(MENU_LEFT_SIDE_ENTRY, y, g_GameFlow->GetString(STRING_GRAPHICS_BACKEND), optionColor, GetStringFlags(titleOption == 11));
 				auto backendName = std::string(g_GameFlow->GetString(GRAPHICS_BACKEND_STRINGS[backend]));
-                if (backend == (int)GraphicsBackend::VulkanSDLGPU)
-                    backendName += " SDL_GPU";
+				if (backend == (int)GraphicsBackend::VulkanSDLGPU)
+					backendName += " SDL_GPU";
 
-                AddString(MENU_RIGHT_SIDE_ENTRY, y, backendName, plainColor, GetStringFlags(titleOption == 11));
+				AddString(MENU_RIGHT_SIDE_ENTRY, y, backendName, plainColor, GetStringFlags(titleOption == 11));
 			}
 			GetNextBlockPosition(&y);
 

@@ -77,19 +77,19 @@ TEN::Renderer::RHI::GraphicsApi ParseRHIBackend(const std::string& name)
 	if (name == "d3d12")
 		return TEN::Renderer::RHI::GraphicsApi::Direct3D12;
 
-    if (name == "vulkansdlgpu")
-        return TEN::Renderer::RHI::GraphicsApi::VulkanSDLGPU;
+	if (name == "vulkansdlgpu")
+		return TEN::Renderer::RHI::GraphicsApi::VulkanSDLGPU;
 
-    if (name == "vulkan" || name == "vulkan_native")
-        return TEN::Renderer::RHI::GraphicsApi::VulkanNative;
+	if (name == "vulkan" || name == "vulkan_native")
+		return TEN::Renderer::RHI::GraphicsApi::VulkanNative;
 
-    if (name == "opengl")
+	if (name == "opengl")
 		return TEN::Renderer::RHI::GraphicsApi::OpenGL;
 
 	if (name == "metal")
 		return TEN::Renderer::RHI::GraphicsApi::Metal;
 
-    return TEN::Renderer::RHI::GraphicsApi::VulkanNative;
+	return TEN::Renderer::RHI::GraphicsApi::VulkanNative;
 }
 
 // Backend of the display settings, used when the command line does not name one.
@@ -97,11 +97,11 @@ TEN::Renderer::RHI::GraphicsApi GetConfiguredRHIBackend(GraphicsBackend backend)
 {
 	switch (GetEffectiveGraphicsBackend(backend))
 	{
-    case GraphicsBackend::VulkanSDLGPU:
-        return TEN::Renderer::RHI::GraphicsApi::VulkanSDLGPU;
+	case GraphicsBackend::VulkanSDLGPU:
+		return TEN::Renderer::RHI::GraphicsApi::VulkanSDLGPU;
 
-    case GraphicsBackend::Vulkan:
-        return TEN::Renderer::RHI::GraphicsApi::VulkanNative;
+	case GraphicsBackend::Vulkan:
+		return TEN::Renderer::RHI::GraphicsApi::VulkanNative;
 
 	case GraphicsBackend::Direct3D12:
 		return TEN::Renderer::RHI::GraphicsApi::Direct3D12;
@@ -608,13 +608,13 @@ int main(int argc, char* argv[])
 		height,
 		windowFlags);
 
-    if (!sdlWindow && windowBackend == TEN::Renderer::RHI::GraphicsApi::VulkanNative)
-    {
-        TENLog(std::string("Native Vulkan window unavailable, retrying with SDL GPU: ") + SDL_GetError(), LogLevel::Warning);
-        windowBackend = TEN::Renderer::RHI::GraphicsApi::VulkanSDLGPU;
-        windowFlags &= ~SDL_WINDOW_VULKAN;
-        sdlWindow = SDL_CreateWindow(g_GameFlow->GetString(STRING_WINDOW_TITLE), width, height, windowFlags);
-    }
+	if (!sdlWindow && windowBackend == TEN::Renderer::RHI::GraphicsApi::VulkanNative)
+	{
+		TENLog(std::string("Native Vulkan window unavailable, retrying with SDL GPU: ") + SDL_GetError(), LogLevel::Warning);
+		windowBackend = TEN::Renderer::RHI::GraphicsApi::VulkanSDLGPU;
+		windowFlags &= ~SDL_WINDOW_VULKAN;
+		sdlWindow = SDL_CreateWindow(g_GameFlow->GetString(STRING_WINDOW_TITLE), width, height, windowFlags);
+	}
 
 	if (!sdlWindow)
 	{

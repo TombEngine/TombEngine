@@ -92,7 +92,7 @@ namespace TEN::Renderer::RHI
 
     std::unique_ptr<IDevice> CreateDevice(GraphicsApi preferredBackend, SDL_Window* window, bool debugMode, bool preferLowPower)
     {
-        // Try the requested backend first, then fall back in order of preference: Vulkan, D3D12, Metal, D3D11, OpenGL.
+        // Try the requested backend first, then fall back in order of preference: Vulkan through SDL GPU, D3D12, Metal, D3D11, OpenGL.
         GraphicsApi order[] = { preferredBackend, GraphicsApi::VulkanSDLGPU, GraphicsApi::Direct3D12, GraphicsApi::Metal, GraphicsApi::Direct3D11, GraphicsApi::OpenGL };
 
         for (auto backend : order)
