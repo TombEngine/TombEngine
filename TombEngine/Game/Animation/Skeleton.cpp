@@ -174,8 +174,7 @@ namespace TEN::Animation
 		}
 	}
 
-	// Joints that vehicles turn with their wheels, rudders and propellers, and creatures with their head and torso. Minecart
-	// wheels keep spinning from their previous rotation.
+	// Joints that vehicles turn with their wheels, rudders and propellers, and creatures with their head and torso.
 	static void GetItemExtraRotations(const ItemInfo& item, BoneRotations& rotations)
 	{
 		const auto& skeleton = GetSkeleton(item.ObjectNumber);
@@ -184,7 +183,6 @@ namespace TEN::Animation
 
 		for (int j = 0; j < boneCount; j++)
 		{
-			auto prevRotation = rotations[j];
 			auto& rotation = rotations[j];
 			rotation = Quaternion::Identity;
 
@@ -242,8 +240,7 @@ namespace TEN::Animation
 				{
 					if (j >= 1 && j <= 4)
 					{
-						short zRot = (short)std::clamp(cart.Velocity, 0, (int)ANGLE(25.0f)) + EulerAngles(prevRotation).z;
-						rotation = EulerAngles(0, 0, zRot).ToQuaternion();
+						rotation = EulerAngles(0, 0, cart.WheelRotation).ToQuaternion();
 					}
 				},
 				[&](const RubberBoatInfo& boat)
@@ -402,8 +399,9 @@ namespace TEN::Animation
 		case LaraWeaponType::Flare:
 		case LaraWeaponType::Torch:
 		{
-			int leftFrameNumber = GetNormalizedArmAnimFrame(player.LeftArm.AnimObjectID, player.LeftArm.FrameNumber);
-			const auto& leftFrame = GetAnimData(player.LeftArm.AnimObjectID, player.LeftArm.AnimNumber).Frames[leftFrameNumber];
+			const auto& leftAnim = GetAnimData(player.LeftArm.AnimObjectID, player.LeftArm.AnimNumber);
+			int leftFrameNumber = std::clamp(GetNormalizedArmAnimFrame(player.LeftArm.AnimObjectID, player.LeftArm.FrameNumber), 0, (int)leftAnim.Frames.size() - 1);
+			const auto& leftFrame = leftAnim.Frames[leftFrameNumber];
 
 			// HACK: Mask head and torso when taking out flare.
 			int mask = MESH_BITS(LM_LINARM) | MESH_BITS(LM_LOUTARM) | MESH_BITS(LM_LHAND);
@@ -509,7 +507,7 @@ namespace TEN::Animation
 		}
 	}
 
-	void GetItemPose(const ItemInfo& item, SkeletonPose& pose, BoneRotations* extraRotations)
+	void GetItemPose(const ItemInfo& item, SkeletonPose& pose)
 	{
 		pose.Transforms.fill(Matrix::Identity);
 		pose.Orientations.fill(Quaternion::Identity);
@@ -525,8 +523,7 @@ namespace TEN::Animation
 			return;
 		}
 
-		auto localRotations = BoneRotations{};
-		auto& rotations = (extraRotations != nullptr) ? *extraRotations : localRotations;
+		auto rotations = BoneRotations{};
 		GetItemExtraRotations(item, rotations);
 
 		auto rootMotionCounteract = GetAnimData(item).GetRootMotionCounteraction(item.Animation.FrameNumber);

@@ -11,6 +11,7 @@
 #include "Game/Lara/lara_struct.h"
 #include "Math/Math.h"
 #include "Objects/Generic/Object/BridgeObject.h"
+#include "Objects/Generic/Object/Ladder.h"
 #include "Objects/Generic/Object/Pushable/PushableInfo.h"
 #include "Objects/TR2/Vehicles/skidoo_info.h"
 #include "Objects/TR2/Vehicles/speedboat_info.h"
@@ -75,6 +76,7 @@ class ItemData
 		MinecartInfo,
 		ElectricalLightInfo,
 		BridgeObject,
+		LadderObject,
 		FXInfo
 	> data;
 	public:
@@ -139,6 +141,12 @@ class ItemData
 	}
 
 	operator bool() const
+	{
+		return !std::holds_alternative<std::nullptr_t>(data);
+	}
+
+	// Non-const overload, so a test on a non-const object does not pick the template conversion to bool&.
+	operator bool()
 	{
 		return !std::holds_alternative<std::nullptr_t>(data);
 	}

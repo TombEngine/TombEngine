@@ -1,6 +1,7 @@
 #include "framework.h"
 #include "Game/Hud/InteractionHighlighter.h"
 
+#include "Game/CameraProjection.h"
 #include "Game/collision/collide_item.h"
 #include "Game/collision/Los.h"
 #include "Game/effects/DisplaySprite.h"
@@ -122,7 +123,7 @@ namespace TEN::Hud
 		return !armsBusy && conditionsMet;
 	}
 
-	void InteractionHighlighterController::Test(ItemInfo& player, ItemInfo& item, InteractionMode mode, InteractionType type, Vector3 offset)
+	void InteractionHighlighterController::Test(ItemInfo& player, ItemInfo& item, InteractionMode mode, InteractionIcon type, Vector3 offset)
 	{
 		// Interaction highlighter is disabled, don't do tests to conserve CPU.
 		if (!IsEnabled())
@@ -180,7 +181,7 @@ namespace TEN::Hud
 			return;
 
 		auto position = itemBoundingBox.Center;
-		auto interactionType = InteractionType::Undefined;
+		auto interactionIcon = InteractionIcon::Undefined;
 		
 		int checkDirectionDir = 0;
 		bool checkFacing = false;
@@ -188,7 +189,7 @@ namespace TEN::Hud
 		// Decide on interaction highlight parameters based on object type.
 		if (Objects[item.ObjectNumber].isPickup)
 		{
-			interactionType = InteractionType::Pickup;
+			interactionIcon = InteractionIcon::Pickup;
 			checkFacing = false;
 
 			if (!item.TriggerFlags)
@@ -198,7 +199,7 @@ namespace TEN::Hud
 		}
 		else if (item.IsCreature())
 		{
-			interactionType = InteractionType::Talk;
+			interactionIcon = InteractionIcon::Talk;
 			position.y -= itemBoundingBox.Extents.y * 1.5f;
 			checkFacing = true;
 		}
@@ -209,7 +210,7 @@ namespace TEN::Hud
 		}
 		else
 		{
-			interactionType = InteractionType::Use;
+			interactionIcon = InteractionIcon::Use;
 
 			// If object bounds are too narrow, show highlighter above the object.
 			if (abs(itemBoundingBox.Extents.y) > CLICK(1))
@@ -268,11 +269,11 @@ namespace TEN::Hud
 		}
 
 		//Override interaction action if defined
-		if (type != InteractionType::Undefined)
-			interactionType = type;
+		if (type != InteractionIcon::Undefined)
+			interactionIcon = type;
 
 		// If interaction target changes significantly, start crossfade.
-		if (Vector3::Distance(_current.Position, position) > INTERACTION_DISTANCE_TOLERANCE || _current.Type != interactionType)
+		if (Vector3::Distance(_current.Position, position) > INTERACTION_DISTANCE_TOLERANCE || _current.Type != interactionIcon)
 		{
 			_previous = _current;
 			_current.Fade = 0.0f;
@@ -280,7 +281,7 @@ namespace TEN::Hud
 
 		// Show the highlight.
 		_current.Position = position;
-		_current.Type = interactionType;
+		_current.Type = interactionIcon;
 		_isActive = true;
 	}
 
@@ -307,7 +308,7 @@ namespace TEN::Hud
 			if (state.Fade <= 0.0f)
 				return;
 
-			auto pos2D = g_Renderer.Get2DPosition(state.Position);
+			auto pos2D = TEN::CameraView::GetScreenPosition(state.Position);
 			if (!pos2D.has_value())
 				return;
 

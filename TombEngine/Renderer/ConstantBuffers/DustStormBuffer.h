@@ -2,14 +2,11 @@
 
 #include "Math/SimpleMath.h"
 
-// ============================================================================
-// DustStormBuffer.h - GPU constant buffer for the volumetric dust storm pass.
+// Uniform block for the volumetric dust storm pass.
 //
-// Bound to register b10. The dust pass runs after all geometry / gun flashes
-// and before HUD / glow, so reusing the Hud slot is safe at this stage of the
-// frame (same convention as the god ray pass).
+// Filled by UpdateDustStormBuffer, copied into Backend::DustStormDraw and
+// pushed by the scene renderer as pixel uniforms of the dust storm pass.
 // Must match CBDustStorm.hlsli layout exactly.
-// ============================================================================
 
 namespace TEN::Renderer::ConstantBuffers
 {
@@ -24,13 +21,13 @@ namespace TEN::Renderer::ConstantBuffers
 		// Row 1 - vertical clamping (world units) + time
 		float MinHeight;       // World Y at which dust begins (Y-down: larger = lower).
 		float MaxHeight;       // World Y at which dust fades out (smaller = higher).
-		float Time;            // Seconds since level start, drives advection.
+		float Time;            // Animation time, drives the advection.
 		float TurbulenceScale; // Noise frequency scale.
 		//--
 		// Row 2 - wind
 		Vector2 WindDirection;  // Normalized world-space (XZ) wind direction.
 		float   WindSpeed;      // World units per second (already scaled).
-		float   StepCount;      // Raymarch steps (float to ease lerp / LOD).
+		float   StepCount;      // Raymarch steps.
 		//--
 		// Row 3 - viewport
 		Vector2 ViewSize;
@@ -41,7 +38,7 @@ namespace TEN::Renderer::ConstantBuffers
 		float   FarPlane;
 		//--
 		// Row 5 - light direction + base step distance
-		Vector3 LightDirection; // World-space sun direction (points away from camera toward sun).
+		Vector3 LightDirection; // World-space direction toward the light.
 		float   BaseStepDist;   // First raymarch step length in world units.
 		//--
 		// Row 6 - light color + ambient
@@ -54,11 +51,11 @@ namespace TEN::Renderer::ConstantBuffers
 		//--
 		// Row 8 - extras
 		float FogEndDistance;
-		float StepGrowth;       // Geometric step ratio (1.8 in reference).
-		float IntensityFade;    // [0,1] global fade (e.g. for level transitions).
-		int   CameraIsOutdoor;  // 1 when camera room has ENV_FLAG_SKYBOX; 0 otherwise.
+		float StepGrowth;       // Geometric growth ratio of the step length.
+		float IntensityFade;    // [0,1] Global fade, currently always 1.
+		int   CameraIsOutdoor;  // 1 when the camera room is outdoors, 0 otherwise.
 		//--
-		// Row 9 - screen-space wind direction (kept for padding / future use)
+		// Row 9 - screen-space wind direction, not read by the shader
 		Vector2 WindScreenDir;
 		Vector2 _windScreenPad;
 		//--

@@ -1,6 +1,7 @@
 #include "framework.h"
 #include "Scripting/Internal/TEN/Util/Util.h"
 
+#include "Game/CameraProjection.h"
 #include "Game/collision/collide_room.h"
 #include "Game/collision/Los.h"
 #include "Game/control/los.h"
@@ -15,6 +16,7 @@
 #include "Scripting/Internal/ScriptUtil.h"
 #include "Scripting/Internal/TEN/Objects/Moveable/MoveableObject.h"
 #include "Scripting/Internal/TEN/Objects/Static/StaticObject.h"
+#include "Scripting/Internal/TEN/Types/Color/Color.h"
 #include "Scripting/Internal/TEN/Types/Vec2/Vec2.h"
 #include "Scripting/Internal/TEN/Types/Vec3/Vec3.h"
 #include "Scripting/Internal/TEN/Util/LevelLog.h"
@@ -26,6 +28,7 @@
 #include "Game/control/volume.h"
 
 using namespace TEN::Collision::Los;
+using namespace TEN::Scripting::Types;
 using TEN::Renderer::g_Renderer;
 
 namespace TEN::Scripting::Util
@@ -80,7 +83,7 @@ namespace TEN::Scripting::Util
 	// TEN.Strings.ShowString(str, 4)
 	static sol::optional<Vec2> GetDisplayPosition(const Vec3& worldPos)
 	{
-		auto displayPos = g_Renderer.Get2DPosition(worldPos.ToVector3());
+		auto displayPos = TEN::CameraView::GetScreenPosition(worldPos.ToVector3());
 		if (!displayPos.has_value())
 			return sol::nullopt;
 
@@ -250,6 +253,13 @@ namespace TEN::Scripting::Util
 		return posA.Distance(posB);
 	}
 
+	// Temporary undocumented helper; will be replaced by the display elements API.
+	static void DrawDebugSphere(const Vec3& center, float radius, TypeOrNil<ScriptColor> color, TypeOrNil<bool> isWireframe)
+	{
+		auto col = ValueOr<ScriptColor>(color, ScriptColor(255, 255, 255));
+		g_Renderer.DrawSphere(center.ToVector3(), radius, (Color)col, ValueOr<bool>(isWireframe, true));
+	}
+
 	void Register(sol::state* state, sol::table& parent)
 	{
 		auto tableUtil = sol::table(state->lua_state(), sol::create);
@@ -273,6 +283,7 @@ namespace TEN::Scripting::Util
 			)
 		);
 		tableUtil.set_function(ScriptReserved_PrintLog, &PrintLog);
+		tableUtil.set_function(ScriptReserved_DrawDebugSphere, &DrawDebugSphere);
 
 		// COMPATIBILITY
 		tableUtil.set_function("CalculateDistance", &CalculateDistance);

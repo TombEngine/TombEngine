@@ -1,7 +1,9 @@
 #include "framework.h"
 #include "Renderer/RHI/Test/RHITest.h"
 
+#include "Game/debug/debug.h"
 #include "Renderer/RHI/RHIDevice.h"
+#include "Renderer/RHI/ShaderCache.h"
 #include "Renderer/RHI/ShaderLibrary.h"
 #include "Renderer/RHI/TextureCapture.h"
 
@@ -14,6 +16,8 @@ namespace TEN::Renderer::RHI
     constexpr auto TEST_INSTANCE_COUNT = 64;
     constexpr auto TEST_TEXTURE_SIZE   = 64;
 
+    // Layouts of the structures below must match the RHITest shader: vertex stream (slot 0), instance
+    // stream (slot 1) and the uniform blocks of slot 0 in each stage.
     struct TestVertex
     {
         float Position[3];
@@ -38,6 +42,7 @@ namespace TEN::Renderer::RHI
         float Fade[4];
     };
 
+    // Everything the test creates. It is destroyed before the device, as resources must not outlive it.
     struct TestResources
     {
         std::unique_ptr<IShader>           VertexShader   = nullptr;
@@ -57,16 +62,18 @@ namespace TEN::Renderer::RHI
     {
         switch (backend)
         {
-        case GraphicsApi::DirectX11:  return "DirectX11";
-        case GraphicsApi::Vulkan:     return "Vulkan";
+        case GraphicsApi::Direct3D11:  return "Direct3D11";
+        case GraphicsApi::VulkanNative: return "Vulkan";
+        case GraphicsApi::VulkanSDLGPU: return "VulkanSDLGPU";
         case GraphicsApi::Direct3D12: return "Direct3D12";
         case GraphicsApi::OpenGL:     return "OpenGL";
         case GraphicsApi::Metal:      return "Metal";
-        default:                  return "None";
+        default:                      return "None";
         }
     }
 
-    static bool CreateTestPipeline(IDevice& device, TestResources& resources, const std::string& shaderDirectory)
+    // Instance data is a second vertex buffer advancing per instance; the shaders read attributes by location.
+    static bool CreateTestPipeline(IDevice& device, TestResources& resources, const std::filesystem::path& shaderDirectory)
     {
         resources.VertexShader = LoadShader(device, shaderDirectory, "RHITest", "VS");
         resources.PixelShader = LoadShader(device, shaderDirectory, "RHITest", "PS");
@@ -90,6 +97,7 @@ namespace TEN::Renderer::RHI
         desc.DepthStencil.DepthCompare = CompareOp::LessOrEqual;
         desc.NumColorTargets = 1;
         desc.ColorTargets[0].Format = device.GetSwapchainFormat();
+        // Straight alpha blending; the offscreen target uses the swapchain format so one pipeline serves both passes.
         desc.ColorTargets[0].Blend.EnableBlend = true;
         desc.ColorTargets[0].Blend.SrcColor = BlendFactor::SrcAlpha;
         desc.ColorTargets[0].Blend.DstColor = BlendFactor::OneMinusSrcAlpha;
@@ -102,6 +110,8 @@ namespace TEN::Renderer::RHI
         return resources.Pipeline != nullptr;
     }
 
+    // The tint buffer sets a stride because D3D11 builds a structured buffer from it. Returns false if any
+    // resource could not be created.
     static bool CreateTestResources(IDevice& device, TestResources& resources, int width, int height)
     {
         resources.VertexBuffer = device.CreateBuffer(BufferDesc{ (int)sizeof(TestVertex) * 4, 0, BufferUsage::Vertex, "RHITest.Vertices" });
@@ -206,6 +216,7 @@ namespace TEN::Renderer::RHI
         device.WaitIdle();
     }
 
+    // Uniforms are pushed before the pass opens; they apply to the draws recorded afterwards.
     static void DrawTestScene(ICommandBuffer& commandBuffer, TestResources& resources, ITexture* target, float time, float aspect)
     {
         auto colorTarget = ColorTargetInfo{};
@@ -215,6 +226,7 @@ namespace TEN::Renderer::RHI
         colorTarget.ClearColor[2] = 0.18f;
         colorTarget.ClearColor[3] = 1.0f;
 
+        // Depth is not needed after the pass.
         auto depthTarget = DepthTargetInfo{};
         depthTarget.Texture = resources.DepthTarget.get();
         depthTarget.Store = StoreOp::DontCare;
@@ -246,8 +258,11 @@ namespace TEN::Renderer::RHI
         commandBuffer.PopDebugGroup();
     }
 
+    // Returns true when the screenshot was written. The swapchain is drawn only when its size matches the
+    // offscreen target, so the image saved is always the offscreen one.
     bool RunRHITest(SDL_Window* window, GraphicsApi backend, const std::string& gameDirectory, int frameCount)
     {
+        // Debug mode is on so validation layers report errors of the tested backend.
         auto device = CreateDevice(backend, window, true);
         if (device == nullptr)
             return false;
@@ -263,8 +278,13 @@ namespace TEN::Renderer::RHI
         SDL_GetWindowSizeInPixels(window, &width, &height);
 
         auto resources = TestResources{};
-        auto shaderDirectory = gameDirectory + "Shaders/Bin";
-        if (!CreateTestPipeline(*device, resources, shaderDirectory) || !CreateTestResources(*device, resources, width, height))
+        // The shaders of the device format are compiled first when the cache lacks them.
+        auto shaderJob = ShaderCacheJob{};
+        shaderJob.Desc = CreateShaderCacheDesc(gameDirectory, device->GetShaderFormat(), TEN::Debug::DEBUG_BUILD);
+        if (!FindStaleShaders(shaderJob) || !CompileStaleShaders(shaderJob, std::max(1, (int)std::thread::hardware_concurrency())))
+            return false;
+
+        if (!CreateTestPipeline(*device, resources, shaderJob.Desc.CacheDirectory) || !CreateTestResources(*device, resources, width, height))
         {
             TENLog("RHI test: resource creation failed.", LogLevel::Error);
             return false;

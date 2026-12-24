@@ -73,6 +73,7 @@ namespace TEN::Physics
 		// Getters
 
 		std::optional<CollisionMeshRayCollisionData> GetCollision(const Ray& ray, float dist) const;
+		std::vector<CollisionTriangleData>           GetCollision(const BoundingOrientedBox& obb, bool onlyFirstTriangle = false) const;
 
 		// Setters
 
@@ -81,7 +82,8 @@ namespace TEN::Physics
 
 		// Debug
 
-		void DrawDebug() const;
+		// Bounds limit the triangles drawn to those touching the sphere, for dense room meshes.
+		void DrawDebug(const BoundingSphere* bounds = nullptr) const;
 
 	private:
 		// Helpers

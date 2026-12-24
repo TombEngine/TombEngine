@@ -10,6 +10,7 @@
 #include "Game/items.h"
 #include "Game/Lara/PlayerContext.h"
 #include "Game/Lara/lara.h"
+#include "Game/Lara/lara_climb.h"
 #include "Game/Lara/lara_helpers.h"
 #include "Game/Lara/lara_swim.h"
 #include "Game/Lara/lara_tests.h"
@@ -368,20 +369,20 @@ void LaraSnapToEdgeOfBlock(ItemInfo* item, CollisionInfo* coll, short angle)
 		{
 		case NORTH:
 			item->Pose.Position.x = (coll->Setup.PrevPosition.x & ~WALL_MASK) | (BLOCK(1) - snapDistance);
-			return;
+			break;
 
 		case EAST:
 			item->Pose.Position.z = (coll->Setup.PrevPosition.z & ~WALL_MASK) | snapDistance;
-			return;
+			break;
 
 		case SOUTH:
 			item->Pose.Position.x = (coll->Setup.PrevPosition.x & ~WALL_MASK) | snapDistance;
-			return;
+			break;
 
 		case WEST:
 		default:
 			item->Pose.Position.z = (coll->Setup.PrevPosition.z & ~WALL_MASK) | (BLOCK(1) - snapDistance);
-			return;
+			break;
 		}
 	}
 
@@ -391,22 +392,29 @@ void LaraSnapToEdgeOfBlock(ItemInfo* item, CollisionInfo* coll, short angle)
 		{
 		case NORTH:
 			item->Pose.Position.x = (coll->Setup.PrevPosition.x & ~WALL_MASK) | snapDistance;
-			return;
+			break;
 
 		case EAST:
 			item->Pose.Position.z = (coll->Setup.PrevPosition.z & ~WALL_MASK) | (BLOCK(1) - snapDistance);
-			return;
+			break;
 
 		case SOUTH:
 			item->Pose.Position.x = (coll->Setup.PrevPosition.x & ~WALL_MASK) | (BLOCK(1) - snapDistance);
-			return;
+			break;
 
 		case WEST:
 		default:
 			item->Pose.Position.z = (coll->Setup.PrevPosition.z & ~WALL_MASK) | snapDistance;
-			return;
+			break;
 		}
 	}
+
+	int shift = 0;
+	auto bounds = GameBoundingBox(item);
+
+	// Rollback the snapping if the final position is not valid for climbing or shimmying.
+	if (!LaraTestClimbPos(item, coll->Setup.Radius, 0, bounds.Y1, bounds.GetHeight(), &shift))
+		item->Pose.Position = coll->Setup.PrevPosition;
 }
 
 void LaraResetGravityStatus(ItemInfo* item, CollisionInfo* coll)

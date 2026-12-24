@@ -351,15 +351,18 @@ namespace TEN::Animation
 				item.Pose.Translate(player.Control.MoveAngle, item.Animation.Velocity.z, vertVelocity, item.Animation.Velocity.x);
 				item.Pose.Orientation += rootMotion.Rotation;
 			}
+
+			item.HandleOffsetBlend();
 		}
 		else
 		{
 			item.Pose.Translate(item.Pose.Orientation.y, item.Animation.Velocity.z, vertVelocity, item.Animation.Velocity.x);
 			item.Pose.Orientation += rootMotion.Rotation;
+			item.HandleOffsetBlend();
 		}
 
 		// Draw debug.
-		if (item.IsLara() && g_Renderer.GetDebugPage() == RendererDebugPage::PlayerStats)
+		if (item.IsLara() && GetDebugPage() == RendererDebugPage::PlayerStats)
 		{
 			PrintDebugMessage("Fixed motion: %s", (fixedMotion.Translation != Vector3::Zero) ? "Enabled" : "Disabled");
 			PrintDebugMessage("Root motion: %s", (rootMotion.Translation != Vector3::Zero || rootMotion.Rotation != EulerAngles::Identity) ? "Enabled" : "Disabled");
@@ -576,8 +579,19 @@ namespace TEN::Animation
 		return offset;
 	}
 
-	Quaternion GetBoneOrientation(const ItemInfo& item, int boneID)
+	Quaternion GetBoneOrientation(const ItemInfo& item, int boneID, bool worldSpace)
 	{
+		if (worldSpace)
+		{
+			auto scale = Vector3::Zero;
+			auto orient = Quaternion::Identity;
+			auto translation = Vector3::Zero;
+
+			auto world = GetJointMatrix(item, boneID);
+			world.Decompose(scale, orient, translation);
+			return orient;
+		}
+
 		auto pose = SkeletonPose{};
 		GetItemPose(item, pose);
 

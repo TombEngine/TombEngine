@@ -1,12 +1,18 @@
 #include "framework.h"
 #include "Specific/Platform/LinuxSubsystem.h"
 
+#include "Specific/Platform/PlatformUtils.h"
+
 #ifdef SDL_PLATFORM_LINUX
 
-#include <csignal>
-#include <filesystem>
-#include <fstream>
+#include <dlfcn.h>
+#include <mutex>
 #include <unistd.h>
+
+#if __has_include(<vulkan/vulkan_core.h>)
+#include <vulkan/vulkan_core.h>
+#define TEN_HAS_VULKAN_HEADERS
+#endif
 
 namespace TEN::Platform
 {
@@ -14,6 +20,10 @@ namespace TEN::Platform
 	{
 		// Inherit UTF-8 locale from the environment (standard on modern Linux).
 		setlocale(LC_ALL, "");
+
+		// Force C numeric locale so printf-family functions, ImGui sliders and Lua always use '.' as the decimal
+		// separator regardless of system locale.
+		setlocale(LC_NUMERIC, "C");
 	}
 
 	void LinuxSubsystem::Tick()
@@ -60,51 +70,124 @@ namespace TEN::Platform
 		return (pos != std::string::npos) ? result.substr(0, pos + 1) : std::string();
 	}
 
-	VideoMemoryInfo LinuxSubsystem::GetVideoMemoryInfo(const std::string& adapterName)
+#ifdef TEN_HAS_VULKAN_HEADERS
+	// Size of the largest device local heap of a discrete GPU, or zero for integrated ones, which share system memory.
+	static unsigned long long GetDedicatedHeapSize(VkPhysicalDevice device, PFN_vkGetPhysicalDeviceProperties getProperties,
+												   PFN_vkGetPhysicalDeviceMemoryProperties getMemoryProperties, std::string& name)
 	{
-		// Not reported yet.
-		return {};
+		auto properties = VkPhysicalDeviceProperties{};
+		getProperties(device, &properties);
+		name = properties.deviceName;
+
+		if (properties.deviceType != VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU)
+			return 0;
+
+		auto memory = VkPhysicalDeviceMemoryProperties{};
+		getMemoryProperties(device, &memory);
+
+		unsigned long long size = 0;
+		for (unsigned int i = 0; i < memory.memoryHeapCount; i++)
+		{
+			if ((memory.memoryHeaps[i].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) != 0)
+				size = std::max(size, (unsigned long long)memory.memoryHeaps[i].size);
+		}
+
+		return size;
 	}
 
-	std::vector<unsigned short> LinuxSubsystem::GetProductOrFileVersion(bool productVersion)
+	// The renderer creates its Vulkan device through SDL, which keeps it private, so the heap sizes come from a short-lived
+	// instance of its own. The adapter is matched by name, which OpenGL reports differently, so without a match the only
+	// discrete GPU is used.
+	static unsigned long long QueryDedicatedVideoMemory(const std::string& adapterName)
 	{
-		// Version info is not embedded in ELF binaries in the same way as PE files.
-		return {};
+		// The loader stays loaded: unloading Vulkan drivers is not reliable on every driver.
+		auto* library = dlopen("libvulkan.so.1", RTLD_NOW | RTLD_LOCAL);
+		if (library == nullptr)
+			return 0;
+
+		auto getInstanceProcAddr = (PFN_vkGetInstanceProcAddr)dlsym(library, "vkGetInstanceProcAddr");
+		auto createInstance = (getInstanceProcAddr != nullptr) ? (PFN_vkCreateInstance)getInstanceProcAddr(nullptr, "vkCreateInstance") : nullptr;
+		if (createInstance == nullptr)
+			return 0;
+
+		auto appInfo = VkApplicationInfo{ VK_STRUCTURE_TYPE_APPLICATION_INFO };
+		appInfo.apiVersion = VK_API_VERSION_1_0;
+
+		auto createInfo = VkInstanceCreateInfo{ VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO };
+		createInfo.pApplicationInfo = &appInfo;
+
+		auto instance = VkInstance{};
+		if (createInstance(&createInfo, nullptr, &instance) != VK_SUCCESS)
+			return 0;
+
+		auto destroyInstance = (PFN_vkDestroyInstance)getInstanceProcAddr(instance, "vkDestroyInstance");
+		auto enumerateDevices = (PFN_vkEnumeratePhysicalDevices)getInstanceProcAddr(instance, "vkEnumeratePhysicalDevices");
+		auto getProperties = (PFN_vkGetPhysicalDeviceProperties)getInstanceProcAddr(instance, "vkGetPhysicalDeviceProperties");
+		auto getMemoryProperties = (PFN_vkGetPhysicalDeviceMemoryProperties)getInstanceProcAddr(instance, "vkGetPhysicalDeviceMemoryProperties");
+
+		unsigned long long matchedSize = 0;
+		unsigned long long discreteSize = 0;
+		int discreteCount = 0;
+		bool isMatched = false;
+
+		unsigned int count = 0;
+		if (enumerateDevices != nullptr && getProperties != nullptr && getMemoryProperties != nullptr &&
+			enumerateDevices(instance, &count, nullptr) == VK_SUCCESS)
+		{
+			auto devices = std::vector<VkPhysicalDevice>(count);
+			enumerateDevices(instance, &count, devices.data());
+
+			for (auto device : devices)
+			{
+				auto name = std::string{};
+				auto size = GetDedicatedHeapSize(device, getProperties, getMemoryProperties, name);
+				if (size > 0)
+				{
+					discreteSize = size;
+					discreteCount++;
+				}
+
+				if (!adapterName.empty() && (adapterName.find(name) != std::string::npos || name.find(adapterName) != std::string::npos))
+				{
+					matchedSize = size;
+					isMatched = true;
+					break;
+				}
+			}
+		}
+
+		if (destroyInstance != nullptr)
+			destroyInstance(instance, nullptr);
+
+		if (isMatched)
+			return matchedSize;
+
+		return (discreteCount == 1) ? discreteSize : 0;
+	}
+#endif
+
+	VideoMemoryInfo LinuxSubsystem::GetVideoMemoryInfo(const std::string& adapterName)
+	{
+		// Only the size of the dedicated memory is reported, which the texture budget needs. The heap sizes do not change,
+		// so each adapter is queried once.
+		static auto mutex = std::mutex{};
+		static auto dedicatedSizes = std::unordered_map<std::string, unsigned long long>{};
+
+		auto memory = VideoMemoryInfo{};
+#ifdef TEN_HAS_VULKAN_HEADERS
+		auto lock = std::lock_guard<std::mutex>(mutex);
+		auto it = dedicatedSizes.find(adapterName);
+		if (it == dedicatedSizes.end())
+			it = dedicatedSizes.emplace(adapterName, QueryDedicatedVideoMemory(adapterName)).first;
+
+		memory.DedicatedVideoMemory = it->second;
+#endif
+		return memory;
 	}
 
 	void LinuxSubsystem::InstallCrashHandler()
 	{
-		static const auto handler = [](int sig)
-		{
-			const char* sigName = "Unknown signal";
-
-			switch (sig)
-			{
-			case SIGSEGV: sigName = "Segmentation fault (SIGSEGV)"; break;
-			case SIGABRT: sigName = "Abort (SIGABRT)"; break;
-			case SIGFPE:  sigName = "Floating-point exception (SIGFPE)"; break;
-			case SIGBUS:  sigName = "Bus error (SIGBUS)"; break;
-			case SIGILL:  sigName = "Illegal instruction (SIGILL)"; break;
-			}
-
-			auto errorMessage = "Unhandled signal: " + std::string(sigName) + ".";
-			TENLog(errorMessage, LogLevel::Error);
-
-			// Re-raise with default handler to produce a core dump.
-			signal(sig, SIG_DFL);
-			raise(sig);
-		};
-
-		struct sigaction sa = {};
-		sa.sa_handler = handler;
-		sigemptyset(&sa.sa_mask);
-		sa.sa_flags = SA_RESETHAND;
-
-		sigaction(SIGSEGV, &sa, nullptr);
-		sigaction(SIGABRT, &sa, nullptr);
-		sigaction(SIGFPE,  &sa, nullptr);
-		sigaction(SIGBUS,  &sa, nullptr);
-		sigaction(SIGILL,  &sa, nullptr);
+		InstallSignalHandlers();
 	}
 
 	void LinuxSubsystem::CheckPrerequisites()
@@ -139,31 +222,7 @@ namespace TEN::Platform
 
 	bool LinuxSubsystem::CreateDummyTitleLevel(const std::string& levelPath)
 	{
-		// Look for dummy.ten next to the executable.
-		auto exePath = GetBinaryPath(false);
-		auto dummyPath = std::filesystem::path(exePath) / "dummy.ten";
-
-		if (!std::filesystem::is_regular_file(dummyPath))
-		{
-			TENLog("Embedded title level file not found.", LogLevel::Error);
-			return false;
-		}
-
-		try
-		{
-			auto dir = std::filesystem::path(levelPath).parent_path();
-			if (!dir.empty())
-				std::filesystem::create_directories(dir);
-
-			std::filesystem::copy_file(dummyPath, levelPath, std::filesystem::copy_options::overwrite_existing);
-		}
-		catch (const std::exception& ex)
-		{
-			TENLog("Error while generating title level file: " + std::string(ex.what()), LogLevel::Error);
-			return false;
-		}
-
-		return true;
+		return WriteTitleLevel(levelPath, TITLE_LEVEL_DATA, TITLE_LEVEL_SIZE);
 	}
 
 	std::unique_ptr<ISubsystem> CreatePlatformSubsystem()

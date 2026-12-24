@@ -11,6 +11,7 @@
 #include "Scripting/Internal/TEN/Objects/Camera/CameraObject.h"
 #include "Scripting/Internal/TEN/Objects/Lara/AmmoTypes.h"
 #include "Scripting/Internal/TEN/Objects/Lara/HandStatuses.h"
+#include "Scripting/Internal/TEN/Objects/Lara/InteractionType.h"
 #include "Scripting/Internal/TEN/Objects/Lara/LaraObject.h"
 #include "Scripting/Internal/TEN/Objects/Lara/WaterStatuses.h"
 #include "Scripting/Internal/TEN/Objects/Lara/WeaponFlashMode.h"
@@ -19,7 +20,7 @@
 #include "Scripting/Internal/TEN/Objects/Material/MaterialObject.h"
 #include "Scripting/Internal/TEN/Objects/Material/TextureMaterialTypes.h"
 #include "Scripting/Internal/TEN/Objects/Moveable/MoveableStatuses.h"
-#include "Scripting/Internal/TEN/Objects/Moveable/InteractionType.h"
+#include "Scripting/Internal/TEN/Objects/Moveable/InteractionIcon.h"
 #include "Scripting/Internal/TEN/Objects/ObjectIDs.h"
 #include "Scripting/Internal/TEN/Objects/Room/RoomFlags.h"
 #include "Scripting/Internal/TEN/Objects/Room/RoomObject.h"
@@ -292,7 +293,8 @@ ObjectsHandler::ObjectsHandler(sol::state* lua, sol::table& parent) :
 	_handler.MakeReadOnlyTable(_table_objects, ScriptReserved_WaterStatus, WATER_STATUSES);
 	_handler.MakeReadOnlyTable(_table_objects, ScriptReserved_MoveableStatus, MOVEABLE_STATUSES);
 	_handler.MakeReadOnlyTable(_table_objects, ScriptReserved_MoodType, MOOD_TYPES);
-	_handler.MakeReadOnlyTable(_table_objects, ScriptReserved_InteractionType, INTERACTION_TYPE);
+	_handler.MakeReadOnlyTable(_table_objects, ScriptReserved_InteractionIcon, INTERACTION_ICON);
+	_handler.MakeReadOnlyTable(_table_objects, ScriptReserved_InteractionType, INTERACTION_TYPES);
 }
 
 std::vector<std::unique_ptr<Material>> ObjectsHandler::GetMaterialsByObject(const Moveable& moveable)

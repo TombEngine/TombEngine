@@ -16,12 +16,12 @@ namespace TEN::Renderer::RHI
         _device = &device;
     }
 
-    // Called when the frame size changes; every target must be released.
     void RenderTargetPool::Clear()
     {
         _entries.clear();
     }
 
+    // Linear search is fine: the pool holds a handful of targets. Returns nullptr when creation fails.
     ITexture* RenderTargetPool::Acquire(const TextureDesc& desc)
     {
         for (auto& entry : _entries)
@@ -45,6 +45,7 @@ namespace TEN::Renderer::RHI
         return _entries.back().Texture.get();
     }
 
+    // Acquire and release in one step, so the target exists beforehand and no creation hitch happens mid-frame.
     void RenderTargetPool::Reserve(const TextureDesc& desc)
     {
         auto* texture = Acquire(desc);
@@ -56,6 +57,7 @@ namespace TEN::Renderer::RHI
     void RenderTargetPool::CollectUnused()
     {
         constexpr auto MAX_UNUSED_FRAMES = 300;
+
         for (auto entry = _entries.begin(); entry != _entries.end();)
         {
             if (entry->IsInUse || ++entry->UnusedFrames < MAX_UNUSED_FRAMES)
@@ -68,6 +70,22 @@ namespace TEN::Renderer::RHI
         }
     }
 
+    // Moves an acquired pool texture into target and puts the former target in the pool, free for reuse.
+    // Does nothing if replacement is not an acquired pool texture.
+    void RenderTargetPool::Exchange(ITexture* replacement, std::unique_ptr<ITexture>& target)
+    {
+        for (auto& entry : _entries)
+        {
+            if (entry.Texture.get() == replacement && entry.IsInUse)
+            {
+                entry.Texture.swap(target);
+                entry.IsInUse = false;
+                return;
+            }
+        }
+    }
+
+    // Unknown pointers are ignored.
     void RenderTargetPool::Release(ITexture* texture)
     {
         for (auto& entry : _entries)

@@ -1,12 +1,16 @@
 #include "framework.h"
 #include "Specific/Platform/MacOSSubsystem.h"
 
+#include "Specific/Platform/PlatformUtils.h"
+
 #ifdef SDL_PLATFORM_MACOS
 
-#include <csignal>
-#include <filesystem>
-#include <fstream>
 #include <mach-o/dyld.h>
+#include <objc/message.h>
+#include <objc/runtime.h>
+
+// Declared by Metal/MTLDevice.h, which is an Objective-C header.
+extern "C" void* MTLCreateSystemDefaultDevice();
 
 namespace TEN::Platform
 {
@@ -14,6 +18,10 @@ namespace TEN::Platform
 	{
 		// Inherit UTF-8 locale from the environment (standard on macOS).
 		setlocale(LC_ALL, "");
+
+		// Force C numeric locale so printf-family functions, ImGui sliders and Lua always use '.' as the decimal
+		// separator regardless of system locale.
+		setlocale(LC_NUMERIC, "C");
 	}
 
 	void MacOSSubsystem::Tick()
@@ -66,51 +74,37 @@ namespace TEN::Platform
 		return (pos != std::string::npos) ? result.substr(0, pos + 1) : std::string();
 	}
 
-	VideoMemoryInfo MacOSSubsystem::GetVideoMemoryInfo(const std::string& adapterName)
+	// The default Metal device is the GPU the renderer runs on. It is reached through the Objective-C runtime, as the
+	// engine has no Objective-C++ sources, and kept for the life of the process.
+	static void* GetMetalDevice()
 	{
-		// Not reported yet.
-		return {};
+		static void* device = MTLCreateSystemDefaultDevice();
+		return device;
 	}
 
-	std::vector<unsigned short> MacOSSubsystem::GetProductOrFileVersion(bool productVersion)
+	static unsigned long long SendMetalQuery(void* device, const char* selector)
 	{
-		// Version info is not embedded in Mach-O binaries in the same way as PE files.
-		return {};
+		return ((unsigned long long (*)(void*, SEL))objc_msgSend)(device, sel_registerName(selector));
+	}
+
+	VideoMemoryInfo MacOSSubsystem::GetVideoMemoryInfo(const std::string& adapterName)
+	{
+		auto memory = VideoMemoryInfo{};
+
+		// Apple silicon GPUs share system memory, so like integrated GPUs on other systems they report no dedicated memory.
+		auto* device = GetMetalDevice();
+		if (device == nullptr || ((bool (*)(void*, SEL))objc_msgSend)(device, sel_registerName("hasUnifiedMemory")))
+			return memory;
+
+		memory.DedicatedVideoMemory = SendMetalQuery(device, "recommendedMaxWorkingSetSize");
+		memory.ProcessBudget = memory.DedicatedVideoMemory;
+		memory.ProcessUsage = SendMetalQuery(device, "currentAllocatedSize");
+		return memory;
 	}
 
 	void MacOSSubsystem::InstallCrashHandler()
 	{
-		static const auto handler = [](int sig)
-		{
-			const char* sigName = "Unknown signal";
-
-			switch (sig)
-			{
-			case SIGSEGV: sigName = "Segmentation fault (SIGSEGV)"; break;
-			case SIGABRT: sigName = "Abort (SIGABRT)"; break;
-			case SIGFPE:  sigName = "Floating-point exception (SIGFPE)"; break;
-			case SIGBUS:  sigName = "Bus error (SIGBUS)"; break;
-			case SIGILL:  sigName = "Illegal instruction (SIGILL)"; break;
-			}
-
-			auto errorMessage = "Unhandled signal: " + std::string(sigName) + ".";
-			TENLog(errorMessage, LogLevel::Error);
-
-			// Re-raise with default handler to produce a core dump.
-			signal(sig, SIG_DFL);
-			raise(sig);
-		};
-
-		struct sigaction sa = {};
-		sa.sa_handler = handler;
-		sigemptyset(&sa.sa_mask);
-		sa.sa_flags = SA_RESETHAND;
-
-		sigaction(SIGSEGV, &sa, nullptr);
-		sigaction(SIGABRT, &sa, nullptr);
-		sigaction(SIGFPE,  &sa, nullptr);
-		sigaction(SIGBUS,  &sa, nullptr);
-		sigaction(SIGILL,  &sa, nullptr);
+		InstallSignalHandlers();
 	}
 
 	void MacOSSubsystem::CheckPrerequisites()
@@ -145,31 +139,7 @@ namespace TEN::Platform
 
 	bool MacOSSubsystem::CreateDummyTitleLevel(const std::string& levelPath)
 	{
-		// Look for dummy.ten next to the executable.
-		auto exePath = GetBinaryPath(false);
-		auto dummyPath = std::filesystem::path(exePath) / "dummy.ten";
-
-		if (!std::filesystem::is_regular_file(dummyPath))
-		{
-			TENLog("Embedded title level file not found.", LogLevel::Error);
-			return false;
-		}
-
-		try
-		{
-			auto dir = std::filesystem::path(levelPath).parent_path();
-			if (!dir.empty())
-				std::filesystem::create_directories(dir);
-
-			std::filesystem::copy_file(dummyPath, levelPath, std::filesystem::copy_options::overwrite_existing);
-		}
-		catch (const std::exception& ex)
-		{
-			TENLog("Error while generating title level file: " + std::string(ex.what()), LogLevel::Error);
-			return false;
-		}
-
-		return true;
+		return WriteTitleLevel(levelPath, TITLE_LEVEL_DATA, TITLE_LEVEL_SIZE);
 	}
 
 	std::unique_ptr<ISubsystem> CreatePlatformSubsystem()
