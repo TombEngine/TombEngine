@@ -84,12 +84,11 @@ namespace TEN::Entities::TR4
 		if (!(Wibble & 7))
 		{
 			const auto spheres = item->GetSpheres();
-			const size_t firstSphere = (Wibble / 8) & 1;
+			const auto firstSphere = (Wibble / 8) & 1;
 
-			for (size_t sphereIndex = firstSphere; sphereIndex < spheres.size(); sphereIndex += 2)
+			for (auto sphereIndex = firstSphere; sphereIndex < spheres.size(); sphereIndex += 2)
 			{
 				const auto& sphere = spheres[sphereIndex];
-
 				TriggerFireFlame(sphere.Center.x, sphere.Center.y, sphere.Center.z, FlameType::Medium);
 			}
 		}
