@@ -75,6 +75,9 @@ bool TestLaraPoleCollision(ItemInfo* item, CollisionInfo* coll, bool goingUp, fl
 bool TestLaraPoleUp(ItemInfo* item, CollisionInfo* coll);
 bool TestLaraPoleDown(ItemInfo* item, CollisionInfo* coll);
 
+bool TestPlayerInteractAngle(const ItemInfo& item, short testAngle);
+bool TestPlayerInteractAngle(short playerHeadingAngle, short testAngle);
+
 bool CanClimbLadderUp(ItemInfo* item, CollisionInfo* coll);
 bool CanClimbLadderDown(ItemInfo* item, CollisionInfo* coll);
 bool CanHandClimbLadderDown(ItemInfo* item, CollisionInfo* coll);

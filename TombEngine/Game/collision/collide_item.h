@@ -1,9 +1,12 @@
 #pragma once
+#include "Game/collision/Attractor.h"
 #include "Game/collision/Point.h"
 #include "Math/Math.h"
 
+using namespace TEN::Collision::Attractor;
 using namespace TEN::Collision::Point;
 
+namespace TEN::Collision::Attractor { struct AttractorCollisionData; };
 class FloorInfo;
 struct CollisionInfo;
 struct CollisionResult;
@@ -40,6 +43,7 @@ void GenericSphereBoxCollision(short itemNumber, ItemInfo* playerItem, Collision
 CollidedObjectData GetCollidedObjects(ItemInfo& collidingItem, bool onlyVisible, bool ignorePlayer, float customRadius = 0.0f, ObjectCollectionMode mode = ObjectCollectionMode::All);
 bool TestWithGlobalCollisionBounds(ItemInfo* item, ItemInfo* laraItem, CollisionInfo* coll);
 void TestForObjectOnLedge(ItemInfo* item, CollisionInfo* coll);
+bool TestForObjectOnLedge(const AttractorCollisionData& attracColl, float radius, float down, bool testAttracFront);
 bool TestMovingTrapCollision(ItemInfo& item, bool shatterStatics, bool killEnemies);
 
 bool TestLaraPosition(const ObjectCollisionBounds& bounds, ItemInfo* item, ItemInfo* laraItem);

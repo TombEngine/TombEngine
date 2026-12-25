@@ -12,6 +12,8 @@
 #include "Game/effects/drip.h"
 #include "Game/GuiObjects.h"
 #include "Game/Lara/PlayerContext.h"
+#include "Game/Lara/PlayerContextData.h"
+#include "Game/Lara/Context/Vault.h"
 #include "Game/Lara/lara.h"
 #include "Game/Lara/lara_collide.h"
 #include "Game/Lara/lara_fire.h"
@@ -46,6 +48,13 @@ using namespace TEN::Gui;
 using namespace TEN::Input;
 using namespace TEN::Math;
 using namespace TEN::Utils;
+
+struct AttractorParentTargetData
+{
+	Vector3		Position = Vector3::Zero;
+	EulerAngles Orientation = EulerAngles::Identity;
+	Matrix		RotationMatrix = Matrix::Identity;
+};
 
 // -----------------------------
 // HELPER FUNCTIONS
@@ -940,6 +949,46 @@ void HandlePlayerAirBubbles(ItemInfo* item)
 		SpawnBubble(pos, item->RoomNumber);
 }
 
+static AttractorParentTargetData GetAttractorParentTarget(AttractorObject& attrac, float pathDist, short headingAngle,
+	const Vector3& relPosOffset, const EulerAngles& relOrientOffset)
+{
+	// Get attractor collision.
+	auto attracColl = attrac.GetCollision(pathDist, headingAngle);
+
+	// Calculate target.
+	auto orient = EulerAngles(0, attracColl.HeadingAngle, 0) + relOrientOffset;
+	auto rotMatrix = orient.ToRotationMatrix();
+	auto pos = attracColl.Intersection + Vector3::Transform(relPosOffset, rotMatrix);
+
+	// Return parent target.
+	return AttractorParentTargetData{ pos, orient, rotMatrix };
+}
+
+void HandlePlayerAttractorParent(ItemInfo& item)
+{
+	constexpr auto LERP_ALPHA = 0.25f;
+
+	auto& player = GetLaraInfo(item);
+
+	// No attractor parent; return early.
+	if (player.Context.Attractor.Attractor == nullptr)
+		return;
+
+	// Get parent target.
+	auto target = GetAttractorParentTarget(
+		*player.Context.Attractor.Attractor, player.Context.Attractor.PathDistance, item.Pose.Orientation.y,
+		player.Context.Attractor.RelPosOffset, player.Context.Attractor.RelOrientOffset);
+
+	// Update player position.
+	auto posOffset = Vector3::Transform(Vector3::Lerp(player.Context.Attractor.RelDeltaPos, Vector3::Zero, LERP_ALPHA), target.RotationMatrix);
+	auto orientOffset = EulerAngles::Lerp(player.Context.Attractor.RelDeltaOrient, EulerAngles::Identity, LERP_ALPHA);
+	item.Pose = Pose(target.Position + posOffset, target.Orientation + orientOffset);
+
+	// Recalculate relative delta position and orientation.
+	player.Context.Attractor.RelDeltaPos = Vector3::Transform(item.Pose.Position.ToVector3() - target.Position, target.RotationMatrix.Invert());
+	player.Context.Attractor.RelDeltaOrient = item.Pose.Orientation - target.Orientation;
+}
+
 // TODO: This approach may present undesirable artefacts where a platform rapidly ascends/descends or the player gets pushed.
 // Potential solutions:
 // 1. Consider floor tilt when translating objects.
@@ -1753,4 +1802,105 @@ float GetPlayerJumpVelocity(float jumpHeight)
 
 	jumpHeight = std::clamp(jumpHeight, JUMP_HEIGHT_MAX, JUMP_HEIGHT_MIN);
 	return (-sqrt(A2 - (jumpHeight * UNIT_CONV_FACTOR)) + OFFSET);
+}
+
+void SetPlayerClimb(ItemInfo& item, const ClimbContextData& climbContext)
+{
+	constexpr auto OFFSET_BLEND_LERP_ALPHA = 0.25f;
+
+	auto& player = GetLaraInfo(item);
+
+	item.Animation.IsAirborne = false;
+	item.Animation.Velocity = Vector3::Zero;
+	player.Control.TurnRate = 0;
+	player.Control.WaterStatus = WaterStatus::Dry;
+	player.Context.Attractor.Detach(item);
+	ResetPlayerTurnRateY(item);
+	ResetPlayerFlex(&item);
+
+	// Set busy hand status or jump velocity.
+	if (!climbContext.IsJump)
+	{
+		player.Control.HandStatus = HandStatus::Busy;
+	}
+	else
+	{
+		player.Context.CalcJumpVelocity = GetPlayerJumpVelocity(-climbContext.RelPosOffset.y);
+	}
+
+	// Set alignment.
+	switch (climbContext.AlignType)
+	{
+	default:
+	case ClimbContextAlignType::None:
+		break;
+
+	case ClimbContextAlignType::Snap:
+		item.Pose.Position += climbContext.RelPosOffset;
+		item.Pose.Orientation += climbContext.RelOrientOffset;
+		break;
+
+	case ClimbContextAlignType::OffsetBlend:
+	{
+		// No attractor; break.
+		if (climbContext.Attractor == nullptr)
+		{
+			TENLog("SetPlayerClimb(): Attempted to reference missing attractor for offset blend.", LogLevel::Warning);
+			break;
+		}
+
+		// Get parent target.
+		auto target = GetAttractorParentTarget(
+			*climbContext.Attractor, climbContext.PathDistance, item.Pose.Orientation.y,
+			climbContext.RelPosOffset, climbContext.RelOrientOffset);
+
+		// Calculate offsets.
+		auto posOffset = target.Position - item.Pose.Position.ToVector3();
+		auto orientOffset = target.Orientation - item.Pose.Orientation;
+
+		// Set offset blend.
+		item.OffsetBlend.SetSmooth(posOffset, orientOffset, OFFSET_BLEND_LERP_ALPHA);
+	}
+	break;
+
+	case ClimbContextAlignType::AttractorParent:
+	{
+		// No attractor; break.
+		if (climbContext.Attractor == nullptr)
+		{
+			TENLog("SetPlayerClimb() attempted to parent missing attractor.", LogLevel::Warning);
+			break;
+		}
+
+		// Get parent target.
+		auto target = GetAttractorParentTarget(
+			*climbContext.Attractor, climbContext.PathDistance, item.Pose.Orientation.y,
+			climbContext.RelPosOffset, climbContext.RelOrientOffset);
+
+		// Calculate relative delta position and orientation.
+		auto relDeltaPos = Vector3::Transform(item.Pose.Position.ToVector3() - target.Position, target.RotationMatrix.Invert());
+		auto relDeltaOrient = item.Pose.Orientation - target.Orientation;
+
+		// Attach player to attractor.
+		player.Context.Attractor.Attach(
+			item, *climbContext.Attractor, climbContext.PathDistance,
+			climbContext.RelPosOffset, climbContext.RelOrientOffset,
+			relDeltaPos, relDeltaOrient);
+	}
+	break;
+	}
+}
+
+void SetPlayerTreadWaterStepOut(ItemInfo& item, const WaterTreadStepOutContextData& stepOutContext)
+{
+	auto& player = GetLaraInfo(item);
+
+	// TODO: Dispatch.
+	SetAnimation(item, stepOutContext.AnimNumber);
+
+	ResetPlayerLean(&item);
+	item.Pose.Position.y = stepOutContext.FloorHeight;
+	item.Animation.Velocity = Vector3::Zero;
+	item.Animation.IsAirborne = false;
+	player.Control.WaterStatus = WaterStatus::Wade;
 }

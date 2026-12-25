@@ -3,6 +3,7 @@
 
 #include "Game/Animation/Animation.h"
 #include "Game/control/los.h"
+#include "Game/collision/Attractor.h"
 #include "Game/collision/collide_room.h"
 #include "Game/collision/floordata.h"
 #include "Game/collision/Point.h"
@@ -24,6 +25,7 @@
 #include "Sound/sound.h"
 
 using namespace TEN::Animation;
+using namespace TEN::Collision::Attractor;
 using namespace TEN::Collision::Floordata;
 using namespace TEN::Collision::Point;
 using namespace TEN::Collision::Sphere;
@@ -314,6 +316,79 @@ void TestForObjectOnLedge(ItemInfo* item, CollisionInfo* coll)
 			}
 		}
 	}
+}
+
+bool TestForObjectOnLedge(const AttractorCollisionData& attracColl, float radius, float down, bool testAttracFront)
+{
+	constexpr auto PASS_COUNT = 3;
+
+	short headingAngle = attracColl.HeadingAngle + (testAttracFront ? ANGLE(0.0f) : ANGLE(180.0f));
+
+	// Calculate ray origins.
+	auto origins = std::array<Vector3, PASS_COUNT>
+	{
+		Geometry::TranslatePoint(attracColl.Intersection, headingAngle, 0.0f, down, -radius),
+			Geometry::TranslatePoint(attracColl.Intersection, headingAngle, 0.0f, down, 0.0f),
+			Geometry::TranslatePoint(attracColl.Intersection, headingAngle, 0.0f, down, radius)
+	};
+
+	// Calculate ray direction.
+	auto dir = EulerAngles(0, headingAngle, 0).ToDirection();
+
+	// Run through neighbor rooms.
+	const auto& room = g_Level.Rooms[attracColl.Attractor->GetRoomNumber()];
+	for (int roomNumber : room.NeighborRoomNumbers)
+	{
+		const auto& neighborRoom = g_Level.Rooms[roomNumber];
+		if (!neighborRoom.Active())
+			continue;
+
+		// 1) Test item collision.
+		for (int itemNumber : neighborRoom.itemNumbers)
+		{
+			const auto& collidedItem = g_Level.Items[itemNumber];
+			const auto& collidedObject = Objects[collidedItem.ObjectNumber];
+
+			if (collidedObject.intelligent || collidedObject.isPickup || collidedObject.collision == nullptr ||
+				!collidedItem.Collidable || collidedItem.Status == ITEM_INVISIBLE)
+			{
+				continue;
+			}
+
+			if (Vector3i::Distance(attracColl.Intersection, collidedItem.Pose.Position) > COLLISION_CHECK_DISTANCE)
+			{
+				continue;
+			}
+
+			auto box = GameBoundingBox(&collidedItem).ToBoundingOrientedBox(collidedItem.Pose);
+			for (const auto& origin : origins)
+			{
+				float dist = 0.0f;
+				if (box.Intersects(origin, dir, dist) && dist < (radius * 2))
+					return true;
+			}
+		}
+
+		// 2) Test static collision.
+		for (auto& staticObject : neighborRoom.mesh)
+		{
+			if (!(staticObject.Flags & StaticMeshFlags::SM_VISIBLE))
+				continue;
+
+			if (Vector3i::Distance(attracColl.Intersection, staticObject.Pose.Position) > COLLISION_CHECK_DISTANCE)
+				continue;
+
+			const auto& box = GetBoundsAccurate(staticObject, false).ToBoundingOrientedBox(staticObject.Pose);
+			for (const auto& origin : origins)
+			{
+				float dist = 0.0f;
+				if (box.Intersects(origin, dir, dist) && dist < (radius * 2))
+					return true;
+			}
+		}
+	}
+
+	return false;
 }
 
 bool TestMovingTrapCollision(ItemInfo& item, bool shatterStatics, bool killEnemies)

@@ -1902,6 +1902,16 @@ bool TestLaraPoleDown(ItemInfo* item, CollisionInfo* coll)
 	return (coll->Middle.Floor > 0);
 }
 
+bool TestPlayerInteractAngle(const ItemInfo& item, short testAngle)
+{
+	return (abs(Geometry::GetShortestAngle(item.Pose.Orientation.y, testAngle)) <= LARA_GRAB_THRESHOLD);
+}
+
+bool TestPlayerInteractAngle(short playerHeadingAngle, short testAngle)
+{
+	return (abs(Geometry::GetShortestAngle(playerHeadingAngle, testAngle)) <= LARA_GRAB_THRESHOLD);
+}
+
 // Returns the ladder stack the player is currently interacting with, if any.
 static LadderObject* GetInteractedLadder(const ItemInfo& playerItem)
 {
