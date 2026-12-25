@@ -964,6 +964,47 @@ static AttractorParentTargetData GetAttractorParentTarget(AttractorObject& attra
 	return AttractorParentTargetData{ pos, orient, rotMatrix };
 }
 
+// Keep the source edge until the animation actually changes state, not just when a dispatch is requested.
+void UpdatePlayerClimbParent(ItemInfo& item)
+{
+    auto& parent = GetLaraInfo(item).Context.Attractor;
+    if (!parent.Attractor)
+        return;
+
+    switch (item.Animation.ActiveState)
+    {
+    case LS_GRABBING:
+    case LS_HANDSTAND:
+    case LS_HANG_TO_CRAWL:
+        HandlePlayerAttractorParent(item);
+        break;
+
+    case LS_HANG:
+    case LS_SHIMMY_LEFT:
+    case LS_SHIMMY_RIGHT:
+    case LS_SHIMMY_OUTER_LEFT:
+    case LS_SHIMMY_OUTER_RIGHT:
+    case LS_SHIMMY_INNER_LEFT:
+    case LS_SHIMMY_INNER_RIGHT:
+    case LS_SHIMMY_45_OUTER_LEFT:
+    case LS_SHIMMY_45_OUTER_RIGHT:
+    case LS_SHIMMY_45_INNER_LEFT:
+    case LS_SHIMMY_45_INNER_RIGHT:
+    case LS_ONWATER_EXIT:
+    case LS_TREAD_WATER_VAULT_1_STEP_DOWN_TO_STAND:
+    case LS_TREAD_WATER_VAULT_0_STEPS_TO_STAND:
+    case LS_TREAD_WATER_VAULT_1_STEP_UP_TO_STAND:
+    case LS_TREAD_WATER_VAULT_1_STEP_DOWN_TO_CROUCH:
+    case LS_TREAD_WATER_VAULT_0_STEPS_TO_CROUCH:
+    case LS_TREAD_WATER_VAULT_1_STEP_UP_TO_CROUCH:
+        break;
+
+    default:
+        parent.Detach(item);
+        break;
+    }
+}
+
 void HandlePlayerAttractorParent(ItemInfo& item)
 {
 	constexpr auto LERP_ALPHA = 0.25f;

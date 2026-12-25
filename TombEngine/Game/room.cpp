@@ -610,12 +610,18 @@ static void FlipRooms(int roomNumber, RoomData& activeRoom, RoomData& flippedRoo
 	for (auto& staticMesh : activeRoom.mesh)
 		staticMesh.RoomNumber = roomNumber;
 
+    for (auto& edge : activeRoom.Attractors)
+        edge.SetRoomNumber(roomNumber);
+
 	// Update flipped room sectors and statics.
 	for (auto& sector : flippedRoom.Sectors)
 		sector.RoomNumber = activeRoom.flippedRoom;
 
 	for (auto& staticMesh : flippedRoom.mesh)
 		staticMesh.RoomNumber = activeRoom.flippedRoom;
+
+    for (auto& edge : flippedRoom.Attractors)
+        edge.SetRoomNumber(activeRoom.flippedRoom);
 
 	// Swap stopper flags.
 	for (int i = 0; i < activeRoom.Sectors.size(); i++)

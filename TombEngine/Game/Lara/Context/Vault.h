@@ -1,6 +1,8 @@
 #pragma once
 #include "Game/Lara/PlayerContextData.h"
 
+namespace TEN::Collision::Attractor { struct AttractorCollisionData; }
+
 struct CollisionInfo;
 struct ItemInfo;
 
@@ -8,6 +10,8 @@ namespace TEN::Entities::Player
 {
 	struct ClimbContextData;
 	struct WaterTreadStepOutContextData;
+
+    bool TestLedgeDestination(const AttractorCollisionData& attracColl, int radius, int minHeight, int maxHeight, bool testFront, bool testSteepFloor);
 
 	// Vault contexts
 

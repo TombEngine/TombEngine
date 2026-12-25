@@ -343,8 +343,8 @@ void LaraControl(ItemInfo* item, CollisionInfo* coll)
 {
 	auto& player = GetLaraInfo(*item);
 
-	//---------debug
-	HandleAttractorDebug(*item);
+    if (g_Renderer.GetDebugPage() == RendererDebugPage::AttractorStats)
+        HandleAttractorDebug(*item);
 
 	// Alert nearby creatures.
 	if (player.Control.Weapon.HasFired)
@@ -590,6 +590,7 @@ void LaraControl(ItemInfo* item, CollisionInfo* coll)
 	}
 
 	HandlePlayerStatusEffects(*item, player.Control.WaterStatus, water);
+    UpdatePlayerClimbParent(*item);
 
 	auto prevPos = item->Pose.Position;
 

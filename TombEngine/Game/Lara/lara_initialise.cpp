@@ -41,6 +41,9 @@ void BackupLara()
 	if (LaraItem == nullptr || LaraItem->Index == NO_VALUE)
 		return;
 
+    // The level owns the path; neither the player nor the backup may retain it.
+    Lara.Context.Attractor.Detach(*LaraItem);
+
 	PlayerHitPoints = LaraItem->HitPoints;
 	PlayerBackup = Lara;
 	PlayerAnim = LaraItem->Animation;

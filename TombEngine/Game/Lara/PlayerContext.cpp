@@ -26,24 +26,29 @@ namespace TEN::Entities::Player
 {
 	PlayerAttractorData::~PlayerAttractorData()
 	{
-		// TODO: Polymorphism to avoid global.
-		Detach(*LaraItem);
+        if (Attractor != nullptr && LaraItem.Get() != nullptr)
+            Detach(*LaraItem);
 	}
 
 	void PlayerAttractorData::Attach(ItemInfo& playerItem, AttractorObject& attrac, float chainDist,
 		const Vector3& relPosOffset, const EulerAngles& relOrientOffset,
 		const Vector3& relDeltaPos, const EulerAngles& relDeltaOrient)
 	{
-		Detach(playerItem);
+        // Update() may pass references to this parent's offsets. Do not clear them on transfer.
+        if (Attractor != &attrac)
+        {
+            if (Attractor != nullptr)
+                Attractor->DetachItem(playerItem);
 
-		Attractor = &attrac;
+            Attractor = &attrac;
+            Attractor->AttachItem(playerItem);
+        }
+
 		PathDistance = chainDist;
 		RelPosOffset = relPosOffset;
 		RelOrientOffset = relOrientOffset;
 		RelDeltaPos = relDeltaPos;
 		RelDeltaOrient = relDeltaOrient;
-
-		Attractor->AttachItem(playerItem);
 	}
 
 	void PlayerAttractorData::Detach(ItemInfo& playerItem)

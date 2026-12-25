@@ -960,6 +960,8 @@ void LoadDynamicRoomData()
 
 		// Load attractors.
 		int attracCount = ReadInt32();
+        // Partial level reloads reuse rooms. BVH indices start at zero each time.
+        room.Attractors.clear();
 		room.Attractors.reserve(attracCount);
 		for (int j = 0; j < attracCount; j++)
 		{
@@ -974,7 +976,7 @@ void LoadDynamicRoomData()
 				points.push_back(point);
 			}
 
-			room.Attractors.push_back(AttractorObject(type, Vector3::Zero, i, Quaternion::Identity, points));
+            room.Attractors.emplace_back(type, Vector3::Zero, i, Quaternion::Identity, points);
 			attracIds.push_back(j);
 			attracAabbs.push_back(room.Attractors.back().GetAabb());
 		}

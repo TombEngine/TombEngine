@@ -41,6 +41,7 @@ void HandlePlayerWetnessDrips(ItemInfo& item);
 void HandlePlayerDiveBubbles(ItemInfo& item);
 void HandlePlayerAirBubbles(ItemInfo* item);
 void HandlePlayerAttractorParent(ItemInfo& item);
+void UpdatePlayerClimbParent(ItemInfo& item);
 
 void EasePlayerElevation(ItemInfo* item, int relHeight);
 void HandlePlayerElevationChange(ItemInfo* item, CollisionInfo* coll);

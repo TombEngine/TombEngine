@@ -225,7 +225,8 @@ namespace TEN::Entities::Generic
 			corners[0] + offset
 		};
 
-		// Set attractor.
+        // The previous path is no longer valid when the bridge changes scale.
+        _attractor.DetachAllItems();
 		_attractor = AttractorObject(AttractorType::Edge, item.Pose.Position.ToVector3(), item.RoomNumber, item.Pose.Orientation.ToQuaternion(), points);
 	}
 
@@ -252,6 +253,7 @@ namespace TEN::Entities::Generic
 		{
 			_attractor.SetPosition(item.Pose.Position.ToVector3());
 			_attractor.SetOrientation(item.Pose.Orientation.ToQuaternion());
+            _attractor.SetRoomNumber(item.RoomNumber);
 		}
 	}
 

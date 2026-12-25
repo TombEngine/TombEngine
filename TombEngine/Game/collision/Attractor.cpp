@@ -30,25 +30,13 @@ namespace TEN::Collision::Attractor
 		_orientation = orient;
 		_points = points;
 
-		if (_points.size() == 1)
-		{
-			_segmentLengths.push_back(0.0f);
-			_length = 0.0f;
-		}
-		else
-		{
-			for (int i = 0; i < GetSegmentCount(); i++)
-			{
-				const auto& origin = _points[i];
-				const auto& target = _points[i + 1];
+        _segmentEnds.reserve(_points.size());
+        for (unsigned int i = 1; i < _points.size(); i++)
+        {
+            _length += Vector3::Distance(_points[i - 1], _points[i]);
+            _segmentEnds.push_back(_length);
+        }
 
-				float segmentLength = Vector3::Distance(origin, target);
-
-				_segmentLengths.push_back(segmentLength);
-				_length += segmentLength;
-			}
-		}
-		
 		_aabb = Geometry::GetAabb(points);
 	}
 
@@ -83,105 +71,86 @@ namespace TEN::Collision::Attractor
 		return std::max<unsigned int>((int)_points.size() - 1, 1);
 	}
 
-	unsigned int AttractorObject::GetSegmentIDAtPathDistance(float pathDist) const
-	{
-		// Check if single segment exists.
-		if (GetSegmentCount() == 1)
-			return 0;
+    float AttractorObject::GetSegmentStartDistance(unsigned int segmentID) const
+    {
+        if (segmentID == 0)
+            return 0.0f;
 
-		// Normalize distance along path.
-		pathDist = NormalizePathDistance(pathDist);
+        return (segmentID < _segmentEnds.size() ? _segmentEnds[segmentID - 1] : _length);
+    }
 
-		// Check if path distance is on attractor edge.
-		if (pathDist <= 0.0f)
-		{
-			return 0;
-		}
-		else if (pathDist >= _length)
-		{
-			return (GetSegmentCount() - 1);
-		}
+    float AttractorObject::GetSegmentLength(unsigned int segmentID) const
+    {
+        if (segmentID >= _segmentEnds.size())
+            return 0.0f;
 
-		// Find segment at distance along path.
-		float pathDistTraveled = 0.0f;
-		for (int i = 0; i < GetSegmentCount(); i++)
-		{
-			// Accumulate distance traveled along path.
-			pathDistTraveled += _segmentLengths[i];
+        return _segmentEnds[segmentID] - GetSegmentStartDistance(segmentID);
+    }
 
-			// Check for found segment.
-			if (pathDistTraveled >= pathDist)
-				return i;
-		}
+    unsigned int AttractorObject::GetSegmentIDAtPathDistance(float pathDist) const
+    {
+        if (GetSegmentCount() == 1)
+            return 0;
 
-		// Use end segment ID as fallback.
-		return (GetSegmentCount() - 1);
-	}
+        pathDist = NormalizePathDistance(pathDist);
+        if (pathDist >= _length)
+            return GetSegmentCount() - 1;
 
-	Vector3 AttractorObject::GetIntersectionAtPathDistance(float pathDist) const
-	{
-		auto transformMatrix = GetTransformMatrix();
+        auto segment = std::lower_bound(_segmentEnds.begin(), _segmentEnds.end(), pathDist);
+        return (unsigned int)(segment - _segmentEnds.begin());
+    }
 
-		// Check if single point exists.
-		if (_points.size() == 1)
-			return Vector3::Transform(_points.front(), transformMatrix);
+    Vector3 AttractorObject::GetIntersectionAtPathDistance(float pathDist) const
+    {
+        pathDist = NormalizePathDistance(pathDist);
+        auto segmentID = GetSegmentIDAtPathDistance(pathDist);
+        float length = GetSegmentLength(segmentID);
+        if (length <= 0.0f)
+            return Vector3::Transform(_points[segmentID], GetTransformMatrix());
 
-		// Normalize distance along path.
-		pathDist = NormalizePathDistance(pathDist);
-
-		// Check if line distance is outside attractor.
-		if (pathDist <= 0.0f)
-		{
-			return Vector3::Transform(_points.front(), transformMatrix);
-		}
-		else if (pathDist >= _length)
-		{
-			return Vector3::Transform(_points.back(), transformMatrix);
-		}
-
-		// Find intersection at distance along path.
-		float pathDistTraveled = 0.0f;
-		for (int i = 0; i < GetSegmentCount(); i++)
-		{
-			float segmentLength = _segmentLengths[i];
-			float remainingPathDist = pathDist - pathDistTraveled;
-
-			// Found segment of distance along path; return intersection.
-			if (remainingPathDist <= segmentLength)
-			{
-				// Get segment points.
-				const auto& origin = _points[i];
-				const auto& target = _points[i + 1];
-
-				float alpha = remainingPathDist / segmentLength;
-				return Vector3::Transform(Vector3::Lerp(origin, target, alpha), transformMatrix);
-			}
-
-			// Accumulate distance traveled along path.
-			pathDistTraveled += segmentLength;
-		}
-
-		// Return end point.
-		return Vector3::Transform(_points.back(), transformMatrix);
-	}
+        float alpha = (pathDist - GetSegmentStartDistance(segmentID)) / length;
+        auto point = Vector3::Lerp(_points[segmentID], _points[segmentID + 1], alpha);
+        return Vector3::Transform(point, GetTransformMatrix());
+    }
 
 	AttractorCollisionData AttractorObject::GetCollision(float pathDist, short headingAngle,
 														 const Vector3& axis)
 	{
 		constexpr auto SPHERE_RADIUS = 1.0f;
 
-		auto intersect = GetIntersectionAtPathDistance(pathDist);
-		unsigned int segmentID = GetSegmentIDAtPathDistance(pathDist);
+        pathDist = NormalizePathDistance(pathDist);
+        auto intersect = GetIntersectionAtPathDistance(pathDist);
+        auto segmentID = GetSegmentIDAtPathDistance(pathDist);
+        auto contact = GetCollision(intersect, SPHERE_RADIUS, headingAngle, segmentID, axis);
+        TENAssert(contact.has_value(), "AttractorObject::GetCollision(): Path overload failed.");
 
-		auto attracColl = GetCollision(intersect, SPHERE_RADIUS, headingAngle, segmentID, axis);
-		TENAssert(attracColl.has_value(), "AttractorObject::GetCollision(): Path overload failed.");
-		return *attracColl;
+        // At a shared vertex keep the face the player approached, including when moving left.
+        if (segmentID + 1 < GetSegmentCount() && pathDist == _segmentEnds[segmentID])
+        {
+            auto next = segmentID + 1;
+            while (next < GetSegmentCount() && GetSegmentLength(next) == 0.0f)
+                next++;
+
+            if (next < GetSegmentCount())
+            {
+                auto other = GetCollision(intersect, SPHERE_RADIUS, headingAngle, next, axis);
+                if (other && (GetSegmentLength(segmentID) == 0.0f ||
+                    abs(Geometry::GetShortestAngle(headingAngle, other->HeadingAngle)) <
+                    abs(Geometry::GetShortestAngle(headingAngle, contact->HeadingAngle))))
+                {
+                    contact = other;
+                }
+            }
+        }
+
+        contact->PathDistance = pathDist;
+        return *contact;
 	}
 
 	std::optional<AttractorCollisionData> AttractorObject::GetCollision(const Vector3& pos, float radius, short headingAngle, unsigned int segmentID,
 																		const Vector3& axis)
 	{
-		constexpr auto HEADING_ANGLE_OFFSET = ANGLE(-90.0);
+        constexpr auto HEADING_ANGLE_OFFSET = ANGLE(-90.0f);
 
 		// Handle out-of-bounds segment ID.
 		if (segmentID >= GetSegmentCount())
@@ -190,58 +159,34 @@ namespace TEN::Collision::Attractor
 			segmentID = 0;
 		}
 
-		auto transformMatrix = GetTransformMatrix();
-		auto localSphere = BoundingSphere(Vector3::Transform(pos, transformMatrix.Invert()), radius);
-		bool isPath = (_points.size() > 1);
+        // Room points are already in world space; bridge points follow the item transform.
+        auto transform = GetTransformMatrix();
+        auto start = Vector3::Transform(_points[segmentID], transform);
+        auto end = _points.size() > 1 ? Vector3::Transform(_points[segmentID + 1], transform) : start;
+        auto nearest = Geometry::GetClosestPointOnLine(pos, start, end);
+        if (Vector3::DistanceSquared(pos, nearest) > SQUARE(radius))
+            return std::nullopt;
 
-		// Test sphere-segment intersection.
-		float intersectDist = isPath ? Geometry::GetDistanceToLine(localSphere.Center, _points[segmentID], _points[segmentID + 1]) :
-									   Vector3::Distance(localSphere.Center, _points[segmentID]);
-		if (intersectDist > localSphere.Radius)
-			return std::nullopt;
+        // An edge parallel to the projection axis has no unique plan-view intersection.
+        auto intersect = (end - start).Cross(axis).LengthSquared() > EPSILON ?
+            Geometry::GetClosestPointOnLinePerp(pos, start, end, axis) : nearest;
+        auto refOrient = EulerAngles(0, headingAngle, 0);
+        auto segmentOrient = start != end ? Geometry::GetOrientToPoint(start, end) : refOrient;
 
-		// Calculate intersection.
-		auto intersect = isPath ? Geometry::GetClosestPointOnLinePerp(localSphere.Center, _points[segmentID], _points[segmentID + 1], axis) :
-								  _points[segmentID];
-
-		// Define intersection room number.
-		auto dir = intersect - _position;
-		dir.Normalize();
-		float dist = Vector3::Distance(_position, intersect);
-		int roomNumber = GetPointCollision(_position, _roomNumber, dir, dist).GetRoomNumber();
-
-		// Calculate path distance.
-		float pathDist = 0.0f;
-		if (isPath)
-		{
-			// Accumulate distance traveled along path toward intersection.
-			for (unsigned int i = 0; i < segmentID; i++)
-				pathDist += _segmentLengths[i];
-
-			// Accumulate final distance traveled along path toward intersection.
-			pathDist += Vector3::Distance(_points[segmentID], intersect);
-		}
-
-		// TODO: Hardcoded to Y+, which is the expected case. Could also consider gravity axis in the future.
-		auto refOrient = EulerAngles(0, headingAngle - EulerAngles(_orientation).y, 0);
-		auto segmentOrient = isPath ?
-			Geometry::GetOrientToPoint(_points[segmentID], _points[segmentID + 1]) + EulerAngles(0, EulerAngles(_orientation).y, 0) :
-			refOrient;
-
-		// Create attractor collision.
-		auto attracColl = AttractorCollisionData{};
-		attracColl.Attractor = this;
-		attracColl.Intersection = Vector3::Transform(intersect, transformMatrix);
-		attracColl.RoomNumber = roomNumber;
-		attracColl.Distance2D = Vector2::Distance(Vector2(localSphere.Center.x, localSphere.Center.z), Vector2(intersect.x, intersect.z));
-		attracColl.Distance3D = Vector3::Distance(localSphere.Center, intersect);
-		attracColl.PathDistance = pathDist;
-		attracColl.SegmentID = segmentID;
-		attracColl.HeadingAngle = segmentOrient.y + HEADING_ANGLE_OFFSET;
-		attracColl.SlopeAngle = abs(segmentOrient.x);
-		attracColl.IsInFront = Geometry::IsPointInFront(localSphere.Center, intersect, refOrient);
-		attracColl.IsFacingFront = Geometry::IsPointOnLeft(localSphere.Center, _points[segmentID], refOrient);
-		return attracColl;
+        auto attracColl = AttractorCollisionData{};
+        attracColl.Attractor = this;
+        attracColl.Intersection = intersect;
+        attracColl.RoomNumber = GetPointCollision(intersect, _roomNumber).GetRoomNumber();
+        attracColl.Distance2D = Vector2::Distance(Vector2(pos.x, pos.z), Vector2(intersect.x, intersect.z));
+        attracColl.Distance3D = Vector3::Distance(pos, intersect);
+        attracColl.PathDistance = GetSegmentStartDistance(segmentID) +
+            std::min(Vector3::Distance(start, intersect), GetSegmentLength(segmentID));
+        attracColl.SegmentID = segmentID;
+        attracColl.HeadingAngle = segmentOrient.y + HEADING_ANGLE_OFFSET;
+        attracColl.SlopeAngle = abs(segmentOrient.x);
+        attracColl.IsInFront = Geometry::IsPointInFront(pos, intersect, refOrient);
+        attracColl.IsFacingFront = Geometry::IsPointOnLeft(pos, start, refOrient);
+        return attracColl;
 	}
 
 	void AttractorObject::SetPosition(const Vector3& pos)
@@ -273,8 +218,7 @@ namespace TEN::Collision::Attractor
 	{
 		constexpr auto DIST_THRESHOLD = 1.0f;
 
-		// Loop not possible if ingle segment exists;.
-		if (GetSegmentCount() == 1)
+        if (GetSegmentCount() == 1 || _length <= 0.0f)
 			return false;
 
 		// Test if start and end points occupy same approximate position.
@@ -301,21 +245,22 @@ namespace TEN::Collision::Attractor
 
 	void AttractorObject::DetachAllItems()
 	{
-		// TODO: Crashes trying to loop?
+        // Detach() removes the item from this set, so consume each entry before calling it.
+        while (!_itemNumbers.empty())
+        {
+            int itemNumber = *_itemNumbers.begin();
+            _itemNumbers.erase(_itemNumbers.begin());
+            if (itemNumber < 0 || itemNumber >= (int)g_Level.Items.size())
+                continue;
 
-		for (int itemNumber : _itemNumbers)
-		{
-			auto& item = g_Level.Items[itemNumber];
-			if (item.IsLara())
-			{
-				auto& player = GetLaraInfo(item);
+            auto& item = g_Level.Items[itemNumber];
+            if (!item.IsLara())
+                continue;
 
-				if (player.Context.Attractor.Attractor != nullptr)
-					player.Context.Attractor.Detach(item);
-			}
-		}
-
-		_itemNumbers.clear();
+            auto& parent = GetLaraInfo(item).Context.Attractor;
+            if (parent.Attractor == this)
+                parent.Detach(item);
+        }
 	}
 
 	void AttractorObject::DrawDebug(unsigned int segmentID) const
@@ -381,8 +326,6 @@ namespace TEN::Collision::Attractor
 			const auto& origin = Vector3::Transform(_points[segmentID], transformMatrix);
 			const auto& target = Vector3::Transform(_points[segmentID + 1], transformMatrix);
 
-			DrawDebugLine(origin, LaraItem->Pose.Position.ToVector3(), Color());
-
 			// Draw main line.
 			DrawDebugLine(origin, target, COLOR_YELLOW_OPAQUE, RendererDebugPage::AttractorStats);
 
@@ -435,8 +378,11 @@ namespace TEN::Collision::Attractor
 		if (pathDist >= 0.0f && pathDist <= _length)
 			return pathDist;
 
-		// Wrap or clamp distance along path.
-		return (IsLoop() ? fmod(pathDist + _length, _length) : std::clamp(pathDist, 0.0f, _length));
+        if (!IsLoop())
+            return std::clamp(pathDist, 0.0f, _length);
+
+        float wrapped = std::fmod(pathDist, _length);
+        return (wrapped < 0.0f ? wrapped + _length : wrapped);
 	}
 
 	Matrix AttractorObject::GetTransformMatrix() const
@@ -448,34 +394,23 @@ namespace TEN::Collision::Attractor
 
 	static std::vector<AttractorObject*> GetBoundedAttractors(const BoundingSphere& sphere, int roomNumber)
 	{
-		// Debug.
-		auto getDebugAttractors = []()
-		{
-			auto& player = GetLaraInfo(*LaraItem);
+        auto boundedAttracs = std::vector<AttractorObject*>{};
 
-			auto attracs = std::vector<AttractorObject*>{};
-			attracs.push_back(&*player.Context.DebugAttracs.Attrac0);
-			attracs.push_back(&*player.Context.DebugAttracs.Attrac1);
-			attracs.push_back(&*player.Context.DebugAttracs.Attrac2);
+        if (g_Renderer.GetDebugPage() == RendererDebugPage::AttractorStats && LaraItem != nullptr)
+        {
+            auto& debug = GetLaraInfo(*LaraItem).Context.DebugAttracs;
+            for (auto* attrac : { &debug.Attrac0, &debug.Attrac1, &debug.Attrac2 })
+            {
+                if (attrac->has_value() && (*attrac)->Intersects(sphere))
+                    boundedAttracs.push_back(&attrac->value());
+            }
 
-			for (auto& attrac : player.Context.DebugAttracs.Attracs)
-				attracs.push_back(&attrac);
-
-			return attracs;
-		};
-
-		DrawDebugSphere(sphere.Center, sphere.Radius, Vector4::One, RendererDebugPage::AttractorStats);
-
-		auto boundedAttracs = std::vector<AttractorObject*>{};
-
-		// TEMP
-		// Collect debug attractors.
-		auto debugAttracs = getDebugAttractors();
-		for (auto* attrac : debugAttracs)
-		{
-			if (attrac->Intersects(sphere))
-				boundedAttracs.push_back(attrac);
-		}
+            for (auto& attrac : debug.Attracs)
+            {
+                if (attrac.Intersects(sphere))
+                    boundedAttracs.push_back(&attrac);
+            }
+        }
 
 		// 1) Collect bounded room attractors.
 		auto& room = g_Level.Rooms[roomNumber];
@@ -501,13 +436,6 @@ namespace TEN::Collision::Attractor
 		auto sectors = GetNeighborSectors((Vector3)sphere.Center, roomNumber, sectorSearchDepth);
 		for (const auto* sector : sectors)
 		{
-			// TODO: Check, not working. Would optimise this check a little.
-			// Test if sphere intersects sector.
-			//if (!sphere.Intersects(sector->Box))
-			//	continue;
-
-			PrintDebugMessage("%d", (int)sector->BridgeItemNumbers.size());
-
 			// Run through bridges in sector.
 			for (int bridgeItemNumber : sector->BridgeItemNumbers)
 			{
@@ -546,7 +474,10 @@ namespace TEN::Collision::Attractor
 			// Collide every segment.
 			for (int i = 0; i < attrac->GetSegmentCount(); i++)
 			{
-				auto attracColl = attrac->GetCollision(pos, radius, headingAngle, i);
+                if (attrac->GetSegmentLength(i) <= 0.0f)
+                    continue;
+
+                auto attracColl = attrac->GetCollision(pos, radius, headingAngle, i, axis);
 				if (attracColl.has_value())
 					attracColls.push_back(std::move(*attracColl));
 			}
@@ -575,12 +506,12 @@ namespace TEN::Collision::Attractor
 															   float forward, float down, float right,
 															   const Vector3& axis)
 	{
-		auto relOffset = Vector3(right, down, forward);
-		auto rotMatrix = AxisAngle(axis, headingAngle).ToRotationMatrix();
-		auto probePos = pos + Vector3::Transform(relOffset, rotMatrix);
-		int probeRoomNumber = GetPointCollision(pos, roomNumber, headingAngle, forward, down, right).GetRoomNumber();
+        auto relOffset = Vector3(right, down, forward);
+        auto rotMatrix = AxisAngle(axis, headingAngle).ToRotationMatrix();
+        auto probePos = pos + Vector3::Transform(relOffset, rotMatrix);
+        int probeRoomNumber = GetPointCollision(pos, roomNumber, headingAngle, forward, down, right, axis).GetRoomNumber();
 
-		return GetAttractorCollisions(probePos, radius, probeRoomNumber, headingAngle);
+        return GetAttractorCollisions(probePos, radius, probeRoomNumber, headingAngle, axis);
 	}
 	
 	void DrawNearbyAttractors(const Vector3& pos, int roomNumber, short headingAngle)

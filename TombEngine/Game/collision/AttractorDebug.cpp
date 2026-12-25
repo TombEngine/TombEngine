@@ -137,12 +137,8 @@ namespace TEN::Collision::Attractor
 	{
 		auto& player = GetLaraInfo(item);
 
-		static bool hasAttracInit = false;
-		if (!hasAttracInit)
-		{
-			InitAttractors(item);
-			hasAttracInit = true;
-		}
+        if (!player.Context.DebugAttracs.Attrac0)
+            InitAttractors(item);
 
 		SetDebugAttractors(item);
 	}

@@ -52,7 +52,7 @@ namespace TEN::Collision::Attractor
 		Quaternion    _orientation = Quaternion::Identity;
 
 		std::vector<Vector3> _points         = {};
-		std::vector<float>   _segmentLengths = {};
+        std::vector<float>   _segmentEnds = {};
 		float                _length         = 0.0f;
 		BoundingBox          _aabb           = BoundingBox();
 
@@ -76,6 +76,8 @@ namespace TEN::Collision::Attractor
 		const BoundingBox& GetAabb() const;
 
 		unsigned int GetSegmentCount() const;
+        float        GetSegmentStartDistance(unsigned int segmentID) const;
+        float        GetSegmentLength(unsigned int segmentID) const;
 		unsigned int GetSegmentIDAtPathDistance(float pathDist) const;
 		Vector3      GetIntersectionAtPathDistance(float pathDist) const;
 

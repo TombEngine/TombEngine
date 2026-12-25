@@ -174,10 +174,10 @@ namespace TEN::Entities::Player
 		PlayerBehaviorStateRoutines[LS_UNKNOWN_5] = std::pair(lara_as_null, lara_void_func);
 		PlayerBehaviorStateRoutines[LS_PICKUP_FROM_CHEST] = std::pair(lara_as_null, lara_void_func);
 		PlayerBehaviorStateRoutines[LS_WALL_CLIMB_TO_CROUCH] = std::pair(lara_as_null, lara_void_func);
-		PlayerBehaviorStateRoutines[LS_SHIMMY_45_OUTER_LEFT] = std::pair(lara_as_null, lara_void_func);
-		PlayerBehaviorStateRoutines[LS_SHIMMY_45_OUTER_RIGHT] = std::pair(lara_as_null, lara_void_func);
-		PlayerBehaviorStateRoutines[LS_SHIMMY_45_INNER_LEFT] = std::pair(lara_as_null, lara_void_func);
-		PlayerBehaviorStateRoutines[LS_SHIMMY_45_INNER_RIGHT] = std::pair(lara_as_null, lara_void_func);
+        PlayerBehaviorStateRoutines[LS_SHIMMY_45_OUTER_LEFT] = std::pair(lara_as_shimmy_corner, lara_void_func);
+        PlayerBehaviorStateRoutines[LS_SHIMMY_45_OUTER_RIGHT] = std::pair(lara_as_shimmy_corner, lara_void_func);
+        PlayerBehaviorStateRoutines[LS_SHIMMY_45_INNER_LEFT] = std::pair(lara_as_shimmy_corner, lara_void_func);
+        PlayerBehaviorStateRoutines[LS_SHIMMY_45_INNER_RIGHT] = std::pair(lara_as_shimmy_corner, lara_void_func);
 		PlayerBehaviorStateRoutines[LS_SLOPE_CLIMB_IDLE] = std::pair(lara_as_slopeclimb, lara_col_slopeclimb);
 		PlayerBehaviorStateRoutines[LS_SLOPE_CLIMB_UP] = std::pair(lara_as_slopeclimbup, lara_default_col);
 		PlayerBehaviorStateRoutines[LS_SLOPE_CLIMB_DOWN] = std::pair(lara_as_slopeclimbdown, lara_default_col);

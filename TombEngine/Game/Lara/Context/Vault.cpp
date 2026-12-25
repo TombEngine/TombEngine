@@ -24,12 +24,49 @@ using namespace TEN::Input;
 
 namespace TEN::Entities::Player
 {
+    constexpr auto REL_SURFACE_HEIGHT_THRESHOLD = CLICK(0.5f);
+
+    bool TestLedgeDestination(const AttractorCollisionData& attracColl, int radius, int minHeight, int maxHeight, bool testFront, bool testSteepFloor)
+    {
+        // Probe above the lip so a supporting bridge is treated as a floor.
+        auto center = GetPointCollision(attracColl.Intersection, attracColl.RoomNumber, attracColl.HeadingAngle,
+                                        testFront ? radius : -radius, -CLICK(1));
+        if (center.IsWall() || (testSteepFloor && center.IsSteepFloor()))
+            return false;
+
+        int floor = center.GetFloorHeight();
+        float floorOffset = floor - attracColl.Intersection.y;
+        if (testFront && abs(floorOffset) > REL_SURFACE_HEIGHT_THRESHOLD)
+            return false;
+
+        // All three probes must share the same open vertical interval.
+        int highestFloor = floor;
+        int lowestCeiling = center.GetCeilingHeight();
+        for (int right : { -radius, radius })
+        {
+            auto side = GetPointCollision(center.GetPosition(), center.GetRoomNumber(), attracColl.HeadingAngle, 0.0f, 0.0f, right);
+            if (side.IsWall() || abs(side.GetFloorHeight() - floor) > REL_SURFACE_HEIGHT_THRESHOLD ||
+                (testSteepFloor && side.IsSteepFloor()))
+            {
+                return false;
+            }
+
+            highestFloor = std::min(highestFloor, side.GetFloorHeight());
+            lowestCeiling = std::max(lowestCeiling, side.GetCeilingHeight());
+        }
+
+        int clearance = highestFloor - lowestCeiling;
+        if (clearance <= minHeight || clearance > maxHeight)
+            return false;
+
+        return !TestForObjectOnLedge(attracColl, radius, minHeight, testFront, floorOffset);
+    }
+
 	static std::optional<AttractorCollisionData> GetEdgeVaultClimbAttractorCollision(const ItemInfo& item, const CollisionInfo& coll,
 																					 const EdgeVaultClimbSetupData& setup,
 																					 const std::vector<AttractorCollisionData>& attracColls)
 	{
 		constexpr auto SWAMP_DEPTH_MAX				= -CLICK(3);
-		constexpr auto REL_SURFACE_HEIGHT_THRESHOLD = CLICK(0.5f);
 
 		// HACK: Offset required for proper bridge surface height detection. Floordata should be revised for proper handling.
 		constexpr auto PROBE_POINT_OFFSET = Vector3(0.0f, -CLICK(1), 0.0f);
@@ -72,13 +109,10 @@ namespace TEN::Entities::Player
 				continue;
 			}
 
-			// TODO: Point collision probing may traverse rooms incorrectly when attractors cross rooms.
-			// Solution is to probe from player's position and room. Combine player/intersect RelDeltaPos and RelPosOffset.
-
 			// Get point collision at edge.
 			auto pointCollCenter = GetPointCollision(
 				Vector3i(attracColl.Intersection.x, attracColl.Intersection.y - 1, attracColl.Intersection.z),
-				attracColl.Attractor->GetRoomNumber(),
+                attracColl.RoomNumber,
 				attracColl.HeadingAngle, -coll.Setup.Radius, PROBE_POINT_OFFSET.y);
 
 			// TODO: Rotating platforms don't exist yet, so this is hypothetical.
@@ -88,7 +122,7 @@ namespace TEN::Entities::Player
 
 			// Get point collision behind edge.
 			auto pointCollBack = GetPointCollision(
-				attracColl.Intersection, attracColl.Attractor->GetRoomNumber(),
+                attracColl.Intersection, attracColl.RoomNumber,
 				attracColl.HeadingAngle, -coll.Setup.Radius, PROBE_POINT_OFFSET.y);
 
 			bool isTreadingWater = (player.Control.WaterStatus == WaterStatus::TreadWater);
@@ -116,55 +150,14 @@ namespace TEN::Entities::Player
 			if (GetPointCollision(item).GetFloorBridgeItemNumber() != pointCollBack.GetFloorBridgeItemNumber())
 				continue;
 
-			// Get point collision in front of edge.
-			auto pointCollFront = GetPointCollision(
-				attracColl.Intersection, attracColl.Attractor->GetRoomNumber(),
-				attracColl.HeadingAngle, coll.Setup.Radius, PROBE_POINT_OFFSET.y);
+            // 2.10) Check the destination footprint.
+            if (setup.TestDestSpace && !TestLedgeDestination(attracColl, coll.Setup.Radius, setup.DestFloorToCeilHeightMin,
+                                                              setup.DestFloorToCeilHeightMax, setup.TestEdgeFront, setup.TestDestSteepFloor))
+            {
+                continue;
+            }
 
-			// Test destination space (if applicable).
-			if (setup.TestDestSpace)
-			{
-				// TODO: Doesn't detect walls properly.
-
-				// Get point collisions at destination.
-				auto& destPointCollCenter = setup.TestEdgeFront ? pointCollFront : pointCollBack;
-				auto destPointCollLeft = GetPointCollision(destPointCollCenter.GetPosition(), destPointCollCenter.GetRoomNumber(), attracColl.HeadingAngle, 0.0f, 0.0f, -coll.Setup.Radius);
-				auto destPointCollRight = GetPointCollision(destPointCollCenter.GetPosition(), destPointCollCenter.GetRoomNumber(), attracColl.HeadingAngle, 0.0f, 0.0f, coll.Setup.Radius);
-
-				// Calculate destination floor-to-ceiling heights.
-				int destFloorToCeilHeightCenter = abs(destPointCollCenter.GetCeilingHeight() - destPointCollCenter.GetFloorHeight());
-				int destFloorToCeilHeightLeft = abs(destPointCollLeft.GetCeilingHeight() - destPointCollLeft.GetFloorHeight());
-				int destFloorToCeilHeightRight = abs(destPointCollRight.GetCeilingHeight() - destPointCollRight.GetFloorHeight());
-
-				// 2.10) Test destination floor-to-ceiling heights.
-				if (destFloorToCeilHeightCenter <= setup.DestFloorToCeilHeightMin || destFloorToCeilHeightCenter > setup.DestFloorToCeilHeightMax ||
-					destFloorToCeilHeightLeft <= setup.DestFloorToCeilHeightMin || destFloorToCeilHeightLeft > setup.DestFloorToCeilHeightMax ||
-					destFloorToCeilHeightRight <= setup.DestFloorToCeilHeightMin || destFloorToCeilHeightRight > setup.DestFloorToCeilHeightMax)
-				{
-					continue;
-				}
-
-				// 2.11) Test destination floor-to-edge height if approaching from front.
-				if (setup.TestEdgeFront)
-				{
-					int destFloorToEdgeHeight = abs(attracColl.Intersection.y - destPointCollCenter.GetFloorHeight());
-					if (destFloorToEdgeHeight > REL_SURFACE_HEIGHT_THRESHOLD)
-						continue;
-				}
-
-				// 2.12) Test for object obstruction.
-				if (TestForObjectOnLedge(attracColl, coll.Setup.Radius, (setup.DestFloorToCeilHeightMin - CLICK(1)) * -sign, setup.TestEdgeFront))
-					continue;
-			}
-
-			// 2.13) Test for steep floor at destination (if applicable).
-			if (setup.TestDestSteepFloor)
-			{
-				if (setup.TestEdgeFront ? pointCollFront.IsSteepFloor() : pointCollBack.IsSteepFloor())
-					continue;
-			}
-
-			// 2.14) Track highest or return lowest attractor collision.
+            // 2.11) Track highest or return lowest attractor collision.
 			if (setup.FindHighest)
 			{
 				if (highestAttracColl == nullptr)
@@ -939,7 +932,7 @@ namespace TEN::Entities::Player
 			true,							   // Test ledge heights.
 			true							   // Test ledge steep floor.
 		};
-		//constexpr auto VERTICAL_OFFSET = CLICK(1);
+        constexpr auto VERTICAL_OFFSET = CLICK(1);
 
 		// Crouch action held and extended crawl moveset enabled; return nullopt.
 		if (IsHeld(In::Crouch) && g_GameFlow->GetSettings()->Animations.CrawlExtended)
@@ -952,7 +945,7 @@ namespace TEN::Entities::Player
 			auto context = ClimbContextData{};
 			context.Attractor = attracColl->Attractor;
 			context.PathDistance = attracColl->PathDistance;
-			context.RelPosOffset = Vector3(0.0f, 0.0f, 0.0f);// -coll.Setup.Radius);
+            context.RelPosOffset = Vector3(0.0f, VERTICAL_OFFSET, -coll.Setup.Radius);
 			context.RelOrientOffset = EulerAngles::Identity;
 			context.TargetStateID = LS_TREAD_WATER_VAULT_1_STEP_UP_TO_STAND;
 			context.AlignType = ClimbContextAlignType::AttractorParent;
