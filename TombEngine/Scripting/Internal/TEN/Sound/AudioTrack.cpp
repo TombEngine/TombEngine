@@ -18,7 +18,7 @@ independent of the engine's built-in music and ambience, so they can be played,
 crossfaded, paused, and stopped individually. A track's playback behaviour is
 governed by its @{Sound.SoundTrackType}.
 
-Tracks also raise the AUDIO_TRACK_START and AUDIO_TRACK_FINISH callbacks
+Tracks also raise the AUDIO_TRACK_START and AUDIO_TRACK_STOP callbacks
 (see @{Logic.CallbackPoint}) when they start and stop. To check whether a
 track is currently playing, use `AudioTrack:IsPlaying`.
 
@@ -325,7 +325,7 @@ namespace TEN::Scripting::Sound
             // @usage
             // quiet:Stop()
             // quiet:Stop(Time({ 0, 0, 5 }))
-            ScriptReserved_AudioTrackStop, &AudioTrack::Stop,
+            ScriptReserved_AudioTrackStopTrack, &AudioTrack::Stop,
 
             /// Pause this track.
             // @function AudioTrack:Pause

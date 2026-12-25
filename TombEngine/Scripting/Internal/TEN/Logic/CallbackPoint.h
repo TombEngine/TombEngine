@@ -54,7 +54,7 @@ namespace TEN::Scripting
 		PreFreeze,
 		PostFreeze,
 		AudioTrackStart,
-		AudioTrackFinish,
+		AudioTrackStop,
 
 		Count
 	};
@@ -163,8 +163,8 @@ namespace TEN::Scripting
 		{ ScriptReserved_AudioTrackStart, CallbackPoint::AudioTrackStart },
 
 		/// Will be called once when a user-created audio track stops playing, whether it ended naturally or was stopped manually.
-		// @mem AUDIO_TRACK_FINISH
-		{ ScriptReserved_AudioTrackFinish, CallbackPoint::AudioTrackFinish },
+		// @mem AUDIO_TRACK_STOP
+		{ ScriptReserved_AudioTrackStop, CallbackPoint::AudioTrackStop },
 
 		// COMPATIBILITY
 		{ "POSTSTART", CallbackPoint::PostStart },

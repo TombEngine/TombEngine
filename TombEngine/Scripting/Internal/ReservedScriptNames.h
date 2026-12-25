@@ -97,7 +97,7 @@ static constexpr char ScriptReserved_PostVehicleLeave[]	= "POST_VEHICLE_LEAVE";
 static constexpr char ScriptReserved_PreFreeze[]		= "PRE_FREEZE";
 static constexpr char ScriptReserved_PostFreeze[]		= "POST_FREEZE";
 static constexpr char ScriptReserved_AudioTrackStart[]	= "AUDIO_TRACK_START";
-static constexpr char ScriptReserved_AudioTrackFinish[]	= "AUDIO_TRACK_FINISH";
+static constexpr char ScriptReserved_AudioTrackStop[]	= "AUDIO_TRACK_STOP";
 
 // Built-in LevelFuncs
 static constexpr char ScriptReserved_OnStart[]			= "OnStart";
@@ -374,16 +374,6 @@ static constexpr char ScriptReserved_IsNameInUse[]					= "IsNameInUse";
 static constexpr char ScriptReserved_ShowString[]					= "ShowString";
 static constexpr char ScriptReserved_HideString[]					= "HideString";
 static constexpr char ScriptReserved_IsStringDisplaying[]			= "IsStringDisplaying";
-static constexpr char ScriptReserved_SetAmbientTrack[]				= "SetAmbientTrack";
-static constexpr char ScriptReserved_PlayAudioTrack[]				= "PlayAudioTrack";
-static constexpr char ScriptReserved_StopAudioTrack[]				= "StopAudioTrack";
-static constexpr char ScriptReserved_StopAudioTracks[]				= "StopAudioTracks";
-static constexpr char ScriptReserved_GetAudioTrackLoudness[]		= "GetAudioTrackLoudness";
-static constexpr char ScriptReserved_GetCurrentSubtitle[]			= "GetCurrentSubtitle";
-static constexpr char ScriptReserved_PlaySound[]					= "PlaySound";
-static constexpr char ScriptReserved_StopSound[]					= "StopSound";
-static constexpr char ScriptReserved_IsSoundPlaying[]				= "IsSoundPlaying";
-static constexpr char ScriptReserved_IsAudioTrackPlaying[]			= "IsAudioTrackPlaying";
 static constexpr char ScriptReserved_GiveInvItem[]					= "GiveItem";
 static constexpr char ScriptReserved_TakeInvItem[]					= "TakeItem";
 static constexpr char ScriptReserved_GetInvItemCount[]				= "GetItemCount";
@@ -574,9 +564,19 @@ static constexpr char ScriptReserved_External[]		            = "External";
 
 //AudioTracks
 static constexpr char ScriptReserved_SoundTrackType[]			        = "SoundTrackType";
+static constexpr char ScriptReserved_SetAmbientTrack[]				    = "SetAmbientTrack";
+static constexpr char ScriptReserved_PlayAudioTrack[]				    = "PlayAudioTrack";
+static constexpr char ScriptReserved_StopAudioTrack[]				    = "StopAudioTrack";
+static constexpr char ScriptReserved_StopAudioTracks[]				    = "StopAudioTracks";
+static constexpr char ScriptReserved_GetAudioTrackLoudness[]		    = "GetAudioTrackLoudness";
+static constexpr char ScriptReserved_GetCurrentSubtitle[]			    = "GetCurrentSubtitle";
+static constexpr char ScriptReserved_PlaySound[]					    = "PlaySound";
+static constexpr char ScriptReserved_StopSound[]					    = "StopSound";
+static constexpr char ScriptReserved_IsSoundPlaying[]				    = "IsSoundPlaying";
+static constexpr char ScriptReserved_IsAudioTrackPlaying[]			    = "IsAudioTrackPlaying";
 static constexpr char ScriptReserved_AudioTrack[]			        	= "AudioTrack";
 static constexpr char ScriptReserved_AudioTrackPlay[]		        	= "Play";
-static constexpr char ScriptReserved_AudioTrackStop[]		        	= "Stop";
+static constexpr char ScriptReserved_AudioTrackStopTrack[]	        	= "Stop";
 static constexpr char ScriptReserved_AudioTrackPause[]		            = "Pause";
 static constexpr char ScriptReserved_AudioTrackResume[]		            = "Resume";
 static constexpr char ScriptReserved_AudioTrackClear[]		            = "Clear";
