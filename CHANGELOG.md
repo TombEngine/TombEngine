@@ -8,8 +8,8 @@ TombEngine releases are located in this repository (alongside with Tomb Editor):
 ### New features
 
 * Added a parenting system for moveables that allows to parent a moveable to another.
-* Added parenting for LADDER, LADDER_DOUBLE_SIDED, HORIZONTAL_BAR and POLEROPE objects.
-* Added LADDER and LADDER_DOUBLE_SIDED objects.
+* Added LADDER_ONE_SIDED and LADDER_DOUBLE_SIDED objects.
+* Added parenting for LADDER_ONE_SIDED, LADDER_DOUBLE_SIDED, HORIZONTAL_BAR and POLEROPE objects.
 * Added I-III Modern control mode, selectable in the Gameplay options menu:
   * Camera-relative player movement on land, in water and in fly mode in I-III Modern control mode.
   * Orbit camera with mouse look, camera collision and vertical axis inversion option, reset behind the player with Look input action in I-III Modern control mode.
@@ -51,14 +51,17 @@ TombEngine releases are located in this repository (alongside with Tomb Editor):
 ### Lua API changes
 
 * Added `Flow.SetControlMode` and `Flow.GetControlMode` functions, `Flow.ControlMode` constants, and `controlMode` fields in `Flow.Level` and `Flow.Settings.Input` to set Classic or I-III Modern control mode from scripts.
-* Added `translateModernToTankControlsForScripts` field in `Flow.Settings.Input` to make input read by scripts follow what the player is doing in I-III Modern control mode.
+* Added `Flow.Settings.Input.translateModernToTankControlsForScripts` field to make input read by scripts follow what the player is doing in modern controls mode.
 * Added `Moveable:Attach`, `Moveable:Detach`, `Moveable:IsAttached` and `Moveable:GetParent` to manage parenting via scripting.
-* Added optional `basisType` argument and `Objects.InteractionBasisType` enum to allow setting interaction type in `Lara:Interact`.
+* Added `Sound.AudioTrack` class to manage multiple custom music tracks with dynamic volume control.
+* Added optional `type` argument and `Objects.InteractionType` enum to allow setting interaction type in `Lara:Interact`.
+* Added wireframe visual for photo mode light.
 * Fixed `Moveable:GetJointRotation` returning incorrect values.
 * Fixed `Collision.Ray` returning false intersections for objects with zero-sized bounding boxes.
 * Fixed `Objects.IsNameInUse` still reporting names of moveables destroyed before loading a savegame.
 * Fixed a bug caused by repeatedly opening the combine menu in the ring inventory module.
 * Fixed post-process, DOF and camera roll values not being saved in the ring inventory.
+* Renamed Objects.InteractionType to Objects.InteractionIcon for consistency.
 
 ## [Version 2.0.2]
 
@@ -207,7 +210,6 @@ TombEngine releases are located in this repository (alongside with Tomb Editor):
 * Fixed `TURN_SWITCH` not rotating the `OBELISK` correctly.
 
 ### Lua API changes
-
 * Added ring inventory module.
 * Added photo mode module.
 * Added `Effects.ParticleGroup` class for managing particles via lua.

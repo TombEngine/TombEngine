@@ -10,10 +10,10 @@ namespace TEN::Collision::Interaction
 	using InteractionRoutine = std::function<void(ItemInfo& interactor, ItemInfo& interactable)>;
 	using OrientConstraintPair = std::pair<EulerAngles, EulerAngles>;
 
-	enum class InteractionBasisType
+	enum class InteractionType
 	{
 		Latch,
-		Walk
+		Smooth
 	};
 
 	struct InteractionBasis
@@ -32,7 +32,7 @@ namespace TEN::Collision::Interaction
 	};
 
 	bool TestInteraction(const ItemInfo& interactor, const ItemInfo& interactable, const InteractionBasis& basis, std::optional<BoundingOrientedBox> expansionBox = std::nullopt);
-	void SetInteraction(ItemInfo& interactor, ItemInfo& interactable, const InteractionBasis& basis, const InteractionRoutine& routine, InteractionBasisType type, const Vector3i& extraPosOffset = Vector3i::Zero, const EulerAngles& extraOrientOffset = EulerAngles::Identity);
+	void SetInteraction(ItemInfo& interactor, ItemInfo& interactable, const InteractionBasis& basis, const InteractionRoutine& routine, InteractionType type, const Vector3i& extraPosOffset = Vector3i::Zero, const EulerAngles& extraOrientOffset = EulerAngles::Identity);
 
 	Pose GetInteractionTargetPose(const ItemInfo& interactable, const InteractionBasis& basis);
 

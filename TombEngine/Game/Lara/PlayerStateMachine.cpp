@@ -218,13 +218,10 @@ namespace TEN::Entities::Player
 		PlayerBehaviorStateRoutines[LS_LADDER_HANG] = std::pair(lara_as_ladder_hang, lara_col_ladder_hang);
 		PlayerBehaviorStateRoutines[LS_LADDER_HANG_UP] = std::pair(lara_as_null, lara_void_func);
 		PlayerBehaviorStateRoutines[LS_LADDER_HANG_DOWN] = std::pair(lara_as_null, lara_void_func);
-		PlayerBehaviorStateRoutines[182] = std::pair(lara_as_null, lara_void_func);
-		PlayerBehaviorStateRoutines[183] = std::pair(lara_as_null, lara_void_func);
-		PlayerBehaviorStateRoutines[LS_LADDER_DISMOUNT_TOP] = std::pair(lara_as_null, lara_void_func);
-		PlayerBehaviorStateRoutines[LS_LADDER_DISMOUNT_BACK] = std::pair(lara_as_null, lara_void_func);
 		PlayerBehaviorStateRoutines[LS_LADDER_DISMOUNT_LEFT] = std::pair(lara_as_null, lara_void_func);
 		PlayerBehaviorStateRoutines[LS_LADDER_DISMOUNT_RIGHT] = std::pair(lara_as_null, lara_void_func);
-		PlayerBehaviorStateRoutines[188] = std::pair(lara_as_null, lara_void_func);
+		PlayerBehaviorStateRoutines[LS_LADDER_DISMOUNT_TOP] = std::pair(lara_as_null, lara_void_func);
+		PlayerBehaviorStateRoutines[LS_LADDER_DISMOUNT_BACK] = std::pair(lara_as_null, lara_void_func);
 
 		PlayerBehaviorStateRoutines[LS_REMOVE_PUZZLE] = std::pair(lara_as_use_puzzle, lara_default_col);
 		PlayerBehaviorStateRoutines[LS_PUSHABLE_EDGE_SLIP] = std::pair(lara_as_pushable_edge_slip, lara_void_func);

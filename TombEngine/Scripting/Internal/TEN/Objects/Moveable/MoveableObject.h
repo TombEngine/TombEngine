@@ -146,7 +146,7 @@ public:
 	void MakeInvisible(); // Compatibility.
 	void Explode();
 	void Shatter();
-	void ShowInteractionHighlight(const TypeOrNil<InteractionType> interactionType);
+	void ShowInteractionHighlight(const TypeOrNil<InteractionIcon> interactionIcon);
 	void HideInteractionHighlight();
 
 	// Properties
