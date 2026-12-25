@@ -317,7 +317,7 @@ namespace TEN::Scripting::Sound
             // @function AudioTrack:Play
             // @usage
             // quiet:Play()
-            ScriptReserved_AudioTrackPlay, &AudioTrack::Play,
+            ScriptReserved_AudioTrackPlayTrack, &AudioTrack::Play,
 
             /// Stop this track. A fade-out is applied using the track's default fade time unless one is given.
             // @function AudioTrack:Stop

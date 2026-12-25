@@ -26,7 +26,7 @@ TombEngine releases are located in this repository (alongside with Tomb Editor):
 
 ### Lua API changes
 
-* Added `Sound.AudioTrack`, a new Soundtrack Manager to manage music tracks. The manager supports multiple tracks and dynamic volume control.
+* Added `Sound.AudioTrack` class to manage multiple custom music tracks with dynamic volume control.
 * Added `Moveable:Attach`, `Moveable:Detach`, `Moveable:IsAttached` and `Moveable:GetParent` to manage parenting via scripting.
 * Added optional `type` argument and `Objects.InteractionType` enum to allow setting interaction type in `Lara:Interact`.
 * Added wireframe visual for photo mode light.
