@@ -13,9 +13,10 @@ TombEngine releases are located in this repository (alongside with Tomb Editor):
 
 ### Bug fixes
 
+* Fixed AHMET burning corpse effect spawning unintended flame sprites on other moveables.
 * Fixed COG_SWITCH not working properly.
-* Fixed SPIKY_CEILING and TUNNEL_BORER objects detecting only room collision in origin sector.
 * Fixed LASERHEAD not working properly at world coordinates above or below 32 sectors.
+* Fixed SPIKY_CEILING and TUNNEL_BORER objects detecting only room collision in origin sector.
 * Fixed several types of vehicles still being controlled after player's death.
 * Fixed buoyant pushables not rising after the room above them is flooded.
 * Fixed ledge detection height on slopes adjacent to climbable walls.
