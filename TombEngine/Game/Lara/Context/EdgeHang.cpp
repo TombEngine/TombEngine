@@ -21,6 +21,7 @@ namespace TEN::Entities::Player
 {
     constexpr auto JOIN_TOLERANCE = 4.0f;
     constexpr auto CORNER_THRESHOLD = ANGLE(35.0f);
+    constexpr auto HANG_SLOPE_LIMIT = ANGLE(26.565051f); // Two clicks of rise per block of horizontal run.
 
     struct EdgeTrace
     {
@@ -31,7 +32,7 @@ namespace TEN::Entities::Player
     static bool IsHangEdge(const AttractorCollisionData& edge)
     {
         return (edge.Attractor->IsEdge() || edge.Attractor->IsWallEdge()) &&
-            edge.SlopeAngle < DEFAULT_STEEP_FLOOR_SLOPE_ANGLE;
+            abs(edge.SlopeAngle) < HANG_SLOPE_LIMIT;
     }
 
     static float GetRemainingLength(const AttractorCollisionData& edge, int direction)
@@ -143,28 +144,69 @@ namespace TEN::Entities::Player
         player.Control.MoveAngle = edge.HeadingAngle;
     }
 
+    static bool TestForwardCatch(AttractorCollisionData& edge, const Vector3& origin, const Vector3& travel,
+        float reach, float minY, float maxY)
+    {
+        // A free edge does not stop forward motion. Test where the hands passed it, even if
+        // the player origin is already on the far side at the end of this frame.
+        auto normal = EulerAngles(0, edge.HeadingAngle, 0).ToDirection();
+        float advance = travel.Dot(normal);
+        float distance = (edge.Intersection - origin).Dot(normal);
+        if (advance <= 0.0f || distance > LARA_RADIUS || distance + advance < 0.0f)
+            return false;
+
+        float back = std::clamp((LARA_RADIUS - distance) / advance, 0.0f, 1.0f);
+        auto grip = origin - travel * back;
+        constexpr auto GRIP_DEPTH = CLICK(0.5f);
+        auto contact = edge.Attractor->GetCollision(grip, reach + GRIP_DEPTH, edge.HeadingAngle, edge.SegmentID);
+        if (!contact || contact->Distance2D > reach)
+            return false;
+
+        float y = contact->Intersection.y;
+        if (y < minY || y > maxY)
+        {
+            // Only allow a sideways interception below the fingertips when there is room to swing.
+            if (y < grip.y || y > grip.y + GRIP_DEPTH || !edge.Attractor->IsEdge())
+                return false;
+
+            auto space = GetPointCollision(contact->Intersection, contact->RoomNumber, contact->HeadingAngle,
+                LARA_RADIUS, LARA_HEIGHT / 2);
+            if (space.IsWall() || space.GetFloorHeight() <= y + LARA_HEIGHT || space.GetCeilingHeight() >= y + LARA_HEIGHT / 2)
+                return false;
+        }
+
+        edge = *contact;
+        return true;
+    }
+
     static std::optional<AttractorCollisionData> GetCatchEdge(const ItemInfo& item, float reach, float handY,
-        float minY, float maxY, bool& found)
+        float minY, float maxY, bool& found, const Vector3& travel = Vector3::Zero)
     {
         auto origin = item.Pose.Position.ToVector3();
         origin.y = handY;
         auto heading = item.Pose.Orientation.y;
         float range = reach + std::max(maxY - handY, handY - minY);
+        if (travel != Vector3::Zero)
+            range += travel.Length() + CLICK(0.5f);
+
         int room = GetPointCollision(origin, item.RoomNumber).GetRoomNumber();
         auto contacts = GetAttractorCollisions(origin, range, room, heading);
         for (auto edge : contacts)
         {
-            if (!edge.IsInFront || edge.Distance2D > reach || !TestPlayerInteractAngle(heading, edge.HeadingAngle) ||
-                edge.Intersection.y < minY || edge.Intersection.y > maxY)
-            {
+            if (!TestPlayerInteractAngle(heading, edge.HeadingAngle))
                 continue;
-            }
+
+            bool verticalCatch = edge.IsInFront && edge.Distance2D <= reach &&
+                edge.Intersection.y >= minY && edge.Intersection.y <= maxY;
+            if (!verticalCatch && (travel == Vector3::Zero || !TestForwardCatch(edge, origin, travel, reach, minY, maxY)))
+                continue;
 
             found = true;
             if (!IsHangEdge(edge) || (edge.Attractor->IsWallEdge() && item.Animation.Velocity.y < 0.0f))
                 continue;
 
             // Allow a one-handed catch near an end, but settle with both hands supported.
+            float catchY = edge.Intersection.y;
             for (int direction : { -1, 1 })
             {
                 float shortfall = GetHandShortfall(edge, direction, LARA_RADIUS);
@@ -174,7 +216,7 @@ namespace TEN::Entities::Player
 
             auto tangent = EulerAngles(0, edge.HeadingAngle + ANGLE(90.0f), 0).ToDirection();
             if (abs((edge.Intersection - origin).Dot(tangent)) > LARA_RADIUS + 1.0f ||
-                edge.Intersection.y < minY - SLOPE_DIFFERENCE || edge.Intersection.y > maxY + SLOPE_DIFFERENCE ||
+                abs(edge.Intersection.y - catchY) > SLOPE_DIFFERENCE ||
                 !TestPlayerInteractAngle(heading, edge.HeadingAngle) || !HasHandSupport(edge) ||
                 !TestHangSpace(edge, -GetFrame(item, LA_HANG_IDLE).BoundingBox.Y1))
             {
@@ -200,10 +242,17 @@ namespace TEN::Entities::Player
             top = GetFrame(item, coll.Setup.PrevAnimNumber, coll.Setup.PrevFrameNumber).BoundingBox.Y1;
 
         float prevHandY = (float)(coll.Setup.PrevPosition.y + top);
+        auto travel = Vector3::Zero;
+        if (!jumpUp)
+        {
+            travel = item.Pose.Position.ToVector3() - coll.Setup.PrevPosition.ToVector3();
+            travel.y = handY - prevHandY;
+        }
+
         float reach = std::max<float>(OFFSET_RADIUS(coll.Setup.Radius), abs(item.Animation.Velocity.z));
         bool found = false;
         auto edge = GetCatchEdge(item, reach, handY, std::min(handY, prevHandY) - 1.0f,
-            std::max(handY, prevHandY) + 1.0f, found);
+            std::max(handY, prevHandY) + 1.0f, found, travel);
         if (!edge)
             return found ? EdgeCatchResult::Blocked : EdgeCatchResult::NotFound;
 
@@ -219,12 +268,19 @@ namespace TEN::Entities::Player
         return EdgeCatchResult::Caught;
     }
 
-    static void ReleaseHang(ItemInfo& item)
+    static void ReleaseHang(ItemInfo& item, CollisionInfo& coll)
     {
         auto& player = GetLaraInfo(item);
         player.Context.Attractor.Detach(item);
+
+        // Probe before lowering the root. The last room collision may predate the entire shimmy.
+        int floor = GetPointCollision(item, item.Pose.Orientation.y, 0.0f, -LARA_HEIGHT_CRAWL).GetFloorHeight();
         SetAnimation(&item, LA_JUMP_UP, 9);
         item.Pose.Position.y += GameBoundingBox(&item).Y2 * 1.8f;
+        if (floor != NO_HEIGHT)
+            item.Pose.Position.y = std::min(item.Pose.Position.y, floor);
+
+        coll.Middle.Floor = floor == NO_HEIGHT ? NO_HEIGHT : floor - item.Pose.Position.y;
         item.Animation.IsAirborne = true;
         item.Animation.Velocity = Vector3(0.0f, 1.0f, 2.0f);
         player.Control.HandStatus = HandStatus::Free;
@@ -252,6 +308,24 @@ namespace TEN::Entities::Player
         return LS_HANG;
     }
 
+    static LaraState GetPlayingCornerState(const ItemInfo& item)
+    {
+        // The 45-degree dispatches can play clips sharing the active states of the 90-degree turns.
+        switch (item.Animation.AnimNumber)
+        {
+        case LA_SHIMMY_LEFT_CORNER_OUTER_45:
+            return LS_SHIMMY_45_OUTER_LEFT;
+        case LA_SHIMMY_RIGHT_CORNER_OUTER_45:
+            return LS_SHIMMY_45_OUTER_RIGHT;
+        case LA_SHIMMY_LEFT_CORNER_INNER_45:
+            return LS_SHIMMY_45_INNER_LEFT;
+        case LA_SHIMMY_RIGHT_CORNER_INNER_45:
+            return LS_SHIMMY_45_INNER_RIGHT;
+        default:
+            return (LaraState)item.Animation.ActiveState;
+        }
+    }
+
     static bool TryCorner(ItemInfo& item, const AttractorCollisionData& edge, int direction, int height, bool finish)
     {
         // The leading hand is the pivot. Re-query on the last frame instead of holding a raw
@@ -265,7 +339,7 @@ namespace TEN::Entities::Player
 
             int turn = Geometry::GetShortestAngle(edge.HeadingAngle, contact.HeadingAngle);
             auto state = GetCornerState(turn, direction);
-            if (state == LS_HANG || (finish && state != item.Animation.ActiveState))
+            if (state == LS_HANG || (finish && state != GetPlayingCornerState(item)))
                 continue;
 
             auto dest = TraceEdge(contact, direction, LARA_RADIUS);
@@ -401,7 +475,7 @@ namespace TEN::Entities::Player
             if (!edge)
             {
                 if (found)
-                    ReleaseHang(item);
+                    ReleaseHang(item, coll);
 
                 return found;
             }
@@ -414,7 +488,7 @@ namespace TEN::Entities::Player
         if (!IsHeld(In::Action) || item.HitPoints <= 0 || !IsHangEdge(edge) ||
             !HasHandSupport(edge) || !TestHangSpace(edge, height))
         {
-            ReleaseHang(item);
+            ReleaseHang(item, coll);
             return true;
         }
 
@@ -458,14 +532,14 @@ namespace TEN::Entities::Player
         HandlePlayerAttractorParent(item);
         if (!IsHeld(In::Action) || item.HitPoints <= 0)
         {
-            ReleaseHang(item);
+            ReleaseHang(item, coll);
             return true;
         }
 
         if (!TestLastFrame(item))
             return true;
 
-        auto state = item.Animation.ActiveState;
+        auto state = GetPlayingCornerState(item);
         bool right = state == LS_SHIMMY_INNER_RIGHT || state == LS_SHIMMY_OUTER_RIGHT ||
             state == LS_SHIMMY_45_INNER_RIGHT || state == LS_SHIMMY_45_OUTER_RIGHT;
         auto edge = parent.Attractor->GetCollision(parent.PathDistance, item.Pose.Orientation.y);

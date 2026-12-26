@@ -122,7 +122,7 @@ namespace TEN::Entities::Player
 		PlayerBehaviorStateRoutines[LS_CRAWL_TURN_LEFT] = std::pair(lara_as_crawl_turn_left, lara_col_crawl_turn_left);
 		PlayerBehaviorStateRoutines[LS_CRAWL_TURN_RIGHT] = std::pair(lara_as_crawl_turn_right, lara_col_crawl_turn_right);
 		PlayerBehaviorStateRoutines[LS_CRAWL_BACK] = std::pair(lara_as_crawl_back, lara_col_crawl_back);
-		PlayerBehaviorStateRoutines[LS_HANG_TO_CRAWL] = std::pair(lara_as_controlled_no_look, lara_void_func);
+        PlayerBehaviorStateRoutines[LS_HANG_TO_CRAWL] = std::pair(lara_as_controlled_no_look, lara_col_hang_to_crawl);
 		PlayerBehaviorStateRoutines[LS_CRAWL_TO_HANG] = std::pair(lara_as_controlled_no_look, lara_col_crawl_to_hang);
 		PlayerBehaviorStateRoutines[LS_MISC_CONTROL] = std::pair(lara_as_controlled, lara_default_col);
 		PlayerBehaviorStateRoutines[LS_ROPE_TURN_CLOCKWISE] = std::pair(lara_as_rope_turn_clockwise, lara_void_func);

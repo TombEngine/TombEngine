@@ -217,6 +217,19 @@ void lara_col_hang(ItemInfo* item, CollisionInfo* coll)
 	}
 }
 
+// State: LS_HANG_TO_CRAWL (87).
+void lara_col_hang_to_crawl(ItemInfo* item, CollisionInfo* coll)
+{
+    auto& parent = GetLaraInfo(*item).Context.Attractor;
+    if (!parent.Attractor || item->Pose.Position == coll->Setup.PrevPosition)
+        return;
+
+    // PrevPosition already includes platform movement. Preserve the animation's root shift
+    // between the two crawl clips so the next parent update doesn't pull Lara off the lip.
+    auto shift = item->Pose.Position.ToVector3() - coll->Setup.PrevPosition.ToVector3();
+    parent.RelPosOffset += Geometry::TranslatePoint(Vector3::Zero, -item->Pose.Orientation.y, shift);
+}
+
 // State:		LS_SHIMMY_LEFT (30)
 // Collision:	lara_col_shimmy_left()
 void lara_as_shimmy_left(ItemInfo* item, CollisionInfo* coll)

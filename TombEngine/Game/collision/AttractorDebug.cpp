@@ -40,7 +40,7 @@ namespace TEN::Collision::Attractor
 
 	static void SpawnAttractorCircle(ItemInfo& item, bool isOuter)
 	{
-		constexpr auto RADIUS	  = BLOCK(0.4f);
+		constexpr auto RADIUS	  = BLOCK(1.0f);
 		constexpr auto STEP_COUNT = 16;
 		constexpr auto STEP_ANGLE = PI_MUL_2 / STEP_COUNT;
 		constexpr auto REL_OFFSET = Vector3(0.0f, 0.0f, RADIUS);
