@@ -3,6 +3,7 @@
 
 #include "Game/Animation/Animation.h"
 #include "Game/collision/Attractor.h"
+#include "Game/collision/AttractorCatch.h"
 #include "Game/collision/collide_item.h"
 #include "Game/collision/Point.h"
 #include "Game/items.h"
@@ -144,29 +145,18 @@ namespace TEN::Entities::Player
         player.Control.MoveAngle = edge.HeadingAngle;
     }
 
-    static bool TestForwardCatch(AttractorCollisionData& edge, const Vector3& origin, const Vector3& travel,
-        float reach, float minY, float maxY)
+    static bool TestForwardCatch(AttractorCollisionData& edge, const Vector3& origin, const Vector3& travel, float depth)
     {
-        // A free edge does not stop forward motion. Test where the hands passed it, even if
-        // the player origin is already on the far side at the end of this frame.
-        auto normal = EulerAngles(0, edge.HeadingAngle, 0).ToDirection();
-        float advance = travel.Dot(normal);
-        float distance = (edge.Intersection - origin).Dot(normal);
-        if (advance <= 0.0f || distance > LARA_RADIUS || distance + advance < 0.0f)
+        auto contact = GetForwardAttractorCatch(edge, origin - travel, origin, edge.HeadingAngle, LARA_RADIUS, depth);
+        if (!contact)
             return false;
 
-        float back = std::clamp((LARA_RADIUS - distance) / advance, 0.0f, 1.0f);
-        auto grip = origin - travel * back;
-        constexpr auto GRIP_DEPTH = CLICK(0.5f);
-        auto contact = edge.Attractor->GetCollision(grip, reach + GRIP_DEPTH, edge.HeadingAngle, edge.SegmentID);
-        if (!contact || contact->Distance2D > reach)
-            return false;
-
+        // Only free edges allow a swing catch below the fingertips. A wall stops the
+        // player at the lip, so keep the normal height crossing test for those catches.
         float y = contact->Intersection.y;
-        if (y < minY || y > maxY)
+        if (y > std::max(origin.y, origin.y - travel.y) + 1.0f)
         {
-            // Only allow a sideways interception below the fingertips when there is room to swing.
-            if (y < grip.y || y > grip.y + GRIP_DEPTH || !edge.Attractor->IsEdge())
+            if (!edge.Attractor->IsEdge())
                 return false;
 
             auto space = GetPointCollision(contact->Intersection, contact->RoomNumber, contact->HeadingAngle,
@@ -185,9 +175,10 @@ namespace TEN::Entities::Player
         auto origin = item.Pose.Position.ToVector3();
         origin.y = handY;
         auto heading = item.Pose.Orientation.y;
+        float depth = travel.y > 0.0f ? CLICK(1) : CLICK(0.5f);
         float range = reach + std::max(maxY - handY, handY - minY);
         if (travel != Vector3::Zero)
-            range += travel.Length() + CLICK(0.5f);
+            range = LARA_RADIUS + depth + travel.Length();
 
         int room = GetPointCollision(origin, item.RoomNumber).GetRoomNumber();
         auto contacts = GetAttractorCollisions(origin, range, room, heading);
@@ -198,7 +189,7 @@ namespace TEN::Entities::Player
 
             bool verticalCatch = edge.IsInFront && edge.Distance2D <= reach &&
                 edge.Intersection.y >= minY && edge.Intersection.y <= maxY;
-            if (!verticalCatch && (travel == Vector3::Zero || !TestForwardCatch(edge, origin, travel, reach, minY, maxY)))
+            if (!verticalCatch && (travel == Vector3::Zero || !TestForwardCatch(edge, origin, travel, depth)))
                 continue;
 
             found = true;
