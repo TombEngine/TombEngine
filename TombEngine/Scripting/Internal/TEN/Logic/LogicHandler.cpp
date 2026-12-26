@@ -207,6 +207,7 @@ Arguments:
 - The callbacks `PRE_END` and `POST_END` receive a @{Logic.EndReason} argument.
 - The callbacks `PRE_USE_ITEM` and `POST_USE_ITEM` receive an @{Objects.ObjID} argument.
 - The callbacks `PRE_PICKUP`, `POST_PICKUP`, `PRE_VEHICLE_ENTER`, `POST_VEHICLE_ENTER`, `PRE_VEHICLE_LEAVE`, and `POST_VEHICLE_LEAVE` receive a @{Objects.Moveable} argument.
+- The callbacks `AUDIO_TRACK_START` and `AUDIO_TRACK_STOP` receive a string argument with the name of the audio track.
 - The argument for `PRE_LOOP` and `POST_LOOP` is deprecated and should not be used.
 
 @function AddCallback
@@ -1126,9 +1127,21 @@ void LogicHandler::OnFreeze()
 	PerformCallbacks(CallbackPoint::PreFreeze);
 
 	PerformConsoleInput();
+
+	lua_gc(_handler.GetState()->lua_state(), LUA_GCCOLLECT, 0);
 	PerformLevelFuncCallback(LevelFuncCallbackPoint::Freeze);
 	PerformCallbacks(CallbackPoint::PostFreeze);
 	HandleAllGlobalEvents(EventType::Freeze, (Activator)short(LaraItem->Index));
+}
+
+void LogicHandler::OnAudioTrackStart(const std::string& trackName)
+{
+	PerformCallbacks(CallbackPoint::AudioTrackStart, trackName);
+}
+
+void LogicHandler::OnAudioTrackStop(const std::string& trackName)
+{
+	PerformCallbacks(CallbackPoint::AudioTrackStop, trackName);
 }
 
 void LogicHandler::InitCallbacks()

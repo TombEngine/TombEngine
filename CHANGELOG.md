@@ -3,10 +3,43 @@
 The dates are in European standard format where date is presented as **YYYY-MM-DD**.
 TombEngine releases are located in this repository (alongside with Tomb Editor): <https://github.com/TombEngine/TombEditorReleases>
 
-## [Version 2.0.2]
+## [Version 2.0.3]
 
 ### New features
 
+* Added a parenting system for moveables that allows to parent a moveable to another.
+* Added LADDER_ONE_SIDED and LADDER_DOUBLE_SIDED objects.
+* Added parenting for LADDER, LADDER_DOUBLE_SIDED, HORIZONTAL_BAR and POLEROPE objects.
+
+### Bug fixes
+
+* Fixed AHMET burning corpse effect spawning unintended flame sprites on other moveables.
+* Fixed COG_SWITCH not working properly.
+* Fixed LASERHEAD not working properly at world coordinates above or below 32 sectors.
+* Fixed SPIKY_CEILING and TUNNEL_BORER objects detecting only room collision in origin sector.
+* Fixed several types of vehicles still being controlled after player's death.
+* Fixed buoyant pushables not rising after the room above them is flooded.
+* Fixed incorrect ledge detection when shimmying along climbable walls beneath slanted ceilings.
+* Fixed flyby camera roll persisting after the player dies or leaves the level during a flyby.
+* Fixed the camera colliding with objects marked as invisible.
+* Fixed crashes related to carried pickups when loading a savegame of the same level.
+
+### Lua API changes
+
+* Added `Sound.AudioTrack` class to manage multiple custom music tracks with dynamic volume control.
+* Added `Moveable:Attach`, `Moveable:Detach`, `Moveable:IsAttached` and `Moveable:GetParent` to manage parenting via scripting.
+* Added optional `type` argument and `Objects.InteractionType` enum to allow setting interaction type in `Lara:Interact`.
+* Added wireframe visual for photo mode light.
+* Fixed `Moveable:GetJointRotation` returning incorrect values.
+* Fixed `Collision.Ray` returning false intersections for objects with zero-sized bounding boxes.
+* Fixed `Objects.IsNameInUse` still reporting names of moveables destroyed before loading a savegame.
+* Fixed a bug caused by repeatedly opening the combine menu in the ring inventory module.
+* Fixed post-process, DOF and camera roll values not being saved in the ring inventory.
+* Renamed Objects.InteractionType to Objects.InteractionIcon for consistency.
+
+## [Version 2.0.2]
+
+### New features
 * Added Discord integration.
 * Added [BATS_EMITTER_TR3] (https://tombengine.com/asset/traps/bats-emitter-tr3/) object from TR3.
 * Added re-worked and expanded [WRECKING_BALL](https://tombengine.com/asset/traps/wrecking-ball/) object from TR5.
@@ -26,7 +59,7 @@ TombEngine releases are located in this repository (alongside with Tomb Editor):
 * Fixed dynamic lights disappearing during freeze mode.
 * Fixed named dynamic lights spawning at a random point for the first frame.
 
-### Lua API Changes
+### Lua API changes
 
 * Added `ParticleGroup:IsActive` method to check if the group's emitter is currently running.
 * Added `ParticleGroup:IsValid` method to check if the group still exists and is usable.
@@ -151,7 +184,6 @@ TombEngine releases are located in this repository (alongside with Tomb Editor):
 * Fixed `TURN_SWITCH` not rotating the `OBELISK` correctly.
 
 ### Lua API changes
-
 * Added ring inventory module.
 * Added photo mode module.
 * Added `Effects.ParticleGroup` class for managing particles via lua.
@@ -188,6 +220,7 @@ TombEngine releases are located in this repository (alongside with Tomb Editor):
 * Added `View.GetRoll` and `View.SetRoll` functions to get or set camera roll axis value.
 * Added `View.GetPostProcessTint` to get currently set post process tint.
 * Added `View.GetPostProcess` and `View.SetPostProcess` to set/get postprocess mode and strength.
+* Added automatic animation playback for `View.DisplayItem`, following animation links and interpolated at high framerate.
 * Added `constraint` field to `ParticleData` argument table for `Effects.EmitAdvancedParticle` function to create particles with constrained orientation.
 * Added callbacks for item pickup and vehicle enter/leave events.
 * Added `Logic.HasCallback` method for checking if a callback exists.

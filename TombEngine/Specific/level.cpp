@@ -1223,6 +1223,9 @@ void FreeLevel(bool partial)
 	g_GameScript->FreeLevelScripts();
 	g_GameScriptEntities->FreeEntities();
 
+	if (g_SoundTrackManager)
+		g_SoundTrackManager->ClearUserChannels();
+
 	if (partial)
 		return;
 
@@ -1971,6 +1974,10 @@ void GetCarriedItems()
 			for (int linkNumber : g_Level.Rooms[item.RoomNumber].itemNumbers)
 			{
 				auto& item2 = g_Level.Items[linkNumber];
+
+				// Skip items already claimed by a carrier (or duplicate list entries).
+				if (item2.RoomNumber == NO_VALUE)
+					continue;
 
 				if (abs(item2.Pose.Position.x - item.Pose.Position.x) < CLICK(2) &&
 					abs(item2.Pose.Position.z - item.Pose.Position.z) < CLICK(2) &&

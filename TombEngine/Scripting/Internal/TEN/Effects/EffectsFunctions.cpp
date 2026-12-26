@@ -261,6 +261,7 @@ namespace TEN::Scripting::Effects
 	//     animated = true,
 	//     frameRate = 0.25,
 	//     animType = TEN.Effects.ParticleAnimationType.LOOP,
+	//     constraint = TEN.Rotation(0, 0, 90)
 	// }
 	// EmitAdvancedParticle(particle)
 

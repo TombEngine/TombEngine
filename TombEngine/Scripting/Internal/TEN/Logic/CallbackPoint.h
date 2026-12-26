@@ -53,6 +53,8 @@ namespace TEN::Scripting
 		PostVehicleLeave,
 		PreFreeze,
 		PostFreeze,
+		AudioTrackStart,
+		AudioTrackStop,
 
 		Count
 	};
@@ -155,6 +157,14 @@ namespace TEN::Scripting
 		/// Will be called immediately after LevelFuncs.OnFreeze.
 		// @mem POST_FREEZE
 		{ ScriptReserved_PostFreeze, CallbackPoint::PostFreeze },
+
+		/// Will be called once when a user-created audio track starts playing.
+		// @mem AUDIO_TRACK_START
+		{ ScriptReserved_AudioTrackStart, CallbackPoint::AudioTrackStart },
+
+		/// Will be called once when a user-created audio track stops playing, whether it ended naturally or was stopped manually.
+		// @mem AUDIO_TRACK_STOP
+		{ ScriptReserved_AudioTrackStop, CallbackPoint::AudioTrackStop },
 
 		// COMPATIBILITY
 		{ "POSTSTART", CallbackPoint::PostStart },

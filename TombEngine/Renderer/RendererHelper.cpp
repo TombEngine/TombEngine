@@ -116,7 +116,7 @@ namespace TEN::Renderer
     }
 
 	void Renderer::UpdateAnimation(RendererItem* rendererItem, RendererObject& rendererObject, const FrameData& frame, int mask, bool useObjectWorldRotation,
-								   const MoveableAnimBlendData* blend, const RootMotionData* rootMotionOffset)
+								   const MoveableAnimBlendData* blend, const RootMotionData* rootMotionOffset, const FrameData* interpolateWith, float interpolationAlpha)
 	{
 		static auto boneIndices = std::vector<int>{};
 		boneIndices.clear();
@@ -147,7 +147,8 @@ namespace TEN::Renderer
 				return;
 			
 			// Bad data; return early.
-			if (frame.BoneOrientations.size() <= bone->Index)
+			if (frame.BoneOrientations.size() <= bone->Index ||
+				(interpolateWith != nullptr && interpolateWith->BoneOrientations.size() <= bone->Index))
 			{
 				TENLog(
 					"Attempted to animate object with ID " + GetObjectName((GAME_OBJECT_ID)rendererObject.Id) +
@@ -162,7 +163,16 @@ namespace TEN::Renderer
 			if (animateBone)
 			{
 				auto rootPos = frame.RootPosition;
-				auto rotMatrix = Matrix::CreateFromQuaternion(frame.BoneOrientations[bone->Index]);
+				auto boneOrient = frame.BoneOrientations[bone->Index];
+
+				// Interpolate with another frame.
+				if (interpolateWith != nullptr)
+				{
+					rootPos = Vector3::Lerp(rootPos, interpolateWith->RootPosition, interpolationAlpha);
+					boneOrient = Quaternion::Slerp(boneOrient, interpolateWith->BoneOrientations[bone->Index], interpolationAlpha);
+				}
+
+				auto rotMatrix = Matrix::CreateFromQuaternion(boneOrient);
 
 				// TODO: Address root motion rotation blending if any issues come up later. -- Sezz 2026.04.30
 
@@ -742,7 +752,7 @@ namespace TEN::Renderer
 		return Vector3::Transform(relOffset, world);
 	}
 
-	Quaternion Renderer::GetMoveableBoneOrientation(int itemNumber, int boneID)
+	Quaternion Renderer::GetMoveableBoneOrientation(int itemNumber, int boneID, bool worldSpace)
 	{
 		const auto* rendererItem = &_items[itemNumber];
 
@@ -755,7 +765,17 @@ namespace TEN::Renderer
 		if (boneID >= BONE_COUNT_MAX)
 			boneID = 0;
 
-		return rendererItem->BoneOrientations[boneID];
+		if (!worldSpace)
+			return rendererItem->BoneOrientations[boneID];
+
+		auto scale = Vector3::Zero;
+		auto orient = Quaternion::Identity;
+		auto translation = Vector3::Zero;
+
+		auto world = rendererItem->AnimationTransforms[boneID] * rendererItem->World;
+		world.Decompose(scale, orient, translation);
+
+		return orient;
 	}
 
 	bool Renderer::IsRoomReflected(RenderView& renderView, int roomNumber)
