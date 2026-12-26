@@ -19,7 +19,6 @@ TombEngine releases are located in this repository (alongside with Tomb Editor):
 * Fixed SPIKY_CEILING and TUNNEL_BORER objects detecting only room collision in origin sector.
 * Fixed several types of vehicles still being controlled after player's death.
 * Fixed buoyant pushables not rising after the room above them is flooded.
-* Fixed ledge detection height on slopes adjacent to climbable walls.
 * Fixed incorrect ledge detection when shimmying along climbable walls beneath slanted ceilings.
 * Fixed flyby camera roll persisting after the player dies or leaves the level during a flyby.
 * Fixed the camera colliding with objects marked as invisible.
