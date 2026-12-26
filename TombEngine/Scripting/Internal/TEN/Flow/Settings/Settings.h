@@ -9,6 +9,8 @@
 #include "Scripting/Internal/TEN/Types/Vec3/Vec3.h"
 #include "Specific/clock.h"
 
+enum class ScriptControlMode;
+
 using namespace TEN::Scripting::Types;
 
 namespace TEN::Scripting
@@ -111,6 +113,14 @@ namespace TEN::Scripting
 		static void Register(sol::table& parent);
 	};
 
+	struct InputSettings
+	{
+		sol::optional<ScriptControlMode> ForcedControlMode = sol::nullopt;
+		bool TranslateModernToTankControlsForScripts = false;
+
+		static void Register(sol::table& parent);
+	};
+
 	struct PathfindingSettings
 	{
 		PathfindingMode Mode = PathfindingMode::AStar;	// Pathfinding algorithm.
@@ -209,6 +219,7 @@ namespace TEN::Scripting
 		GraphicsSettings			Graphics    = {};
 		std::array<HairSettings, 3> Hair	    = {};
 		HudSettings					Hud		    = {};
+		InputSettings				Input	    = {};
 		PathfindingSettings			Pathfinding = {};
 		PhysicsSettings				Physics	    = {};
 		SystemSettings				System	    = {};

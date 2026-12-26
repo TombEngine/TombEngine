@@ -9,7 +9,31 @@ TombEngine releases are located in this repository (alongside with Tomb Editor):
 
 * Added a parenting system for moveables that allows to parent a moveable to another.
 * Added LADDER_ONE_SIDED and LADDER_DOUBLE_SIDED objects.
-* Added parenting for LADDER, LADDER_DOUBLE_SIDED, HORIZONTAL_BAR and POLEROPE objects.
+* Added parenting for LADDER_ONE_SIDED, LADDER_DOUBLE_SIDED, HORIZONTAL_BAR and POLEROPE objects.
+* Added I-III Modern control mode, selectable in the Gameplay options menu:
+  * Camera-relative player movement on land, in water and in fly mode in I-III Modern control mode.
+  * Orbit camera with mouse look, camera collision and vertical axis inversion option, reset behind the player with Look input action in I-III Modern control mode.
+  * Orbit camera look-at lifted toward the player's head when a wall shortens the camera distance in I-III Modern control mode.
+  * Running direction steering, and swimming, fly mode and UPV pitch control, with right stick and mouse under fixed and flyby cameras in I-III Modern control mode.
+  * Camera-relative standing jumps and mid-air rolls in I-III Modern control mode.
+  * Tank crawl with Walk input action in I-III Modern control mode.
+  * Grabbing with Fire input action, with safety grab and crawlspace edge grab in I-III Modern control mode.
+  * Mounting and holding ladders with Fire input action, following the grab toggle setting, in I-III Modern control mode.
+  * Hold-to-aim weapon handling with Draw input action and shooting with Fire input action in I-III Modern control mode.
+  * Weapons drawn by scripts kept out until Draw input action is held and released in I-III Modern control mode.
+  * Weapon selection with mouse wheel in I-III Modern control mode.
+  * Weapon and flare quick selection with gamepad touchpad or View button shortcuts in I-III Modern control mode.
+  * Look, binoculars and lasersight aiming with right stick and mouse, and binoculars and lasersight zoom with mouse wheel in I-III Modern control mode.
+  * Firing SNOWMOBILE and UPV weapons with Action input action in I-III Modern control mode.
+  * Camera-relative UPV steering and diving in I-III Modern control mode.
+  * UPV acceleration with Action input action and UPV weapon firing with Fire input action when keyboard was used last in I-III Modern control mode.
+  * Jeep gear shifting with Accelerate and Reverse input actions in I-III Modern control mode.
+  * Faster and Slower vehicle input actions follow Sprint and Walk bindings in I-III Modern control mode.
+  * Key binding names given to scripts follow the gamepad when it was used last, and Sprint and Walk bindings for Faster and Slower input actions, in I-III Modern control mode.
+  * Input read by scripts follows what the player is doing, if `translateModernToTankControlsForScripts` setting is enabled, in I-III Modern control mode.
+  * Separate default key bindings for keyboard and gamepad, usable at the same time, with quick save on right stick click in I-III Modern control mode.
+  * Toggle options for sprint, look, crouch and grab, and smooth sprint steps option in I-III Modern control mode.
+* Reorganized options menu into Controls, Display, Gameplay and Sound pages.
 
 ### Bug fixes
 
@@ -26,8 +50,10 @@ TombEngine releases are located in this repository (alongside with Tomb Editor):
 
 ### Lua API changes
 
-* Added `Sound.AudioTrack` class to manage multiple custom music tracks with dynamic volume control.
+* Added `Flow.SetControlMode` and `Flow.GetControlMode` functions, `Flow.ControlMode` constants, and `controlMode` fields in `Flow.Level` and `Flow.Settings.Input` to set Classic or I-III Modern control mode from scripts.
+* Added `Flow.Settings.Input.translateModernToTankControlsForScripts` field to make input read by scripts follow what the player is doing in modern controls mode.
 * Added `Moveable:Attach`, `Moveable:Detach`, `Moveable:IsAttached` and `Moveable:GetParent` to manage parenting via scripting.
+* Added `Sound.AudioTrack` class to manage multiple custom music tracks with dynamic volume control.
 * Added optional `type` argument and `Objects.InteractionType` enum to allow setting interaction type in `Lara:Interact`.
 * Added wireframe visual for photo mode light.
 * Fixed `Moveable:GetJointRotation` returning incorrect values.

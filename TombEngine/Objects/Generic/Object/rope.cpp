@@ -1,19 +1,20 @@
 #include "framework.h"
-#include "Specific/level.h"
-#include "Game/control/control.h"
+#include "Game/camera.h"
+#include "Game/collision/collide_room.h"
 #include "Game/control/box.h"
-#include "Game/items.h"
+#include "Game/control/control.h"
 #include "Game/control/lot.h"
-#include "Specific/Input/Input.h"
+#include "Game/items.h"
 #include "Game/Lara/lara_helpers.h"
 #include "Game/Lara/lara_struct.h"
 #include "Game/Lara/lara.h"
+#include "Game/ModernControls/Controls.h"
 #include "Math/Math.h"
-#include "Game/collision/collide_room.h"
 #include "Objects/Generic/Object/rope.h"
-#include "Sound/sound.h"
-#include "Game/camera.h"
 #include "Scripting/Include/Flow/ScriptInterfaceFlowHandler.h"
+#include "Sound/sound.h"
+#include "Specific/Input/Input.h"
+#include "Specific/level.h"
 
 using namespace TEN::Input;
 
@@ -170,7 +171,7 @@ namespace TEN::Entities::Generic
 		auto* ropeItem = &g_Level.Items[itemNumber];
 		auto* rope = &Ropes[ropeItem->TriggerFlags];
 		
-		if (IsHeld(In::Action) &&
+		if (ModernControls::IsGrabHeld() &&
 			laraInfo->Control.HandStatus == HandStatus::Free &&
 			(laraItem->Animation.ActiveState == LS_REACH || laraItem->Animation.ActiveState == LS_JUMP_UP) &&
 			laraItem->Animation.IsAirborne &&

@@ -5,6 +5,7 @@
 #include "Game/control/box.h"
 #include "Game/gui.h"
 #include "Game/items.h"
+#include "Game/ModernControls/Input.h"
 #include "Game/savegame.h"
 #include "Math/Math.h"
 #include "Renderer/Renderer.h"
@@ -57,6 +58,9 @@ namespace TEN::Input
 
 	static bool RestoreDefaultBindings(DefaultBindingType bindingType, bool force)
 	{
+		if (g_Configuration.IsUsingModernControls())
+			return ModernControls::RestoreDefaultBindings(bindingType, force, ActiveGamepad != nullptr, ActiveGamepadHasRumble);
+
 		const BindingProfile* previousBindings = nullptr;
 		const BindingProfile* defaultBindings = nullptr;
 		bool enableRumble = false;
@@ -241,7 +245,8 @@ namespace TEN::Input
 	void SetRelativeMouseMode(bool relative)
 	{
 #ifdef _DEBUG
-		return;
+		if (!g_Configuration.IsUsingModernControls())
+			return;
 #endif
 		relative = relative || g_Renderer.IsFullScreen();
 
@@ -294,32 +299,18 @@ namespace TEN::Input
 
 			case ActionQueueState::Update:
 				ActionMap[actionID].Update(true);
+				ModernControls::RecordPushedAction(actionID);
 				break;
 
 			case ActionQueueState::Clear:
 				ActionMap[actionID].Clear();
+				ModernControls::RecordClearedAction(actionID);
 				break;
 			}
 		}
 
 		for (auto& [actionID, queue] : ActionQueueMap)
 			queue = ActionQueueState::None;
-	}
-
-	static bool TestBoundKey(int keyID)
-	{
-		for (int i = 1; i >= 0; i--)
-		{
-			auto profileID = (BindingProfileID)i;
-			for (int j = 0; j < (int)ActionID::Count; j++)
-			{
-				auto actionID = (ActionID)j;
-				if (g_Bindings.GetBoundKeyID(profileID, actionID) == keyID)
-					return true;
-			}
-		}
-
-		return false;
 	}
 
 	// Merge left/right Ctrl, Shift, and Alt scancodes onto the right-hand variant
@@ -355,6 +346,8 @@ namespace TEN::Input
 				}
 			}
 		}
+
+		ModernControls::UpdateBindingConflicts();
 	}
 
 	static void SetDiscreteAxisValues(unsigned int keyID)
@@ -362,19 +355,20 @@ namespace TEN::Input
 		for (int i = 0; i < (int)BindingProfileID::Count; i++)
 		{
 			auto profileID = (BindingProfileID)i;
-			if (g_Bindings.GetBoundKeyID(profileID, In::Forward) == keyID)
+
+			if (ModernControls::GetBoundKeyID(profileID, In::Forward) == keyID)
 			{
 				AxisMap[AxisID::Move].y = 1.0f;
 			}
-			else if (g_Bindings.GetBoundKeyID(profileID, In::Back) == keyID)
+			else if (ModernControls::GetBoundKeyID(profileID, In::Back) == keyID)
 			{
 				AxisMap[AxisID::Move].y = -1.0f;
 			}
-			else if (g_Bindings.GetBoundKeyID(profileID, In::Left) == keyID)
+			else if (ModernControls::GetBoundKeyID(profileID, In::Left) == keyID)
 			{
 				AxisMap[AxisID::Move].x = -1.0f;
 			}
-			else if (g_Bindings.GetBoundKeyID(profileID, In::Right) == keyID)
+			else if (ModernControls::GetBoundKeyID(profileID, In::Right) == keyID)
 			{
 				AxisMap[AxisID::Move].x = 1.0f;
 			}
@@ -472,7 +466,10 @@ namespace TEN::Input
 			KeyMap[keyID] = pressed ? 1.0f : 0.0f;
 
 			if (pressed)
+			{
 				SetDiscreteAxisValues(keyID);
+				ModernControls::SetDPadAxisValues(keyID);
+			}
 		}
 
 		// Axes.
@@ -524,23 +521,25 @@ namespace TEN::Input
 
 			int usedKeyID = (normalizedValue < 0) ? negKeyID : posKeyID;
 
-			if (g_Bindings.GetBoundKeyID(BindingProfileID::Custom, In::Forward) == usedKeyID)
+			auto stickProfileID = ModernControls::GetStickProfileID();
+
+			if (g_Bindings.GetBoundKeyID(stickProfileID, In::Forward) == usedKeyID)
 			{
 				AxisMap[AxisID::Move].y = std::abs(scaledValue);
 			}
-			else if (g_Bindings.GetBoundKeyID(BindingProfileID::Custom, In::Back) == usedKeyID)
+			else if (g_Bindings.GetBoundKeyID(stickProfileID, In::Back) == usedKeyID)
 			{
 				AxisMap[AxisID::Move].y = -std::abs(scaledValue);
 			}
-			else if (g_Bindings.GetBoundKeyID(BindingProfileID::Custom, In::Left) == usedKeyID)
+			else if (g_Bindings.GetBoundKeyID(stickProfileID, In::Left) == usedKeyID)
 			{
 				AxisMap[AxisID::Move].x = -std::abs(scaledValue);
 			}
-			else if (g_Bindings.GetBoundKeyID(BindingProfileID::Custom, In::Right) == usedKeyID)
+			else if (g_Bindings.GetBoundKeyID(stickProfileID, In::Right) == usedKeyID)
 			{
 				AxisMap[AxisID::Move].x = std::abs(scaledValue);
 			}
-			else if (!TestBoundKey(usedKeyID))
+			else if (!ModernControls::IsKeyBound(usedKeyID))
 			{
 				// Camera fallback: even axes drive Y, odd axes drive X (matches develop behavior).
 				if ((axis % 2) == 0)
@@ -615,10 +614,16 @@ namespace TEN::Input
 		for (int i = (int)BindingProfileID::Count - 1; i >= 0; i--)
 		{
 			auto profileID = (BindingProfileID)i;
-			if (profileID == BindingProfileID::Default && g_Bindings.TestConflict(actionID))
-				continue;
 
-			int newKeyID = g_Bindings.GetBoundKeyID(profileID, actionID);
+			auto sourceActionID = ModernControls::GetSourceActionID(profileID, actionID);
+
+			if ((profileID == BindingProfileID::Default || profileID == BindingProfileID::DefaultGamepad) &&
+				g_Bindings.TestConflict(sourceActionID, profileID))
+			{
+				continue;
+			}
+
+			int newKeyID = g_Bindings.GetBoundKeyID(profileID, sourceActionID);
 			if (newKeyID == KEY_UNASSIGNED)
 				continue;
 
@@ -629,11 +634,13 @@ namespace TEN::Input
 			}
 		}
 
+		keyID = ModernControls::ResolveKeyID(actionID, keyID);
+
 		float value = (keyID == KEY_UNASSIGNED) ? 0.0f : KeyMap[keyID];
 		if (keyID != KEY_UNASSIGNED && ActionMap[actionID].IsClicked())
 			UpdateLastInputDevice(actionID, keyID);
 
-		return value;
+		return ModernControls::ResolveActionValue(actionID, value);
 	}
 
 	void SolveActionCollisions()
@@ -739,6 +746,8 @@ namespace TEN::Input
 
 	void UpdateInputActions(bool allowAsyncUpdate, bool applyQueue)
 	{
+		ModernControls::ResetActionFlags();
+
 		// Don't update input data during frameskip.
 		if (allowAsyncUpdate || !g_Synchronizer.Locked())
 		{
@@ -747,13 +756,15 @@ namespace TEN::Input
 			ReadKeyboard();
 			ReadMouse();
 			ReadGamepad();
+
+			ModernControls::UpdateShortcuts(ActiveGamepad);
 		}
 
 		DefaultConflict();
 
 		// Update action map.
 		for (auto& [actionID, action] : ActionMap)
-			action.Update(Key(action.GetID()));
+			action.Update(Key(ModernControls::GetKeyActionID(action.GetID())));
 
 		if (applyQueue)
 			ApplyActionQueue();
@@ -770,6 +781,8 @@ namespace TEN::Input
 
 		for (auto& [actionID, queue] : ActionQueueMap)
 			queue = ActionQueueState::None;
+
+		ModernControls::RecordAllClearedActions();
 	}
 
 	void Rumble(float power, float delaySec, RumbleMode mode)

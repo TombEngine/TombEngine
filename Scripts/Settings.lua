@@ -55,6 +55,9 @@ local settings = Flow.Settings.new()
 	settings.Hud.interactionHighlighter = true
 	settings.Hud.targetHighlighter = true
 	
+	settings.Input.controlMode = ControlMode.DEFAULT
+	settings.Input.translateModernToTankControlsForScripts = false
+	
 	settings.Pathfinding.mode = PathfindingMode.ASTAR
 	settings.Pathfinding.searchDepth = 5
 	settings.Pathfinding.escapeDistance = 5120
