@@ -9,6 +9,7 @@
 #include "Game/control/control.h"
 #include "Game/control/los.h"
 #include "Game/items.h"
+#include "Game/Lara/Context/EdgeHang.h"
 #include "Game/Lara/PlayerContext.h"
 #include "Game/Lara/lara.h"
 #include "Game/Lara/lara_climb.h"
@@ -297,6 +298,10 @@ bool TestLaraHangJump(ItemInfo* item, CollisionInfo* coll)
 		return true;
 	}
 
+    auto catchResult = TryEdgeCatch(*item, *coll, false);
+    if (catchResult != EdgeCatchResult::NotFound)
+        return catchResult == EdgeCatchResult::Caught;
+
 	if (coll->Middle.Floor < 200 || coll->CollisionType != CollisionType::Front)
 		return false;
 
@@ -360,6 +365,10 @@ bool TestLaraHangJumpUp(ItemInfo* item, CollisionInfo* coll)
 		lara->Control.HandStatus = HandStatus::Busy;
 		return true;
 	}
+
+    auto catchResult = TryEdgeCatch(*item, *coll, true);
+    if (catchResult != EdgeCatchResult::NotFound)
+        return catchResult == EdgeCatchResult::Caught;
 
 	if (coll->CollisionType != CollisionType::Front)
 		return false;
@@ -967,12 +976,11 @@ bool TestLaraWaterClimbOut(ItemInfo* item, CollisionInfo* coll)
 	if (!TestValidLedge(item, coll))
 		return false;
 
-	TestForObjectOnLedge(item, coll);
-	if (coll->HitStatic)
-		return false;
-
 	auto probe = GetPointCollision(*item, coll->Setup.ForwardAngle, CLICK(2), -CLICK(1));
 	int headroom = probe.GetFloorHeight() - probe.GetCeilingHeight();
+    int height = headroom < LARA_HEIGHT ? LARA_HEIGHT_CRAWL : LARA_HEIGHT;
+    if (coll->HitStatic || TestForObjectOnLedge(*item, *coll, item->Pose.Position.y + frontFloor, height))
+        return false;
 
 	if (frontFloor <= -CLICK(1))
 	{
@@ -1294,6 +1302,13 @@ std::optional<VaultTestResult> TestLaraVaultTolerance(ItemInfo* item, CollisionI
 		abs(probeFront.GetCeilingHeight() - probeFront.GetFloorHeight()) <= testSetup.ClampMax &&	// Within clamp max.
 		abs(probeMiddle.GetCeilingHeight() - probeFront.GetFloorHeight()) >= testSetup.GapMin)		// Gap is optically permissive.
 	{
+        // Auto-jumps only need hand clearance, not a landing footprint.
+        if (testSetup.ClampMin >= LARA_HEIGHT_CRAWL &&
+            TestForObjectOnLedge(*item, *coll, probeFront.GetFloorHeight(), testSetup.ClampMin))
+        {
+            return std::nullopt;
+        }
+
 		return VaultTestResult{ probeFront.GetFloorHeight() };
 	}
 
@@ -1899,6 +1914,16 @@ bool TestLaraPoleDown(ItemInfo* item, CollisionInfo* coll)
 		return false;
 
 	return (coll->Middle.Floor > 0);
+}
+
+bool TestPlayerInteractAngle(const ItemInfo& item, short testAngle)
+{
+	return (abs(Geometry::GetShortestAngle(item.Pose.Orientation.y, testAngle)) <= LARA_GRAB_THRESHOLD);
+}
+
+bool TestPlayerInteractAngle(short playerHeadingAngle, short testAngle)
+{
+	return (abs(Geometry::GetShortestAngle(playerHeadingAngle, testAngle)) <= LARA_GRAB_THRESHOLD);
 }
 
 // Returns the ladder stack the player is currently interacting with, if any.

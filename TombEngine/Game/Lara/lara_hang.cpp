@@ -5,6 +5,7 @@
 #include "Game/collision/collide_room.h"
 #include "Game/collision/collide_item.h"
 #include "Game/items.h"
+#include "Game/Lara/Context/EdgeHang.h"
 #include "Game/Lara/PlayerContext.h"
 #include "Game/Lara/lara.h"
 #include "Game/Lara/lara_helpers.h"
@@ -51,6 +52,9 @@ void lara_col_hang(ItemInfo* item, CollisionInfo* coll)
 
 	item->Animation.IsAirborne = false;
 	item->Animation.Velocity.y = 0;
+
+    if (HandleEdgeHang(*item, *coll, 0))
+        return;
 
 	if (item->Animation.AnimNumber == LA_REACH_TO_HANG ||
 		item->Animation.AnimNumber == LA_HANG_IDLE)
@@ -148,8 +152,6 @@ void lara_col_hang(ItemInfo* item, CollisionInfo* coll)
 	{
 		if (IsHeld(In::Forward))
 		{
-			TestForObjectOnLedge(item, coll);
-
 			if (coll->Front.Floor > -(CLICK(3.5f) - 46) &&
 				TestValidLedge(item, coll) && !coll->HitStatic)
 			{
@@ -158,6 +160,10 @@ void lara_col_hang(ItemInfo* item, CollisionInfo* coll)
 					coll->FrontLeft.Floor >= coll->FrontLeft.Ceiling &&
 					coll->FrontRight.Floor >= coll->FrontRight.Ceiling)
 				{
+                    int height = IsHeld(In::Crouch) && !IsHeld(In::Walk) ? LARA_HEIGHT_CRAWL : LARA_HEIGHT;
+                    if (TestForObjectOnLedge(*item, *coll, item->Pose.Position.y + coll->Front.Floor, height))
+                        return;
+
 					if (IsHeld(In::Walk))
 						item->Animation.TargetState = LS_HANDSTAND;
 					else if (IsHeld(In::Crouch))
@@ -176,6 +182,9 @@ void lara_col_hang(ItemInfo* item, CollisionInfo* coll)
 					coll->FrontLeft.Floor - coll->FrontLeft.Ceiling >= -CLICK(1) &&
 					coll->FrontRight.Floor - coll->FrontRight.Ceiling >= -CLICK(1))
 				{
+                    if (TestForObjectOnLedge(*item, *coll, item->Pose.Position.y + coll->Front.Floor, LARA_HEIGHT_CRAWL))
+                        return;
+
 					item->Animation.TargetState = LS_HANG_TO_CRAWL;
 					item->Animation.RequiredState = LS_CROUCH_IDLE;
 					return;
@@ -208,6 +217,19 @@ void lara_col_hang(ItemInfo* item, CollisionInfo* coll)
 	}
 }
 
+// State: LS_HANG_TO_CRAWL (87).
+void lara_col_hang_to_crawl(ItemInfo* item, CollisionInfo* coll)
+{
+    auto& parent = GetLaraInfo(*item).Context.Attractor;
+    if (!parent.Attractor || item->Pose.Position == coll->Setup.PrevPosition)
+        return;
+
+    // PrevPosition already includes platform movement. Preserve the animation's root shift
+    // between the two crawl clips so the next parent update doesn't pull Lara off the lip.
+    auto shift = item->Pose.Position.ToVector3() - coll->Setup.PrevPosition.ToVector3();
+    parent.RelPosOffset += Geometry::TranslatePoint(Vector3::Zero, -item->Pose.Orientation.y, shift);
+}
+
 // State:		LS_SHIMMY_LEFT (30)
 // Collision:	lara_col_shimmy_left()
 void lara_as_shimmy_left(ItemInfo* item, CollisionInfo* coll)
@@ -233,6 +255,9 @@ void lara_col_shimmy_left(ItemInfo* item, CollisionInfo* coll)
 
 	player.Control.MoveAngle = item->Pose.Orientation.y - ANGLE(90.0f);
 	coll->Setup.Radius = LARA_RADIUS;
+
+    if (HandleEdgeHang(*item, *coll, -1))
+        return;
 
 	TestLaraHang(item, coll);
 	player.Control.MoveAngle = item->Pose.Orientation.y - ANGLE(90.0f);
@@ -263,6 +288,10 @@ void lara_col_shimmy_right(ItemInfo* item, CollisionInfo* coll)
 
 	lara->Control.MoveAngle = item->Pose.Orientation.y + ANGLE(90.0f);
 	coll->Setup.Radius = LARA_RADIUS;
+
+    if (HandleEdgeHang(*item, *coll, 1))
+        return;
+
 	TestLaraHang(item, coll);
 	lara->Control.MoveAngle = item->Pose.Orientation.y + ANGLE(90.0f);
 }
@@ -275,7 +304,8 @@ void lara_as_shimmy_corner(ItemInfo* item, CollisionInfo* coll)
 	Camera.targetElevation = -ANGLE(33.0f);
 	Camera.laraNode = LM_TORSO;
 
-	SetLaraCornerAnimation(item, coll, TestLastFrame(*item));
+    if (!HandleEdgeCorner(*item, *coll))
+        SetLaraCornerAnimation(item, coll, TestLastFrame(*item));
 }
 
 // State:		LS_HANDSTAND (54)

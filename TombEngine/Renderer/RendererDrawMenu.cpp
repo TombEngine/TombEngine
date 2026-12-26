@@ -3,6 +3,7 @@
 #include "Renderer/Graphics/VRAMTracker.h"
 
 #include "Game/Animation/Animation.h"
+#include "Game/collision/Attractor.h"
 #include "Game/collision/Point.h"
 #include "Game/control/box.h"
 #include "Game/control/control.h"
@@ -15,7 +16,7 @@
 #include "Game/savegame.h"
 #include "Game/Setup.h"
 #include "Math/Math.h"
-#include "Scripting/Internal/TEN/Flow//Level/FlowLevel.h"
+#include "Scripting/Internal/TEN/Flow/Level/FlowLevel.h"
 #include "Specific/configuration.h"
 #include "Specific/Input/InputAction.h"
 #include "Specific/level.h"
@@ -23,6 +24,7 @@
 #include "version.h"
 
 using namespace TEN::Animation;
+using namespace TEN::Collision::Attractor;
 using namespace TEN::Collision::Point;
 using namespace TEN::Effects::DisplaySprite;
 using namespace TEN::Gui;
@@ -1928,6 +1930,9 @@ namespace TEN::Renderer
 			PrintDebugMessage("    Dot products: %d", _numDotProducts);
 			break;
 
+		case RendererDebugPage::AttractorStats:
+			PrintDebugMessage("ATTRACTOR STATS");
+			break;
 		case RendererDebugPage::WireframeMode:
 			PrintDebugMessage("WIREFRAME MODE");
 			break;

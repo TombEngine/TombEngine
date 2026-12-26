@@ -66,6 +66,10 @@ namespace TEN::Math::Geometry
 	Vector3	   ConvertQuatToDirection(const Quaternion& quat);
 	BoundingOrientedBox GetExpandedBoundingOrientedBox(const BoundingOrientedBox& box, const BoundingOrientedBox& expansionBox);
 
+	BoundingBox GetBoundingBox(const std::vector<Vector3>& points);
+	float GetBoundingBoxArea(const BoundingBox& box);
+	BoundingBox CombineBoundingBoxes(const BoundingBox& box0, const BoundingBox& box1);
+
 	// Point relation inquirers
 
 	bool IsPointInFront(const Pose& pose, const Vector3& target);

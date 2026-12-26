@@ -1,6 +1,8 @@
 #include "framework.h"
 #include "Specific/Structures/BoundingVolumeHierarchy.h"
 
+#include <stack>
+
 #include "Math/Math.h"
 
 using namespace TEN::Math;
@@ -185,6 +187,10 @@ namespace TEN::Structures
 		auto objectIds = std::vector<int>{};
 		if (_nodes.empty())
 			return objectIds;
+
+		// Initialize stack.
+		auto stack = std::stack<int>{};
+		stack.push(_rootId);
 
 		// Traverse tree.
 		auto nodeIds = std::stack<int>{};

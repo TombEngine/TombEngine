@@ -3,6 +3,7 @@
 
 #include "Game/Animation/Animation.h"
 #include "Game/camera.h"
+#include "Game/collision/Attractor.h"
 #include "Game/collision/collide_item.h"
 #include "Game/collision/floordata.h"
 #include "Game/collision/Los.h"
@@ -43,6 +44,7 @@
 #include "Specific/Input/Input.h"
 
 using namespace TEN::Animation;
+using namespace TEN::Collision::Attractor;
 using namespace TEN::Collision::Floordata;
 using namespace TEN::Collision::Los;
 using namespace TEN::Collision::Point;
@@ -329,11 +331,20 @@ static void HandlePlayerDebug(const ItemInfo& item)
 				portal.CollisionMesh.DrawDebug();
 		}
 	}
+
+	// Attractor Stats
+	else if (g_Renderer.GetDebugPage() == RendererDebugPage::AttractorStats)
+	{
+		DrawNearbyAttractors(item.Pose.Position.ToVector3(), item.RoomNumber, item.Pose.Orientation.y);
+	}
 }
 
 void LaraControl(ItemInfo* item, CollisionInfo* coll)
 {
 	auto& player = GetLaraInfo(*item);
+
+    if (g_Renderer.GetDebugPage() == RendererDebugPage::AttractorStats)
+        HandleAttractorDebug(*item);
 
 	// Alert nearby creatures.
 	if (player.Control.Weapon.HasFired)
@@ -579,6 +590,7 @@ void LaraControl(ItemInfo* item, CollisionInfo* coll)
 	}
 
 	HandlePlayerStatusEffects(*item, player.Control.WaterStatus, water);
+    UpdatePlayerClimbParent(*item);
 
 	auto prevPos = item->Pose.Position;
 

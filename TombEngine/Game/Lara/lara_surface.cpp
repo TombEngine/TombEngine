@@ -5,6 +5,8 @@
 #include "Game/collision/collide_room.h"
 #include "Game/control/control.h"
 #include "Game/items.h"
+#include "Game/Lara/PlayerContextData.h"
+#include "Game/Lara/Context/Vault.h"
 #include "Game/Lara/lara.h"
 #include "Game/Lara/lara_collide.h"
 #include "Game/Lara/lara_helpers.h"
@@ -15,6 +17,7 @@
 #include "Specific/Input/Input.h"
 
 using namespace TEN::Input;
+using namespace TEN::Entities::Player;
 
 // -----------------------------
 // WATER SURFACE TREAD
@@ -54,6 +57,14 @@ void lara_as_surface_idle(ItemInfo* item, CollisionInfo* coll)
 		return;
 	}
 
+	auto stepOutContext = GetTreadWaterStepOutContext(*item);
+	if (stepOutContext.has_value())
+	{
+		//item->Animation.TargetState = stepOutContext->TargetStateID;
+		SetPlayerTreadWaterStepOut(*item, *stepOutContext);
+		return;
+	}
+
 	if (IsHeld(In::Left) || IsHeld(In::Right))
 		ModulateLaraTurnRateY(item, LARA_TURN_RATE_ACCEL * 1.25f, 0, LARA_MED_TURN_RATE_MAX);
 
@@ -71,6 +82,17 @@ void lara_as_surface_idle(ItemInfo* item, CollisionInfo* coll)
 
 	if (IsHeld(In::Forward))
 	{
+		if (IsHeld(In::Action))
+		{
+			auto climbContext = GetTreadWaterVaultClimbContext(*item, *coll);
+			if (climbContext.has_value())
+			{
+				item->Animation.TargetState = climbContext->TargetStateID;
+				SetPlayerClimb(*item, *climbContext);
+				return;
+			}
+		}
+
 		item->Animation.TargetState = LS_ONWATER_FORWARD;
 		return;
 	}
@@ -118,8 +140,30 @@ void lara_as_surface_swim_forward(ItemInfo* item, CollisionInfo* coll)
 		return;
 	}
 
+	auto stepOutContext = GetTreadWaterStepOutContext(*item);
+	if (stepOutContext.has_value())
+	{
+		//item->Animation.TargetState = stepOutContext->TargetStateID;
+		SetPlayerTreadWaterStepOut(*item, *stepOutContext);
+		return;
+	}
+
 	if (IsHeld(In::Left) || IsHeld(In::Right))
 		ModulateLaraTurnRateY(item, LARA_TURN_RATE_ACCEL * 1.25f, 0, LARA_MED_TURN_RATE_MAX);
+
+	if (IsHeld(In::Forward))
+	{
+		if (IsHeld(In::Action))
+		{
+			auto climbContext = GetTreadWaterVaultClimbContext(*item, *coll);
+			if (climbContext.has_value())
+			{
+				item->Animation.TargetState = climbContext->TargetStateID;
+				SetPlayerClimb(*item, *climbContext);
+				return;
+			}
+		}
+	}
 
 	if (!IsHeld(In::Forward))
 		item->Animation.TargetState = LS_ONWATER_IDLE;
@@ -143,7 +187,7 @@ void lara_col_surface_swim_forward(ItemInfo* item, CollisionInfo* coll)
 	lara->Control.MoveAngle = item->Pose.Orientation.y;
 	coll->Setup.UpperFloorBound = -STEPUP_HEIGHT;
 	LaraSurfaceCollision(item, coll);
-	TestLaraWaterClimbOut(item, coll);
+	//TestLaraWaterClimbOut(item, coll);
 	TestLaraLadderClimbOut(item, coll);
 }
 
@@ -160,6 +204,15 @@ void lara_as_surface_swim_left(ItemInfo* item, CollisionInfo* coll)
 		item->Animation.TargetState = LS_WATER_DEATH;
 		return;
 	}
+
+	auto stepOutContext = GetTreadWaterStepOutContext(*item);
+	if (stepOutContext.has_value())
+	{
+		//item->Animation.TargetState = stepOutContext->TargetStateID;
+		SetPlayerTreadWaterStepOut(*item, *stepOutContext);
+		return;
+	}
+
 
 	if (!IsHeld(In::Walk))	// WALK locks orientation.
 	{
@@ -201,6 +254,14 @@ void lara_as_surface_swim_right(ItemInfo* item, CollisionInfo* coll)
 	if (item->HitPoints <= 0)
 	{
 		item->Animation.TargetState = LS_WATER_DEATH;
+		return;
+	}
+
+	auto stepOutContext = GetTreadWaterStepOutContext(*item);
+	if (stepOutContext.has_value())
+	{
+		//item->Animation.TargetState = stepOutContext->TargetStateID;
+		SetPlayerTreadWaterStepOut(*item, *stepOutContext);
 		return;
 	}
 
@@ -247,6 +308,14 @@ void lara_as_surface_swim_back(ItemInfo* item, CollisionInfo* coll)
 		return;
 	}
 
+	auto stepOutContext = GetTreadWaterStepOutContext(*item);
+	if (stepOutContext.has_value())
+	{
+		//item->Animation.TargetState = stepOutContext->TargetStateID;
+		SetPlayerTreadWaterStepOut(*item, *stepOutContext);
+		return;
+	}
+
 	if (IsHeld(In::Left) || IsHeld(In::Right))
 		ModulateLaraTurnRateY(item, LARA_TURN_RATE_ACCEL * 1.25f, 0, LARA_SLOW_MED_TURN_RATE_MAX);
 
@@ -283,4 +352,6 @@ void lara_as_surface_climb_out(ItemInfo* item, CollisionInfo* coll)
 	coll->Setup.EnableObjectPush = false;
 	coll->Setup.EnableSpasm = false;
 	Camera.flags = CF_FOLLOW_CENTER;	// Forces the camera to follow Lara instead of snapping.
+	Camera.laraNode = LM_HIPS;
+	HandlePlayerAttractorParent(*item);
 }

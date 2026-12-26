@@ -3,6 +3,7 @@
 
 #include "Game/Animation/Animation.h"
 #include "Game/control/los.h"
+#include "Game/collision/Attractor.h"
 #include "Game/collision/collide_room.h"
 #include "Game/collision/floordata.h"
 #include "Game/collision/Point.h"
@@ -19,11 +20,14 @@
 #include "Game/room.h"
 #include "Game/Setup.h"
 #include "Math/Math.h"
+#include "Objects/Generic/Object/BridgeObject.h"
+#include "Objects/Generic/Object/Pushable/PushableObject.h"
 #include "Physics/Physics.h"
 #include "Scripting/Include/ScriptInterfaceGame.h"
 #include "Sound/sound.h"
 
 using namespace TEN::Animation;
+using namespace TEN::Collision::Attractor;
 using namespace TEN::Collision::Floordata;
 using namespace TEN::Collision::Point;
 using namespace TEN::Collision::Sphere;
@@ -249,71 +253,92 @@ bool TestWithGlobalCollisionBounds(ItemInfo* item, ItemInfo* laraItem, Collision
 	return true;
 }
 
-void TestForObjectOnLedge(ItemInfo* item, CollisionInfo* coll)
+bool TestForObjectOnLedge(const ItemInfo& item, const CollisionInfo& coll, int floorHeight, int height)
 {
-	auto bbox = GameBoundingBox(item).ToBoundingOrientedBox(item->Pose);
-	auto height = (bbox.Center - bbox.Extents).y - CLICK(1);
+    // Floor-based vaults have a measured lip rather than an attractor parent.
+    auto edge = AttractorCollisionData{};
+    edge.HeadingAngle = coll.NearestLedgeAngle;
+    edge.Intersection = Geometry::TranslatePoint(item.Pose.Position.ToVector3(), edge.HeadingAngle,
+        coll.NearestLedgeDistance + coll.Setup.Radius, floorHeight - item.Pose.Position.y);
+    edge.RoomNumber = GetPointCollision(edge.Intersection, item.RoomNumber).GetRoomNumber();
+    return TestForObjectOnLedge(edge, coll.Setup.Radius, height, true);
+}
 
-	for (int i = 0; i < 3; i++)
-	{
-		auto sinHeading = (i != 1) ? (phd_sin(coll->Setup.ForwardAngle + ANGLE((i * 90.0f) - 90.0f))) : 0;
-		auto cosHeading = (i != 1) ? (phd_cos(coll->Setup.ForwardAngle + ANGLE((i * 90.0f) - 90.0f))) : 0;
+static bool IsLedgeSupport(const ItemInfo& item, const AttractorObject* attractor)
+{
+    if (!attractor)
+        return false;
 
-		auto origin = Vector3(
-			item->Pose.Position.x + (sinHeading * (coll->Setup.Radius)),
-			height,
-			item->Pose.Position.z + (cosHeading * (coll->Setup.Radius)));
+    if (item.Data.is<BridgeObject>())
+        return &GetBridgeObject(item).GetAttractor() == attractor;
 
-		auto mxR = Matrix::CreateFromYawPitchRoll(TO_RAD(coll->Setup.ForwardAngle), 0.0f, 0.0f);
-		auto direction = (Matrix::CreateTranslation(Vector3::UnitZ) * mxR).Translation();
+    if (item.Data.is<PushableInfo>())
+    {
+        const auto& bridge = GetPushableInfo(item).Bridge;
+        return bridge && &bridge->GetAttractor() == attractor;
+    }
 
-		// DrawDebugSphere(origin, 16, Vector4::One, RendererDebugPage::CollisionStats);
+    return false;
+}
 
-		for (int roomNumber : g_Level.Rooms[item->RoomNumber].NeighborRoomNumbers)
-		{
-			if (!g_Level.Rooms[roomNumber].Active())
-				continue;
+static bool IntersectsLedgeSpace(const BoundingOrientedBox& space, const BoundingOrientedBox& object)
+{
+    return Vector3(object.Extents).LengthSquared() > COLLIDABLE_BOUNDS_THRESHOLD * COLLIDABLE_BOUNDS_THRESHOLD &&
+           space.Intersects(object);
+}
 
-			// Check items.
-			for (int itemNumber : g_Level.Rooms[roomNumber].itemNumbers)
-			{
-				auto* item2 = &g_Level.Items[itemNumber];
-				auto* object = &Objects[item2->ObjectNumber];
+bool TestForObjectOnLedge(const AttractorCollisionData& attracColl, float radius, float height, bool testAttracFront, float floorOffset)
+{
+    constexpr auto DISTANCE_SQUARED_MAX = COLLISION_CHECK_DISTANCE * COLLISION_CHECK_DISTANCE;
+    constexpr auto STATIC_FLAGS = StaticMeshFlags::SM_VISIBLE | StaticMeshFlags::SM_COLLISION;
+    constexpr auto INSET = 1.0f;
 
-				if (object->isPickup || object->collision == nullptr || !item2->Collidable || item2->Status == ITEM_INVISIBLE)
-					continue;
+    // Cover the full landing footprint, excluding contact with the floor and flush neighbors.
+    auto center = Geometry::TranslatePoint(attracColl.Intersection, attracColl.HeadingAngle,
+                                           testAttracFront ? radius : -radius, floorOffset - height * 0.5f);
+    auto extents = Vector3(radius, height * 0.5f, radius) - Vector3(INSET);
+    auto space = BoundingOrientedBox(center, extents, EulerAngles(0, attracColl.HeadingAngle, 0).ToQuaternion());
 
-				if (Vector3i::Distance(item->Pose.Position, item2->Pose.Position) < COLLISION_CHECK_DISTANCE)
-				{
-					auto box = GameBoundingBox(item2).ToBoundingOrientedBox(item2->Pose);
-					float distance;
-					if (box.Intersects(origin, direction, distance) && distance < (coll->Setup.Radius * 2))
-					{
-						coll->HitStatic = true;
-						return;
-					}
-				}
-			}
+    for (int roomNumber : g_Level.Rooms[attracColl.RoomNumber].NeighborRoomNumbers)
+    {
+        const auto& room = g_Level.Rooms[roomNumber];
+        if (!room.Active())
+            continue;
 
-			// Check statics.
-			for (auto& mesh : g_Level.Rooms[roomNumber].mesh)
-			{
-				if (!(mesh.Flags & StaticMeshFlags::SM_VISIBLE))
-					continue;
+        for (int itemNumber : room.itemNumbers)
+        {
+            const auto& item = g_Level.Items[itemNumber];
+            const auto& object = Objects[item.ObjectNumber];
+            if (!item.Collidable || item.Status == ITEM_INVISIBLE || item.Flags & IFLAG_KILLED || item.IsLara() ||
+                object.intelligent || object.isPickup || object.collision == nullptr)
+            {
+                continue;
+            }
 
-				if (Vector3i::Distance(item->Pose.Position, mesh.Pose.Position) < COLLISION_CHECK_DISTANCE)
-				{
-					const auto& bBox = GetBoundsAccurate(mesh, false).ToBoundingOrientedBox(mesh.Pose);
-					float distance;
-					if (bBox.Intersects(origin, direction, distance) && distance < (coll->Setup.Radius * 2))
-					{
-						coll->HitStatic = true;
-						return;
-					}
-				}
-			}
-		}
-	}
+            if (Vector3::DistanceSquared(center, item.Pose.Position.ToVector3()) > DISTANCE_SQUARED_MAX ||
+                IsLedgeSupport(item, attracColl.Attractor) || GetAnimData(item).Frames.empty())
+            {
+                continue;
+            }
+
+            if (IntersectsLedgeSpace(space, item.GetObb()))
+                return true;
+        }
+
+        for (const auto& mesh : room.mesh)
+        {
+            if ((mesh.Flags & STATIC_FLAGS) != STATIC_FLAGS ||
+                Vector3::DistanceSquared(center, mesh.Pose.Position.ToVector3()) > DISTANCE_SQUARED_MAX)
+            {
+                continue;
+            }
+
+            if (IntersectsLedgeSpace(space, mesh.GetObb()))
+                return true;
+        }
+    }
+
+    return false;
 }
 
 bool TestMovingTrapCollision(ItemInfo& item, bool shatterStatics, bool killEnemies)

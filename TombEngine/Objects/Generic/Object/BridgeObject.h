@@ -1,10 +1,12 @@
 #pragma once
 
+#include "Game/collision/Attractor.h"
 #include "Math/Math.h"
 #include "Physics/Physics.h"
 
 struct ItemInfo;
 
+using namespace TEN::Collision::Attractor;
 using namespace TEN::Math;
 using namespace TEN::Physics;
 
@@ -18,8 +20,7 @@ namespace TEN::Entities::Generic
 		bool _isEnabled = false;
 
 		CollisionMesh	_collisionMesh = CollisionMesh();
-		// TODO: Uncomment when attractors are complete.
-		//AttractorObject _attractor	   = AttractorObject();
+		AttractorObject _attractor	   = AttractorObject();
 
 		Pose				_prevTransform	= Pose::Zero;
 		int					_prevRoomNumber = 0;
@@ -37,8 +38,8 @@ namespace TEN::Entities::Generic
 		// Getters
 
 		const CollisionMesh&   GetCollisionMesh() const;
-		// TODO: Uncomment when attractors are complete.
-		//const AttractorObject& GetAttractor() const;
+		const AttractorObject& GetAttractor() const;
+		AttractorObject&       GetAttractor();
 
 		// Inquirers
 

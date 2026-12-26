@@ -181,6 +181,7 @@ enum class RendererDebugPage
 	CollisionStats,
 	CollisionMeshStats,
 	PortalStats,
+	AttractorStats,
 	PathfindingStats,
 	WireframeMode,
 
