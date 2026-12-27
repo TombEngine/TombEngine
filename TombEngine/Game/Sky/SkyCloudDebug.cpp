@@ -1203,7 +1203,7 @@ namespace TEN::Sky
 		// ----------------------------------------------------------------
 		// Per-Layer Preset Switcher (Layer A and Layer B independently)
 		// ----------------------------------------------------------------
-		if (ImGui::CollapsingHeader("Per-Layer Preset Switcher"))
+		if (ImGui::CollapsingHeader("Per-Layer Preset Switcher", ImGuiTreeNodeFlags_DefaultOpen))
 		{
 			ImGui::Indent(8.0f);
 			ImGui::TextDisabled("Select different presets for Layer A and Layer B independently.");
