@@ -462,8 +462,8 @@ namespace TEN::Sky
 		else
 			InitializePresets();
 
-		_currentPreset = WeatherPresetType::ClearSky;
-		_currentState  = _presets[WeatherPresetType::ClearSky].TargetState;
+		_currentPreset = "ClearSky";
+		_currentState  = _presets["ClearSky"].TargetState;
 		_transition    = {};
 		_manualOverrideCloudA = false;
 		_manualOverrideCloudB = false;
@@ -584,7 +584,7 @@ namespace TEN::Sky
 				// driven exclusively by the player's display setting and is ignored here.
 
 				if (!clouds.StartPreset.empty())
-					SetPresetImmediate(StringToPresetType(clouds.StartPreset));
+					SetPresetImmediate(clouds.StartPreset);
 
 				// Per-level wind override via level.windSpeed / windDirection.
 				// A negative windSpeed means "no override" — keep whatever was set globally
@@ -632,8 +632,7 @@ namespace TEN::Sky
 				{
 					for (const auto& src : clouds.ChangePresets)
 					{
-						auto srcType = StringToPresetType(src.Name);
-						auto* srcDef = GetMutablePresetDefinition(srcType);
+						auto* srcDef = GetMutablePresetDefinition(src.Name);
 						if (srcDef == nullptr)
 							continue;
 
@@ -797,9 +796,9 @@ namespace TEN::Sky
 		if (uw.HasEnabled)
 		{
 			if (uw.Enabled)
-				SetLayerAPresetImmediate(WeatherPresetType::WaterSurface);
-			else if (_layerAPreset == WeatherPresetType::WaterSurface)
-				SetLayerAPresetImmediate(WeatherPresetType::Nothing);
+				SetLayerAPresetImmediate("WaterSurface");
+			else if (_layerAPreset == "WaterSurface")
+				SetLayerAPresetImmediate("Nothing");
 		}
 
 		if (uw.WaveSpeed >= 0.0f)
@@ -820,7 +819,6 @@ namespace TEN::Sky
 		// ----- ClearSky -----
 		{
 			WeatherPresetDefinition def;
-			def.Type = WeatherPresetType::ClearSky;
 			def.Name = "ClearSky";
 			def.DefaultTransitionDuration = 60.0f;
 			def.NextPresetDwellDuration   = 1.0f;
@@ -883,7 +881,7 @@ namespace TEN::Sky
 			b.AltoZenithBias      = 0.0f;
 			b.AltoHeightBlendPower = 1.0f;
 
-			_presets[def.Type] = def;
+			_presets[def.Name] = def;
 		}
 
 		// ----- RainSnowOvercast -----
@@ -891,7 +889,6 @@ namespace TEN::Sky
 		// Uses CloudB only (AltocumulusMid).
 		{
 			WeatherPresetDefinition def;
-			def.Type = WeatherPresetType::RainSnowOvercast;
 			def.Name = "RainSnowOvercast";
 			def.DefaultTransitionDuration  = 60.0f;
 			def.NextPresetDwellDurationMin = 6.0f;
@@ -930,7 +927,7 @@ namespace TEN::Sky
 			b.BlendThresholdHigh  = 1.0f;
 			b.BlendThresholdLow   = 0.004f;
 
-			_presets[def.Type] = def;
+			_presets[def.Name] = def;
 		}
 
 		// ----- CloudsTransformation -----
@@ -941,7 +938,6 @@ namespace TEN::Sky
 		// for SetPresetImmediate or when CloudsTransformation is itself the target.
 		{
 			WeatherPresetDefinition def;
-			def.Type = WeatherPresetType::CloudsTransformation;
 			def.Name = "CloudsTransformation";
 			def.Transform = TransformType::CloudMorph;
 			def.DefaultTransitionDuration = 45.0f;
@@ -950,7 +946,7 @@ namespace TEN::Sky
 			def.TargetState.CloudA.Enabled = false;
 			def.TargetState.CloudB.Enabled = false;
 
-			_presets[def.Type] = def;
+			_presets[def.Name] = def;
 		}
 
 		// ----- Thunderstorm -----
@@ -958,7 +954,6 @@ namespace TEN::Sky
 		// CloudA disabled (high-altitude decor), CloudB active (heavy storm deck).
 		{
 			WeatherPresetDefinition def;
-			def.Type = WeatherPresetType::Thunderstorm;
 			def.Name = "Thunderstorm";
 			def.DefaultTransitionDuration  = 60.0f;
 			def.NextPresetDwellDurationMin = 6.0f;
@@ -1039,13 +1034,12 @@ namespace TEN::Sky
 			b.BlendThresholdHigh  = 1.0f;
 			b.BlendThresholdLow   = 0.004f;
 
-			_presets[def.Type] = def;
+			_presets[def.Name] = def;
 		}
 
 		// ----- Overcast -----
 		{
 			WeatherPresetDefinition def;
-			def.Type = WeatherPresetType::Overcast;
 			def.Name = "Overcast";
 			def.DefaultTransitionDuration = 60.0f;
 
@@ -1057,13 +1051,12 @@ namespace TEN::Sky
 			a.Thickness     = 2200.0f;
 			a.EvolutionSpeed = 0.1f;
 
-			_presets[def.Type] = def;
+			_presets[def.Name] = def;
 		}
 
 		// ----- Altocumulus -----
 		{
 			WeatherPresetDefinition def;
-			def.Type = WeatherPresetType::Altocumulus;
 			def.Name = "Altocumulus";
 			def.DefaultTransitionDuration  = 40.0f;
 			def.NextPresetDwellDurationMin = 6.0f;
@@ -1102,13 +1095,12 @@ namespace TEN::Sky
 			b.BlendThresholdHigh  = 1.0f;
 			b.BlendThresholdLow   = 0.004f;
 
-			_presets[def.Type] = def;
+			_presets[def.Name] = def;
 		}
 
 		// ----- Aurora -----
 		{
 			WeatherPresetDefinition def;
-			def.Type           = WeatherPresetType::Aurora;
 			def.Name           = "Aurora";
 			def.IsLayerAPreset = true;
 			def.DefaultTransitionDuration = 50.0f;
@@ -1121,7 +1113,7 @@ namespace TEN::Sky
 			a.Thickness     = 2000.0f;
 			a.EvolutionSpeed = 0.1f;
 
-			_presets[def.Type] = def;
+			_presets[def.Name] = def;
 		}
 
 		// ----- StormBuildUp -----
@@ -1129,7 +1121,6 @@ namespace TEN::Sky
 		// Cloud A: high-altitude Altocumulus overcast; Cloud B: towering storm cells.
 		{
 			WeatherPresetDefinition def;
-			def.Type = WeatherPresetType::StormBuildUp;
 			def.Name = "StormBuildUp";
 			def.DefaultTransitionDuration  = 90.0f;
 			def.HighLayerLeadFraction      = 0.2f;
@@ -1196,14 +1187,13 @@ namespace TEN::Sky
 			b.BlendThresholdHigh  = 0.010f;
 			b.BlendThresholdLow   = 0.0f;
 
-			_presets[def.Type] = def;
+			_presets[def.Name] = def;
 		}
 
 		// ----- Cirrustratus -----
 		// Partially cloudy sky (Cloud A) with an optional high disabled layer (Cloud B).
 		{
 			WeatherPresetDefinition def;
-			def.Type = WeatherPresetType::Cirrustratus;
 			def.Name = "Cirrustratus";
 			def.DefaultTransitionDuration  = 30.0f;
 			def.NextPresetDwellDurationMin = 6.0f;
@@ -1265,14 +1255,13 @@ namespace TEN::Sky
 			b.AltoZenithBias      = 1.0f;
 			b.AltoHeightBlendPower = 1.924f;
 
-			_presets[def.Type] = def;
+			_presets[def.Name] = def;
 		}
 
 		// ----- CirrocumulusLots -----
 		// Dense rippled mackerel-sky pattern at high altitude.
 		{
 			WeatherPresetDefinition def;
-			def.Type = WeatherPresetType::CirrocumulusLots;
 			def.Name = "CirrocumulusLots";
 			def.DefaultTransitionDuration  = 45.0f;
 			def.NextPresetDwellDurationMin = 6.0f;
@@ -1307,14 +1296,13 @@ namespace TEN::Sky
 			b.BlendThresholdHigh  = 0.053f;
 			b.BlendThresholdLow   = 0.0f;
 
-			_presets[def.Type] = def;
+			_presets[def.Name] = def;
 		}
 
 		// ----- CirrocumulusFew -----
 		// Sparse patches of rippled cirrocumulus in an otherwise open sky.
 		{
 			WeatherPresetDefinition def;
-			def.Type = WeatherPresetType::CirrocumulusFew;
 			def.Name = "CirrocumulusFew";
 			def.DefaultTransitionDuration  = 30.0f;
 			def.NextPresetDwellDurationMin = 6.0f;
@@ -1350,14 +1338,13 @@ namespace TEN::Sky
 			b.BlendThresholdHighWidth = 0.005f;
 			b.BlendThresholdLow       = 0.0f;
 
-			_presets[def.Type] = def;
+			_presets[def.Name] = def;
 		}
 
 		// ----- Nothing -----
 		// Layer A placeholder: cloud A is disabled. No aurora, no water surface.
 		{
 			WeatherPresetDefinition def;
-			def.Type           = WeatherPresetType::Nothing;
 			def.Name           = "Nothing";
 			def.IsLayerAPreset = true;
 			def.DefaultTransitionDuration = 30.0f;
@@ -1365,7 +1352,7 @@ namespace TEN::Sky
 			def.TargetState.CloudA.Enabled  = false;
 			def.TargetState.CloudA.Category = CloudCategory::None;
 
-			_presets[def.Type] = def;
+			_presets[def.Name] = def;
 		}
 
 		// ----- WaterSurface -----
@@ -1373,7 +1360,6 @@ namespace TEN::Sky
 		// god-ray light shafts. Renderer-side parameters live in UnderwaterSkySettings.
 		{
 			WeatherPresetDefinition def;
-			def.Type           = WeatherPresetType::WaterSurface;
 			def.Name           = "WaterSurface";
 			def.IsLayerAPreset = true;
 			def.DefaultTransitionDuration = 30.0f;
@@ -1386,7 +1372,7 @@ namespace TEN::Sky
 			a.Thickness     = 2000.0f;
 			a.EvolutionSpeed = 0.1f;
 
-			_presets[def.Type] = def;
+			_presets[def.Name] = def;
 		}
 	}
 
@@ -1528,7 +1514,7 @@ namespace TEN::Sky
 		if (!_manualOverrideCloudB && !_layerTransitionB.Active) _currentState.CloudB = blended.CloudB;
 	}
 
-	void SkyCloudSystem::SetPresetImmediate(WeatherPresetType preset)
+	void SkyCloudSystem::SetPresetImmediate(const std::string& preset)
 	{
 		auto it = _presets.find(preset);
 		if (it == _presets.end())
@@ -1731,7 +1717,7 @@ namespace TEN::Sky
 		out.MorphSrcHorizonWidth = source.AltoHorizonWidth;
 	}
 
-	void SkyCloudSystem::TransitionToPreset(WeatherPresetType preset, float durationSeconds,
+	void SkyCloudSystem::TransitionToPreset(const std::string& preset, float durationSeconds,
 	                                         EasingCurve curve)
 	{
 		auto it = _presets.find(preset);
@@ -1795,7 +1781,7 @@ namespace TEN::Sky
 		tr.HighLayerLeadFraction = def.HighLayerLeadFraction;
 	}
 
-	void SkyCloudSystem::TransitionToPreset(WeatherPresetType preset, float durationASeconds, float durationBSeconds,
+	void SkyCloudSystem::TransitionToPreset(const std::string& preset, float durationASeconds, float durationBSeconds,
 	                                         EasingCurve curve)
 	{
 		auto it = _presets.find(preset);
@@ -1939,7 +1925,7 @@ namespace TEN::Sky
 		return false;
 	}
 
-	void SkyCloudSystem::TransitionLayerAToPreset(WeatherPresetType preset, float durationSeconds,
+	void SkyCloudSystem::TransitionLayerAToPreset(const std::string& preset, float durationSeconds,
 	                                               EasingCurve curve)
 	{
 		auto it = _presets.find(preset);
@@ -1969,7 +1955,7 @@ namespace TEN::Sky
 		tr.Curve    = curve;
 	}
 
-	void SkyCloudSystem::TransitionLayerBToPreset(WeatherPresetType preset, float durationSeconds,
+	void SkyCloudSystem::TransitionLayerBToPreset(const std::string& preset, float durationSeconds,
 	                                               EasingCurve curve)
 	{
 		auto it = _presets.find(preset);
@@ -1999,7 +1985,7 @@ namespace TEN::Sky
 		tr.Curve    = curve;
 	}
 
-	void SkyCloudSystem::SetLayerAPresetImmediate(WeatherPresetType preset)
+	void SkyCloudSystem::SetLayerAPresetImmediate(const std::string& preset)
 	{
 		auto it = _presets.find(preset);
 		if (it == _presets.end())
@@ -2023,7 +2009,7 @@ namespace TEN::Sky
 
 	}
 
-	void SkyCloudSystem::SetLayerBPresetImmediate(WeatherPresetType preset)
+	void SkyCloudSystem::SetLayerBPresetImmediate(const std::string& preset)
 	{
 		auto it = _presets.find(preset);
 		if (it == _presets.end())
@@ -2162,7 +2148,7 @@ namespace TEN::Sky
 		{
 			float durA, durB;
 			ResolveABDuration(*cab, durA, durB);
-			TransitionToPreset(StringToPresetType(cab->Name), durA, durB);
+			TransitionToPreset(cab->Name, durA, durB);
 			anyChainFired = true;
 		}
 		else if (!def.NextPreset.empty())
@@ -2171,19 +2157,19 @@ namespace TEN::Sky
 				? def.NextPresetTransitionDurationA : def.NextPresetTransitionDuration;
 			float durB = (def.NextPresetTransitionDurationB >= 0.0f)
 				? def.NextPresetTransitionDurationB : def.NextPresetTransitionDuration;
-			TransitionToPreset(StringToPresetType(def.NextPreset), durA, durB);
+			TransitionToPreset(def.NextPreset, durA, durB);
 			anyChainFired = true;
 		}
 
 		// --- B-only chain (independent CloudB layer transition) ---
 		if (const auto* cb = PickNextPresetCandidate(def.NextPresetBCandidates))
 		{
-			TransitionLayerBToPreset(StringToPresetType(cb->Name), cb->TransitionDuration);
+			TransitionLayerBToPreset(cb->Name, cb->TransitionDuration);
 			anyChainFired = true;
 		}
 		else if (!def.NextPresetB.empty())
 		{
-			TransitionLayerBToPreset(StringToPresetType(def.NextPresetB), def.NextPresetBDuration);
+			TransitionLayerBToPreset(def.NextPresetB, def.NextPresetBDuration);
 			anyChainFired = true;
 		}
 
@@ -2210,7 +2196,7 @@ namespace TEN::Sky
 		_nextPresetDwellElapsed = 0.0f;
 	}
 
-	void SkyCloudSystem::StartLayerDwell(WeatherPresetType preset, LayerDwellState& dwellState)
+	void SkyCloudSystem::StartLayerDwell(const std::string& preset, LayerDwellState& dwellState)
 	{
 		dwellState = {};
 
@@ -2226,16 +2212,16 @@ namespace TEN::Sky
 		if (dwell == 0.0f)
 		{
 			if (const auto* candidate = PickNextPresetCandidate(def.NextPresetBCandidates))
-				TransitionLayerBToPreset(StringToPresetType(candidate->Name), candidate->TransitionDuration);
+				TransitionLayerBToPreset(candidate->Name, candidate->TransitionDuration);
 			else if (!def.NextPresetB.empty())
-				TransitionLayerBToPreset(StringToPresetType(def.NextPresetB), def.NextPresetBDuration);
+				TransitionLayerBToPreset(def.NextPresetB, def.NextPresetBDuration);
 			return;
 		}
 
 		dwellState.Target = dwell;
 	}
 
-	void SkyCloudSystem::UpdateLayerDwell(float deltaTime, LayerDwellState& dwellState, WeatherPresetType preset)
+	void SkyCloudSystem::UpdateLayerDwell(float deltaTime, LayerDwellState& dwellState, const std::string& preset)
 	{
 		if (dwellState.Target < 0.0f)
 			return;
@@ -2254,9 +2240,9 @@ namespace TEN::Sky
 
 		const auto& def = it->second;
 		if (const auto* candidate = PickNextPresetCandidate(def.NextPresetBCandidates))
-			TransitionLayerBToPreset(StringToPresetType(candidate->Name), candidate->TransitionDuration);
+			TransitionLayerBToPreset(candidate->Name, candidate->TransitionDuration);
 		else if (!def.NextPresetB.empty())
-			TransitionLayerBToPreset(StringToPresetType(def.NextPresetB), def.NextPresetBDuration);
+			TransitionLayerBToPreset(def.NextPresetB, def.NextPresetBDuration);
 	}
 
 	void SkyCloudSystem::UpdatePresetDwell(float deltaTime)
@@ -2368,12 +2354,12 @@ namespace TEN::Sky
 	// Queries
 	// ====================================================================
 
-	WeatherPresetType SkyCloudSystem::GetCurrentPreset() const
+	std::string SkyCloudSystem::GetCurrentPreset() const
 	{
 		return _currentPreset;
 	}
 
-	WeatherPresetType SkyCloudSystem::GetTargetPreset() const
+	std::string SkyCloudSystem::GetTargetPreset() const
 	{
 		return _transition.Active ? _transition.Target : _currentPreset;
 	}
@@ -2608,55 +2594,55 @@ namespace TEN::Sky
 	// Preset registry access
 	// ====================================================================
 
-	const WeatherPresetDefinition* SkyCloudSystem::GetPresetDefinition(WeatherPresetType type) const
+	const WeatherPresetDefinition* SkyCloudSystem::GetPresetDefinition(const std::string& name) const
 	{
-		auto it = _presets.find(type);
+		auto it = _presets.find(name);
 		return (it != _presets.end()) ? &it->second : nullptr;
 	}
 
-	WeatherPresetDefinition* SkyCloudSystem::GetMutablePresetDefinition(WeatherPresetType type)
+	WeatherPresetDefinition* SkyCloudSystem::GetMutablePresetDefinition(const std::string& name)
 	{
-		auto it = _presets.find(type);
+		auto it = _presets.find(name);
 		return (it != _presets.end()) ? &it->second : nullptr;
 	}
 
-	std::vector<WeatherPresetType> SkyCloudSystem::GetAllPresetTypes() const
+	std::vector<std::string> SkyCloudSystem::GetAllPresetNames() const
 	{
-		std::vector<WeatherPresetType> types;
+		std::vector<std::string> types;
 		types.reserve(_presets.size());
-		for (const auto& [type, def] : _presets)
-			types.push_back(type);
+		for (const auto& [name, def] : _presets)
+			types.push_back(name);
 		std::sort(types.begin(), types.end());
 		return types;
 	}
 
-	std::vector<WeatherPresetType> SkyCloudSystem::GetLayerAPresetTypes() const
+	std::vector<std::string> SkyCloudSystem::GetLayerAPresetNames() const
 	{
-		std::vector<WeatherPresetType> types;
-		for (const auto& [type, def] : _presets)
+		std::vector<std::string> types;
+		for (const auto& [name, def] : _presets)
 		{
 			if (def.IsLayerAPreset)
-				types.push_back(type);
+				types.push_back(name);
 		}
 		std::sort(types.begin(), types.end());
 		return types;
 	}
 
-	std::vector<WeatherPresetType> SkyCloudSystem::GetLayerBPresetTypes() const
+	std::vector<std::string> SkyCloudSystem::GetLayerBPresetNames() const
 	{
-		std::vector<WeatherPresetType> types;
-		for (const auto& [type, def] : _presets)
+		std::vector<std::string> types;
+		for (const auto& [name, def] : _presets)
 		{
 			if (!def.IsLayerAPreset)
-				types.push_back(type);
+				types.push_back(name);
 		}
 		std::sort(types.begin(), types.end());
 		return types;
 	}
 
-	void SkyCloudSystem::OverridePreset(WeatherPresetType type, const WeatherPresetDefinition& def)
+	void SkyCloudSystem::OverridePreset(const std::string& name, const WeatherPresetDefinition& def)
 	{
-		_presets[type] = def;
+		_presets[name] = def;
 	}
 
 	CloudCategory SkyCloudSystem::CategoryFromString(const std::string& name)
@@ -2665,49 +2651,6 @@ namespace TEN::Sky
 		if (name == "Aurora")              return CloudCategory::Aurora;
 		if (name == "UnderwaterSky")       return CloudCategory::UnderwaterSky;
 		return CloudCategory::None;
-	}
-
-	const char* SkyCloudSystem::PresetTypeToString(WeatherPresetType type)
-	{
-		switch (type)
-		{
-		case WeatherPresetType::ClearSky:              return "ClearSky";
-		case WeatherPresetType::CirrocumulusLots:      return "CirrocumulusLots";
-		case WeatherPresetType::CirrocumulusFew:       return "CirrocumulusFew";
-		case WeatherPresetType::Cirrustratus:          return "Cirrustratus";
-		case WeatherPresetType::CloudsTransformation:  return "CloudsTransformation";
-		case WeatherPresetType::Overcast:              return "Overcast";
-		case WeatherPresetType::Altocumulus:           return "Altocumulus";
-		case WeatherPresetType::RainSnowOvercast:      return "RainSnowOvercast";
-		case WeatherPresetType::StormBuildUp:          return "StormBuildUp";
-		case WeatherPresetType::Thunderstorm:          return "Thunderstorm";
-		case WeatherPresetType::Nothing:               return "Nothing";
-		case WeatherPresetType::Aurora:                return "Aurora";
-		case WeatherPresetType::WaterSurface:  return "WaterSurface";
-		default:                                       return "Unknown";
-		}
-	}
-
-	WeatherPresetType SkyCloudSystem::StringToPresetType(const std::string& name)
-	{
-		static const std::unordered_map<std::string, WeatherPresetType> map = {
-			{ "ClearSky",              WeatherPresetType::ClearSky },
-			{ "CirrocumulusLots",      WeatherPresetType::CirrocumulusLots },
-			{ "CirrocumulusFew",       WeatherPresetType::CirrocumulusFew },
-			{ "Cirrustratus",          WeatherPresetType::Cirrustratus },
-			{ "CloudsTransformation",  WeatherPresetType::CloudsTransformation },
-			{ "Overcast",              WeatherPresetType::Overcast },
-			{ "Altocumulus",           WeatherPresetType::Altocumulus },
-			{ "RainSnowOvercast",      WeatherPresetType::RainSnowOvercast },
-			{ "StormBuildUp",          WeatherPresetType::StormBuildUp },
-			{ "Thunderstorm",          WeatherPresetType::Thunderstorm },
-			{ "Nothing",               WeatherPresetType::Nothing },
-			{ "Aurora",                WeatherPresetType::Aurora },
-			{ "WaterSurface",          WeatherPresetType::WaterSurface },
-		};
-
-		auto it = map.find(name);
-		return (it != map.end()) ? it->second : WeatherPresetType::ClearSky;
 	}
 
 	// ====================================================================
