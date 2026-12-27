@@ -455,6 +455,7 @@ inline flatbuffers::Offset<Configuration> CreateConfiguration(
   builder_.add_gamma(gamma);
   builder_.add_screen_height(screen_height);
   builder_.add_screen_width(screen_width);
+  builder_.add_enable_hdr(enable_hdr);
   builder_.add_enable_thumbstick_camera(enable_thumbstick_camera);
   builder_.add_enable_rumble(enable_rumble);
   builder_.add_enable_interaction_highlighter(enable_interaction_highlighter);
