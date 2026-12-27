@@ -85,8 +85,10 @@ Flow.DefineWeatherPreset("Altocumulus", {
     }
 })
 
+
 Flow.DefineWeatherPreset("RainSnowOvercast", {
     cloudB = {
+
     enabled                         = true,
     category                        = "AltocumulusMid",
     coverage                        = 1.0000,
@@ -145,10 +147,14 @@ Flow.DefineWeatherPreset("RainSnowOvercast", {
     upsampleSpatialSigma2           = 0.5000,
     temporalAlphaLow                = 0.0000,
     temporalAlphaHigh               = 1.0000,
+
+
+  
     }
 })
 
-Flow.DefineWeatherPreset("StormBuildUp", {
+Flow.DefineWeatherPreset("StormBuildUp", 
+{
 	    cloudB = {
 		enabled        		 = true,
 		coverage		= 1.0,
@@ -180,6 +186,8 @@ Flow.DefineWeatherPreset("StormBuildUp", {
 		blendThresholdLow  = 0.000,		
     }
 })
+
+
 
 Flow.DefineWeatherPreset("Thunderstorm", {
     cloudB = {
@@ -244,8 +252,10 @@ Flow.DefineWeatherPreset("Thunderstorm", {
 	}
 })
 
+
 Flow.DefineWeatherPreset("Cirrustratus", {
-	cloudB = {
+	cloudB = 
+	{
     enabled                         = true,
     category                        = "AltocumulusMid",
     coverage                        = 0.8460,
@@ -303,11 +313,13 @@ Flow.DefineWeatherPreset("Cirrustratus", {
     upsampleSpatialSigma2           = 0.7500,
     temporalAlphaLow                = 0.0500,
     temporalAlphaHigh               = 0.9500,
+
     }
 })
 
 Flow.DefineWeatherPreset("CirrocumulusLots", {
-	cloudB = {
+		cloudB = {
+
     enabled                         = true,
     category                        = "AltocumulusMid",
     coverage                        = 1.0000,
@@ -366,6 +378,9 @@ Flow.DefineWeatherPreset("CirrocumulusLots", {
     upsampleSpatialSigma2           = 0.5000,
     temporalAlphaLow                = 0.0500,
     temporalAlphaHigh               = 0.9500,
+
+
+
     }
 })
 
@@ -432,6 +447,31 @@ Flow.DefineWeatherPreset("CirrocumulusFew", {
     }
 })
 
+Flow.DefineWeatherPreset("TESTESTClearSky", 
+{
+    cloudB = {
+    enabled        = true,
+	category             = "AltocumulusMid",
+	coverage		= 1.0,
+    altoCloudAmount                 = 0.0,
+	altoFbmGain                     = 0.0,
+	distanceFade                    = 0.0000,
+    horizonMeshBleed                = 0.0000,
+	altoAbsorption                  = 0.0030,
+	blendThresholdHigh              = 0.0000,
+    blendThresholdHighWidth         = 0.4000,
+    blendThresholdLow               = 0.0000,
+	    -- Technical tuning
+    altoFbmScale                    = 0.6480,
+    jitterStrength                  = 0.0000,
+    altoJitterAbsCap                = 0.1000,
+    upsampleSpatialSigma2           = 0.5000,
+    temporalAlphaLow                = 0.0500,
+    }
+})
+
+-- The next entry must not be deleted; otherwise, the transition will no longer work.
+
 Flow.DefineWeatherPreset("CloudsTransformation", {
     cloudB = {
 	enabled        = true,
@@ -439,34 +479,34 @@ Flow.DefineWeatherPreset("CloudsTransformation", {
     }
 })
 
--- Underwater water-surface preset (Layer A). All values below the cloudA table
--- map directly to UnderwaterSkySettings. The godray* fields affect ONLY the
--- underwater god rays and are independent from the regular atmospheric godrays.
+-- LAYER A settings
+-- Underwater water-surface (Layer A). default settings. Change values with per level LUA entries in Gameflow.lua
 Flow.DefineWeatherPreset("WaterSurface", {
     cloudA = {
-	intensity = 0.758,
-	waveSize = 0.923,
-	category       = "UnderwaterSky",
-	waveSharpness = 5.225,
-	distortionAmount = 5.089,
-	distortionStrength = 1.516,
-	colorR = 0,
-	colorG = 83,
-	colorB = 255,
-	layerHeight = 0.410,
-	horizonSoftness = 0.312,
-	depthFadeStrength = 1.008,
-	causticStrength = 2.471,
-	shaftStrength = 0.866,
-	shaftSharpness = 7.26,
-	godrayLength = 0.221,
-	godrayIntensity = 0.919,
-	godrayDecay = 0.9835,
-	godraySharpness  = 3.63,
-	godraySampleCount = 128,
+intensity = 0.758,
+waveSize = 0.923,
+category       = "UnderwaterSky",
+waveSharpness = 5.225,
+distortionAmount = 5.089,
+distortionStrength = 1.516,
+colorR = 0,
+colorG = 83,
+colorB = 255,
+layerHeight = 0.410,
+horizonSoftness = 0.312,
+depthFadeStrength = 1.008,
+causticStrength = 2.471,
+shaftStrength = 0.866,
+shaftSharpness = 7.26,
+godrayLength = 0.221,
+godrayIntensity = 0.919,
+godrayDecay = 0.9835,
+godraySharpness  = 3.63,
+godraySampleCount = 128,
     }
 })
 
+--Aurora default settings. Change values with per level LUA entries in Gameflow.lua
 Flow.DefineWeatherPreset("Aurora", {
     cloudA = {
         category                        = "Aurora",
@@ -475,9 +515,9 @@ Flow.DefineWeatherPreset("Aurora", {
         brightness                      = 1.5000,
         height                          = 0.4500,
         spread                          = 0.6000,
-        speed                           = 0.6790,
+        speed                           = 0.1250,
         -- Color
-        colorPreset                     = "GreenClassic",
+        colorPreset                     = "GreenPurple",
         colorIntensity                  = 1.0000,
         saturation                      = 1.0000,
         -- Shape

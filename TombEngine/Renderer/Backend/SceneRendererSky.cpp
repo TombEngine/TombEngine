@@ -338,6 +338,34 @@ namespace TEN::Renderer::Backend
         return (_godRayPipeline != nullptr && _godRayCompositePipeline != nullptr);
     }
 
+    // Renders the horizon silhouette into a shared half resolution mask, cleared where no horizon covers the sun. Both
+    // the lens flares and the god rays sample it to hide the sun the scene depth can't, as the horizon draws at the far plane.
+    void SceneRenderer::DrawHorizonMask(ICommandBuffer& commandBuffer)
+    {
+        if (!_frameEnvironment->HorizonLayers[0].IsDrawn && !_frameEnvironment->HorizonLayers[1].IsDrawn)
+        {
+            _horizonMaskTarget = nullptr;
+            return;
+        }
+
+        const auto& sceneDesc = _sceneTarget->GetDesc();
+        auto desc = TextureDesc{};
+        desc.Width = std::max(sceneDesc.Width / 2, 1);
+        desc.Height = std::max(sceneDesc.Height / 2, 1);
+        desc.Format = PixelFormat::R11G11B10Float;
+        desc.Usage = TextureUsage::ColorTarget | TextureUsage::Sampler;
+        desc.Name = "Sky.HorizonMask";
+        _horizonMaskTarget = _targetPool.Acquire(desc);
+        if (_horizonMaskTarget == nullptr)
+            return;
+
+        auto colorTarget = ColorTargetInfo{};
+        colorTarget.Texture = _horizonMaskTarget;
+        auto* renderPass = commandBuffer.BeginRenderPass(&colorTarget, 1, nullptr);
+        DrawHorizonMeshes(commandBuffer, *renderPass, *_frameView, _frameEnvironment->InterpolationFactor, 0, true);
+        commandBuffer.EndRenderPass();
+    }
+
     // God rays: a horizon silhouette and a radial blur at half resolution, then an additive composite. The blur
     // reads both cloud layers, the silhouette and a copy of the sky.
     void SceneRenderer::DrawGodRays(ICommandBuffer& commandBuffer)
@@ -356,34 +384,26 @@ namespace TEN::Renderer::Backend
         desc.Height = std::max(sceneDesc.Height / 2, 1);
         desc.Format = PixelFormat::R11G11B10Float;
         desc.Usage = TextureUsage::ColorTarget | TextureUsage::Sampler;
-        desc.Name = "Sky.HorizonMask";
-        auto* maskTarget = _targetPool.Acquire(desc);
         desc.Name = "Sky.GodRays";
         auto* rayTarget = _targetPool.Acquire(desc);
         auto* sceneCopy = _targetPool.Acquire(sceneDesc);
-        if (maskTarget != nullptr && rayTarget != nullptr && sceneCopy != nullptr)
+        if (rayTarget != nullptr && sceneCopy != nullptr)
         {
             commandBuffer.PushDebugGroup("God rays");
             commandBuffer.BlitTexture(_sceneTarget.get(), sceneCopy);
 
-            // Horizon silhouette.
-            auto colorTarget = ColorTargetInfo{};
-            colorTarget.Texture = maskTarget;
-            auto* renderPass = commandBuffer.BeginRenderPass(&colorTarget, 1, nullptr);
-            DrawHorizonMeshes(commandBuffer, *renderPass, *_frameView, _frameEnvironment->InterpolationFactor, 0, true);
-            commandBuffer.EndRenderPass();
-
-            // Radial blur.
+            // Radial blur. The shared horizon silhouette, drawn by the sky pass, occludes the sun the scene depth can't.
             commandBuffer.PushUniforms(RHI::ShaderStage::Pixel, 2, &godRays.Uniforms, sizeof(godRays.Uniforms));
+            auto colorTarget = ColorTargetInfo{};
             colorTarget.Texture = rayTarget;
-            renderPass = commandBuffer.BeginRenderPass(&colorTarget, 1, nullptr);
+            auto* renderPass = commandBuffer.BeginRenderPass(&colorTarget, 1, nullptr);
             renderPass->BindPipeline(_godRayPipeline.get());
 
             TextureSamplerBinding bindings[4] =
             {
                 { _cloudTargets[0].get(), _linearClampSampler.get() },
                 { _cloudTargets[1].get(), _linearClampSampler.get() },
-                { maskTarget, _linearClampSampler.get() },
+                { (_horizonMaskTarget != nullptr) ? _horizonMaskTarget : _blackTexture.get(), _linearClampSampler.get() },
                 { sceneCopy, _linearClampSampler.get() }
             };
             renderPass->BindPixelSamplers(0, bindings, 4);
@@ -400,7 +420,6 @@ namespace TEN::Renderer::Backend
             commandBuffer.PopDebugGroup();
         }
 
-        _targetPool.Release(maskTarget);
         _targetPool.Release(rayTarget);
         _targetPool.Release(sceneCopy);
     }
@@ -501,6 +520,10 @@ namespace TEN::Renderer::Backend
 
         DrawSkyHorizons(commandBuffer, *renderPass, view, _frameEnvironment->InterpolationFactor, 0);
         commandBuffer.EndRenderPass();
+
+        // The horizon silhouette the lens flares and the god rays sample to hide the sun; the horizon draws at the far
+        // plane, so the scene depth reads it as sky and can't occlude the starburst on its own.
+        DrawHorizonMask(commandBuffer);
 
         if (HasCloudDraws(true))
             DrawCloudLayers(commandBuffer, true);
