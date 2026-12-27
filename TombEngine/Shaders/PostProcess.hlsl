@@ -1,7 +1,5 @@
 // TEN_SHADER: Vertex VS samplers=0 storage_textures=0 storage_buffers=0 uniform_buffers=0
-// TEN_SHADER: Pixel PS samplers=7 storage_textures=0 storage_buffers=0 uniform_buffers=3
-// TEN_SHADER: Pixel PSSimple samplers=1 storage_textures=0 storage_buffers=0 uniform_buffers=3
-// TEN_SHADER: Pixel PSFXAA samplers=1 storage_textures=0 storage_buffers=0 uniform_buffers=3
+// TEN_SHADER: Pixel PS samplers=8 storage_textures=0 storage_buffers=0 uniform_buffers=3
 
 // Distortion, depth of field, glow, lens flares, color scheme (monochrome, negative, exclusion), screen fade,
 // cinematic bars, tint and gamma in a single pass (SceneRendererPostProcess.cpp). PS reads the scene, the
@@ -57,7 +55,8 @@ TEN_PS_TEXTURE(Texture2D, DepthMap, 2);
 TEN_PS_TEXTURE(Texture2D, GlowMap, 3);
 TEN_PS_TEXTURE(Texture2D, NearBlurMap, 4); // Depth of field, half resolution, alpha is the circle of confusion.
 TEN_PS_TEXTURE(Texture2D, FarBlurMap, 5);
-TEN_PS_TEXTURE(Texture2D, HorizonMaskMap, 6); // Horizon silhouette at half resolution, black without horizon or flares.
+TEN_PS_TEXTURE(Texture2D, BloomMap, 6);    // Half resolution, HDR only.
+TEN_PS_TEXTURE(Texture2D, HorizonMaskMap, 7); // White where the horizon occludes the sun, black elsewhere.
 
 #define DISTORTION_MIN_WEIGHT                       0.001f
 #define DISTORTION_REFERENCE_DEPTH                  1024.0f
@@ -197,7 +196,8 @@ float3 GetLensFlare(float2 uv, float2 position)
     return color * 1.3f - length(uvd) * 0.05f;
 }
 
-// Soft visibility of a flare from 9 taps around it: sky texels (cleared depth) outside the horizon meshes are visible.
+// Soft visibility of a flare from 9 taps around it: sky texels (cleared depth) show the flare, and the opaque horizon
+// hides it where it covers the sun, as the horizon renders at the far plane and so reads as sky in the depth.
 float GetLensFlareVisibility(float2 position)
 {
     if (abs(position.x) > 1.0f || abs(position.y) > 1.0f)
@@ -206,7 +206,8 @@ float GetLensFlareVisibility(float2 position)
     const float2 KERNEL_RADIUS = float2(0.012f, 0.018f);
 
     float2 flareUV = float2(position.x * 0.5f + 0.5f, 0.5f - position.y * 0.5f);
-    float visibility = 0.0f;
+    float inSky = 0.0f;
+    float behindHorizon = 0.0f;
 
     [unroll]
     for (int y = -1; y <= 1; y++)
@@ -215,13 +216,12 @@ float GetLensFlareVisibility(float2 position)
         for (int x = -1; x <= 1; x++)
         {
             float2 tapUV = saturate(flareUV + float2(x, y) * KERNEL_RADIUS);
-            float depth = DepthMap.SampleLevel(DepthMapSampler, tapUV, 0.0f).x;
-            float horizon = HorizonMaskMap.SampleLevel(HorizonMaskMapSampler, tapUV, 0.0f).x;
-            visibility += (depth >= 0.9999f && horizon < 0.5f) ? 1.0f : 0.0f;
+            inSky += (DepthMap.SampleLevel(DepthMapSampler, tapUV, 0.0f).x >= 0.9999f) ? 1.0f : 0.0f;
+            behindHorizon += (HorizonMaskMap.SampleLevel(HorizonMaskMapSampler, tapUV, 0.0f).r > 0.5f) ? 1.0f : 0.0f;
         }
     }
 
-    return visibility / 9.0f;
+    return (inSky / 9.0f) * (1.0f - behindHorizon / 9.0f);
 }
 
 float3 ApplyLensFlares(float3 color, float2 uv)
