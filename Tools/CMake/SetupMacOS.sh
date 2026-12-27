@@ -16,7 +16,7 @@ if ! command -v brew > /dev/null; then
 fi
 
 brew install gcc cmake ninja
-brew install --cask powershell
+brew install powershell
 
 GXX="$(ls "$(brew --prefix)"/bin/g++-[0-9]* | sort -V | tail -1)"
 echo "GCC: $("$GXX" --version | head -1)"
