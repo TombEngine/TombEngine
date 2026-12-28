@@ -1552,25 +1552,53 @@ static bool TestDiagonalStepSide(PointCollisionData& pointColl, short headingAng
 	return (abs(Geometry::GetShortestAngle(headingAngle, cornerAngle)) < ANGLE(90.0f));
 }
 
+// Mirrors probe position across slanted side of diagonal step to get position in its other half.
+
+static Vector3i GetMirroredDiagonalStepPosition(PointCollisionData& pointColl)
+{
+	auto pos = pointColl.GetPosition();
+	int localX = pos.x & WALL_MASK;
+	int localZ = pos.z & WALL_MASK;
+
+	if (pointColl.GetBottomSector().FloorSurface.SplitAngle == SectorSurfaceData::SPLIT_ANGLE_0)
+		return Vector3i(pos.x - localX + localZ, pos.y, pos.z - localZ + localX);
+
+	return Vector3i(pos.x - localX + (WALL_MASK - localZ), pos.y, pos.z - localZ + (WALL_MASK - localX));
+}
+
 static bool TestFreeSlideWall(const ItemInfo& item, const CollisionInfo& coll, short wallAngle)
 {
 	bool isDiagonal = ((wallAngle % ANGLE(90.0f)) != 0);
 	float dist = OFFSET_RADIUS(coll.Setup.Radius);
 
-	auto testProbe = [&](float forward, float right)
+	auto isBlocked = [&](PointCollisionData& pointColl)
 	{
-		auto pointColl = GetPointCollision(item, wallAngle, forward, -coll.Setup.Height / 2, right);
-		if (TestDiagonalStepSide(pointColl, wallAngle) != isDiagonal)
-			return false;
-
 		return (pointColl.IsWall() ||
 				(pointColl.GetFloorHeight() - item.Pose.Position.y) < -STEPUP_HEIGHT ||
 				pointColl.GetCeilingHeight() > (item.Pose.Position.y - coll.Setup.Height));
 	};
 
-	// Probe right behind collision box is needed as well, because farther one may pass through thin tip of diagonal step.
+	auto testProbe = [&](float forward, float right)
+	{
+		auto pointColl = GetPointCollision(item, wallAngle, forward, -coll.Setup.Height / 2, right);
+		if (!TestDiagonalStepSide(pointColl, wallAngle))
+			return (!isDiagonal && isBlocked(pointColl));
+
+		// Probe is behind slanted side. If nearer half of sector is blocked as well, player faces its straight side, unless already in same sector.
+		auto nearPos = GetMirroredDiagonalStepPosition(pointColl);
+		auto nearPointColl = GetPointCollision(nearPos, pointColl.GetRoomNumber());
+		if (isBlocked(nearPointColl))
+		{
+			bool isSameSector = ((nearPos.x & ~WALL_MASK) == (item.Pose.Position.x & ~WALL_MASK) &&
+								 (nearPos.z & ~WALL_MASK) == (item.Pose.Position.z & ~WALL_MASK));
+			return (!isDiagonal && !isSameSector);
+		}
+
+		return (isDiagonal && isBlocked(pointColl));
+	};
+
 	if (!isDiagonal)
-		return (testProbe(dist, 0.0f) || testProbe(coll.Setup.Radius + 4.0f, 0.0f));
+		return testProbe(dist, 0.0f);
 
 	// Player's collision box touches diagonal walls with its corner, so they are tested from farther away.
 	// Two probes are needed, because one may hit straight wall between two diagonal sectors.
