@@ -1534,6 +1534,24 @@ void SetLaraMonkeyRelease(ItemInfo* item)
 	lara->Control.HandStatus = HandStatus::Free;
 }
 
+// Tests if angle leads into slanted side of diagonal step. Its other sides are like straight walls.
+
+static bool TestDiagonalStepSide(PointCollisionData& pointColl, short headingAngle)
+{
+	if (!pointColl.IsDiagonalFloorStep())
+		return false;
+
+	const auto& sector = pointColl.GetBottomSector();
+	auto pos = pointColl.GetPosition();
+
+	// Get angle from slanted side to corner of probed triangle.
+	short cornerAngle = (sector.FloorSurface.SplitAngle == SectorSurfaceData::SPLIT_ANGLE_0) ? ANGLE(-45.0f) : ANGLE(45.0f);
+	if (sector.GetSurfaceTriangleID(pos.x, pos.z, true) != 0)
+		cornerAngle += ANGLE(180.0f);
+
+	return (abs(Geometry::GetShortestAngle(headingAngle, cornerAngle)) < ANGLE(90.0f));
+}
+
 static bool TestFreeSlideWall(const ItemInfo& item, const CollisionInfo& coll, short wallAngle)
 {
 	bool isDiagonal = ((wallAngle % ANGLE(90.0f)) != 0);
@@ -1542,7 +1560,7 @@ static bool TestFreeSlideWall(const ItemInfo& item, const CollisionInfo& coll, s
 	auto testProbe = [&](float forward, float right)
 	{
 		auto pointColl = GetPointCollision(item, wallAngle, forward, -coll.Setup.Height / 2, right);
-		if (pointColl.IsDiagonalFloorStep() != isDiagonal)
+		if (TestDiagonalStepSide(pointColl, wallAngle) != isDiagonal)
 			return false;
 
 		return (pointColl.IsWall() ||
@@ -1550,8 +1568,9 @@ static bool TestFreeSlideWall(const ItemInfo& item, const CollisionInfo& coll, s
 				pointColl.GetCeilingHeight() > (item.Pose.Position.y - coll.Setup.Height));
 	};
 
+	// Probe right behind collision box is needed as well, because farther one may pass through thin tip of diagonal step.
 	if (!isDiagonal)
-		return testProbe(dist, 0.0f);
+		return (testProbe(dist, 0.0f) || testProbe(coll.Setup.Radius + 4.0f, 0.0f));
 
 	// Player's collision box touches diagonal walls with its corner, so they are tested from farther away.
 	// Two probes are needed, because one may hit straight wall between two diagonal sectors.
