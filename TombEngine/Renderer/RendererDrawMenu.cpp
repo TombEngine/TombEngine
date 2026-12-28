@@ -1514,6 +1514,7 @@ namespace TEN::Renderer
 	void Renderer::RenderFreezeMode(float interpFactor, bool staticBackground)
 	{
 		_interpolationFactor = interpFactor;
+		_graphicsDevice->BindSamplers(g_GameFlow->IsPointFilterEnabled());
 
 		if (staticBackground)
 		{
