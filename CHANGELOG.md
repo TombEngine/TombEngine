@@ -9,11 +9,13 @@ TombEngine releases are located in this repository (alongside with Tomb Editor):
 
 * Added a parenting system for moveables that allows to parent a moveable to another.
 * Added LADDER_ONE_SIDED and LADDER_DOUBLE_SIDED objects.
+* Added road and train modes to ENEMY_JEEP, with selectable grenades, an optional turret (meshes 18-21), or both. Set OCB to 0 to use the mode and damage properties.
 * Added parenting for LADDER, LADDER_DOUBLE_SIDED, HORIZONTAL_BAR and POLEROPE objects.
 
 ### Bug fixes
 
 * Fixed AHMET burning corpse effect spawning unintended flame sprites on other moveables.
+* Fixed ENEMY_JEEP steering, terrain handling, AI_X1 route following, AI_X2 actions and rear grenade launches.
 * Fixed COG_SWITCH not working properly.
 * Fixed LASERHEAD not working properly at world coordinates above or below 32 sectors.
 * Fixed SPIKY_CEILING and TUNNEL_BORER objects detecting only room collision in origin sector.

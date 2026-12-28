@@ -1,8 +1,10 @@
 #pragma once
-#include "Game/items.h"
+
+struct ObjectInfo;
 
 namespace TEN::Entities::TR4
 {
-	void InitializeEnemyJeep(short itemNumber);
-	void EnemyJeepControl(short itemNumber);
+    void ConfigureEnemyJeepBones(ObjectInfo& object);
+    void InitializeEnemyJeep(short itemNumber);
+    void EnemyJeepControl(short itemNumber);
 }
