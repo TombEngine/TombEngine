@@ -1560,10 +1560,17 @@ static Vector3i GetMirroredDiagonalStepPosition(PointCollisionData& pointColl)
 	int localX = pos.x & WALL_MASK;
 	int localZ = pos.z & WALL_MASK;
 
-	if (pointColl.GetBottomSector().FloorSurface.SplitAngle == SectorSurfaceData::SPLIT_ANGLE_0)
-		return Vector3i(pos.x - localX + localZ, pos.y, pos.z - localZ + localX);
+	const auto& sector = pointColl.GetBottomSector();
+	int offset = (sector.GetSurfaceTriangleID(pos.x, pos.z, true) == 0) ? 1 : -1; // Avoids slanted side itself.
 
-	return Vector3i(pos.x - localX + (WALL_MASK - localZ), pos.y, pos.z - localZ + (WALL_MASK - localX));
+	bool isSplitAngle0 = (sector.FloorSurface.SplitAngle == SectorSurfaceData::SPLIT_ANGLE_0);
+	int mirroredX = isSplitAngle0 ? (localZ + offset) : (BLOCK(1) - localZ - offset);
+	int mirroredZ = isSplitAngle0 ? (localX - offset) : (BLOCK(1) - localX - offset);
+
+	return Vector3i(
+		pos.x - localX + std::clamp(mirroredX, 0, WALL_MASK),
+		pos.y,
+		pos.z - localZ + std::clamp(mirroredZ, 0, WALL_MASK));
 }
 
 static bool TestFreeSlideWall(const ItemInfo& item, const CollisionInfo& coll, short wallAngle)
@@ -1584,7 +1591,7 @@ static bool TestFreeSlideWall(const ItemInfo& item, const CollisionInfo& coll, s
 		if (!TestDiagonalStepSide(pointColl, wallAngle))
 			return (!isDiagonal && isBlocked(pointColl));
 
-		// Probe is behind slanted side. If nearer half of sector is blocked as well, player faces its straight side, unless already in same sector.
+		// Probe is behind slanted side. If nearer half of sector is blocked, player faces its straight side, unless already in same sector.
 		auto nearPos = GetMirroredDiagonalStepPosition(pointColl);
 		auto nearPointColl = GetPointCollision(nearPos, pointColl.GetRoomNumber());
 		if (isBlocked(nearPointColl))
