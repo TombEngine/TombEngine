@@ -351,7 +351,7 @@ namespace TEN::Entities::TR4
 			if (ocb > 100)
 			{
 				item->ItemFlags[0] = -80;
-                FindAITargetObject(creature, ID_AI_X1, item->ItemFlags[3], false);
+				FindAITargetObject(creature, ID_AI_X1);
 			}
 
 			item->TriggerFlags = 1000 * (item->TriggerFlags / 1000);
@@ -1282,10 +1282,6 @@ namespace TEN::Entities::TR4
 				break;
 			}
 		}
-
-        // TR4 carries the rider with the train jeep, easing off during the jump.
-        if (item->ItemFlags[6] && item->ItemFlags[0] < 0)
-            item->Pose.Position.x += item->ItemFlags[0];
 
 		CreatureTilt(item, tilt);
 		CreatureJoint(item, 0, joint1);

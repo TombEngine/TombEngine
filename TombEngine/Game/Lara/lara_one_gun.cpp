@@ -907,11 +907,11 @@ void GrenadeControl(short itemNumber)
 		grenadeItem.Pose.Orientation.y = sYOrient;
 	}
 
-    // Enemy jeep grenades retain their source and damage through save/load and fragmentation.
+    // Keep the firing jeep as the emitter so a grenade does not hit it on launch.
     int source = grenadeItem.ItemFlags[4] - 1;
     bool fromJeep = source >= 0 && source < g_Level.Items.size() && g_Level.Items[source].ObjectNumber == ID_ENEMY_JEEP;
     auto& emitter = fromJeep ? g_Level.Items[source] : *LaraItem;
-    int damage = fromJeep ? grenadeItem.ItemFlags[5] : Weapons[(int)LaraWeaponType::GrenadeLauncher].Damage;
+    int damage = Weapons[(int)LaraWeaponType::GrenadeLauncher].Damage;
     HandleProjectile(grenadeItem, emitter, prevPos, (ProjectileType)grenadeItem.ItemFlags[0], damage);
 }
 
@@ -1401,7 +1401,7 @@ void DoExplosiveDamage(ItemInfo& emitter, ItemInfo& target, ItemInfo& projectile
 	}
 	else if (target.IsLara())
 	{
-        DoDamage(&target, emitter.ObjectNumber == ID_ENEMY_JEEP ? damage : damage * 5);
+		DoDamage(&target, damage * 5);
 		if (!TestEnvironment(ENV_FLAG_WATER, target.RoomNumber) && target.HitPoints <= 0)
 			ItemBurn(&target);
 	}
@@ -1474,7 +1474,6 @@ bool EmitFromProjectile(ItemInfo& projectile, ProjectileType type)
 		grenadeItem.Status = ITEM_INVISIBLE;
 		grenadeItem.ItemFlags[3] = 1;
         grenadeItem.ItemFlags[4] = projectile.ItemFlags[4];
-        grenadeItem.ItemFlags[5] = projectile.ItemFlags[5];
 		grenadeItem.HitPoints = 3000;
 		grenadeItem.ItemFlags[0] = (short)ProjectileType::Explosive;
 

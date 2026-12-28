@@ -659,7 +659,10 @@ namespace TEN::Entities
 			obj->intelligent = true;
 			obj->damageType = DamageMode::None; // NOTE: Prevents enemy jeep from being killed with skidoo gun or something like that.
 			obj->LotType = LotType::HumanPlusJumpAndMonkey;
-            ConfigureEnemyJeepBones(*obj);
+			obj->SetBoneRotationFlags(8, ROT_X);
+			obj->SetBoneRotationFlags(9, ROT_X);
+			obj->SetBoneRotationFlags(11, ROT_X);
+			obj->SetBoneRotationFlags(12, ROT_X);
 			obj->SetHitEffect(true);
 		}
 

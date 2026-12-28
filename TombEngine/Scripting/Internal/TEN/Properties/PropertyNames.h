@@ -41,12 +41,6 @@ static const auto PropName_SpotLightRadius		= GetHash("SpotLightRadius");
 
 // Vehicle property names.
 
-constexpr auto PropName_JeepMode = GetHash("JeepMode");
-constexpr auto PropName_TrainLink = GetHash("TrainLink");
-constexpr auto PropName_JeepWeapons = GetHash("JeepWeapons");
-constexpr auto PropName_GrenadeDamage = GetHash("GrenadeDamage");
-constexpr auto PropName_GunDamage = GetHash("GunDamage");
-
 static const auto PropName_VehicleFoam				= GetHash("VehicleFoamEnable");
 
 static const auto PropName_VehicleMist				= GetHash("VehicleMistEnable");

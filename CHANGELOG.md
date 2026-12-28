@@ -9,7 +9,6 @@ TombEngine releases are located in this repository (alongside with Tomb Editor):
 
 * Added a parenting system for moveables that allows to parent a moveable to another.
 * Added LADDER_ONE_SIDED and LADDER_DOUBLE_SIDED objects.
-* Added road and train modes to ENEMY_JEEP, with selectable grenades, an optional turret (meshes 18-21), or both. Set OCB to 0 to use the mode and damage properties.
 * Added parenting for LADDER, LADDER_DOUBLE_SIDED, HORIZONTAL_BAR and POLEROPE objects.
 
 ### Bug fixes

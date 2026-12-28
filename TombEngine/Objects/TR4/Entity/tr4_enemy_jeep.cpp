@@ -13,31 +13,17 @@
 #include "Game/Lara/lara.h"
 #include "Game/Lara/lara_one_gun.h"
 #include "Game/misc.h"
-#include "Game/people.h"
 #include "Game/Setup.h"
 #include "Math/Math.h"
-#include "Scripting/Internal/TEN/Properties/PropertyHandler.h"
-#include "Scripting/Internal/TEN/Properties/PropertyNames.h"
 #include "Sound/sound.h"
 #include "Specific/level.h"
 
 using namespace TEN::Animation;
 using namespace TEN::Collision::Point;
 using namespace TEN::Math;
-using namespace TEN::Scripting::Properties;
 
 namespace TEN::Entities::TR4
 {
-    enum class JeepMode
-    {
-        Vehicle, Always, Train
-    };
-
-    enum class JeepWeapons
-    {
-        Grenades, Turret, Both
-    };
-
     enum JeepState
     {
         JEEP_IDLE, JEEP_DRIVE, JEEP_STOP, JEEP_LEFT, JEEP_RIGHT, JEEP_LAND,
@@ -45,74 +31,10 @@ namespace TEN::Entities::TR4
     };
 
     // TR4 uses the first four flags for speed, jump pitch, grenade timer and location.
-    // Train mode reuses the first three for X velocity, rider index and engine pitch.
     enum JeepFlag
     {
-        SPEED, JUMP_PITCH, GRENADE_TIMER, LOCATION, LAST_ACTION, WAIT_RADIUS, FLASH_TIME, BARREL_SPEED
+        SPEED, JUMP_PITCH, GRENADE_TIMER, LOCATION, LAST_ACTION, WAIT_RADIUS
     };
-
-    constexpr auto TRAIN_SPEED = -80;
-    constexpr auto TRAIN_ACTIVE = -2;
-    constexpr auto GUN_BASE = 18;
-    constexpr auto GUN = 19;
-    constexpr auto BARREL = 20;
-    constexpr auto FLASH = 21;
-
-    static JeepMode GetJeepMode(const ItemInfo& item)
-    {
-        if (item.TriggerFlags)
-        {
-            if (item.TriggerFlags >= 101 && item.TriggerFlags <= 104)
-                return JeepMode::Train;
-
-            return (item.TriggerFlags == 1) ? JeepMode::Always : JeepMode::Vehicle;
-        }
-
-        return (JeepMode)PropertyHandler::Get(item, PropName_JeepMode, (int)JeepMode::Vehicle);
-    }
-
-    static JeepWeapons GetJeepWeapons(const ItemInfo& item)
-    {
-        if (item.TriggerFlags)
-            return JeepWeapons::Grenades;
-
-        return (JeepWeapons)PropertyHandler::Get(item, PropName_JeepWeapons, (int)JeepWeapons::Grenades);
-    }
-
-    static int GetJeepDamage(const ItemInfo& item, int property, int damage)
-    {
-        if (item.TriggerFlags)
-            return damage;
-
-        return std::clamp(PropertyHandler::Get(item, property, damage), 0, 32767);
-    }
-
-    // The KV5 rig has its barrel along local -Y, rather than the usual +Z.
-    static bool HasSidewaysGun()
-    {
-        auto offset = GetJointOffset(ID_ENEMY_JEEP, FLASH - 1, false);
-        return abs(offset.y) > abs(offset.z);
-    }
-
-    void ConfigureEnemyJeepBones(ObjectInfo& object)
-    {
-        if (object.nmeshes <= FLASH)
-        {
-            if (object.nmeshes > 13)
-            {
-                for (int wheel : { 9, 10, 12, 13 })
-                    object.SetBoneRotationFlags(wheel - 1, ROT_X);
-            }
-
-            return;
-        }
-
-        // Reserve the creature's four rotation channels for the articulated gun.
-        // The four wheel meshes are leaves and can use independent model mutators.
-        bool sideways = HasSidewaysGun();
-        object.SetBoneRotationFlags(GUN - 1, sideways ? ROT_X | ROT_Z : ROT_Y | ROT_X);
-        object.SetBoneRotationFlags(BARREL - 1, sideways ? ROT_Y : ROT_Z);
-    }
 
     static void SetJeepLights(ItemInfo& item, bool braking)
     {
@@ -122,89 +44,11 @@ namespace TEN::Entities::TR4
         item.MeshBits.Set(braking ? 14 : 15);
         item.MeshBits.Set(braking ? 17 : 16);
 
-        if (braking && item.Model.Mutators.size() > 11)
+        if (braking)
         {
             auto pos = GetJointPosition(item, 11, Vector3i(0, -144, -1024));
             SpawnDynamicLight(pos.x, pos.y, pos.z, 10, 64, 0, 0);
         }
-    }
-
-    static void RotateJeepWheels(ItemInfo& item, int speed)
-    {
-        if (item.Model.Mutators.size() <= FLASH)
-        {
-            for (auto& rotation : GetCreatureInfo(&item)->JointRotation)
-                rotation -= speed;
-
-            return;
-        }
-
-        for (int wheel : { 9, 10, 12, 13 })
-            item.Model.Mutators[wheel].Rotation.x -= speed;
-    }
-
-    static void UpdateJeepTurret(ItemInfo& item, JeepWeapons weapons)
-    {
-        if (item.Model.Mutators.size() <= FLASH)
-            return;
-
-        item.MeshBits.Clear(FLASH);
-        if (weapons == JeepWeapons::Grenades)
-        {
-            for (int mesh = GUN_BASE; mesh <= BARREL; mesh++)
-                item.MeshBits.Clear(mesh);
-
-            return;
-        }
-
-        for (int mesh = GUN_BASE; mesh <= BARREL; mesh++)
-            item.MeshBits.Set(mesh);
-
-        auto& creature = *GetCreatureInfo(&item);
-        auto& flash = item.ItemFlags[FLASH_TIME];
-        auto& spin = item.ItemFlags[BARREL_SPEED];
-        if (flash > 0)
-            flash--;
-
-        spin = std::max(0, spin - 32);
-        creature.JointRotation[2] += spin;
-
-        auto origin = GetJointPosition(item, GUN).ToVector3();
-        auto target = LaraItem->Pose.Position.ToVector3() + GetFrame(*LaraItem).BoundingBox.GetCenter();
-        auto direction = target - origin;
-        if (LaraItem->HitPoints <= 0 || direction.LengthSquared() >= SQUARE(BLOCK(9)))
-            return;
-
-        auto base = GetBoneOrientation(item, GUN_BASE, true);
-        base.Conjugate();
-        auto local = Vector3::Transform(direction, base);
-        bool sideways = HasSidewaysGun();
-        auto aim = sideways ? EulerAngles(Vector3(local.x, local.z, -local.y)) : EulerAngles(local);
-        auto& pitch = creature.JointRotation[sideways ? 0 : 1];
-        auto& yaw = creature.JointRotation[sideways ? 1 : 0];
-        auto rotation = EulerAngles(pitch, yaw, 0);
-        rotation.InterpolateConstant(aim, ANGLE(10.0f));
-        pitch = rotation.x;
-        yaw = rotation.y;
-
-        if (flash || !EulerAngles::Compare(rotation, aim, ANGLE(5.0f)))
-            return;
-
-        creature.Enemy = LaraItem;
-        auto ai = AI_INFO{};
-        ai.ahead = true;
-        ai.distance = (int)direction.LengthSquared();
-        ai.enemyFacing = LaraItem->Pose.Orientation.y - phd_atan(direction.z, direction.x) + ANGLE(180.0f);
-        const auto muzzle = CreatureBiteInfo(Vector3::Zero, FLASH);
-        if (!ShotLara(&item, &ai, muzzle, yaw, GetJeepDamage(item, PropName_GunDamage, 5)))
-            return;
-
-        flash = 2;
-        spin = std::min((int)ANGLE(45.0f), spin + ANGLE(1.5f));
-        item.MeshBits.Set(FLASH);
-        auto pos = GetJointPosition(item, muzzle);
-        SpawnDynamicLight(pos.x, pos.y, pos.z, 20, 24, 16, 4);
-        SoundEffect(SFX_TR4_AUTOGUNS, &item.Pose);
     }
 
     static void LaunchJeepGrenade(ItemInfo& item)
@@ -230,7 +74,6 @@ namespace TEN::Entities::TR4
 
         grenade.ItemFlags[0] = (short)(Random::TestProbability(0.75f) ? ProjectileType::Grenade : ProjectileType::FragGrenade);
         grenade.ItemFlags[4] = item.Index + 1;
-        grenade.ItemFlags[5] = GetJeepDamage(item, PropName_GrenadeDamage, 100);
         grenade.Animation.ActiveState = grenade.Pose.Orientation.x;
         grenade.Animation.TargetState = grenade.Pose.Orientation.y;
         grenade.Animation.RequiredState = NO_VALUE;
@@ -240,9 +83,9 @@ namespace TEN::Entities::TR4
         AddActiveItem(index);
     }
 
-    static void TryJeepGrenade(ItemInfo& item, JeepWeapons weapons)
+    static void TryJeepGrenade(ItemInfo& item)
     {
-        if (weapons == JeepWeapons::Turret || item.ItemFlags[GRENADE_TIMER])
+        if (item.ItemFlags[GRENADE_TIMER])
             return;
 
         auto delta = LaraItem->Pose.Position - item.Pose.Position;
@@ -257,17 +100,7 @@ namespace TEN::Entities::TR4
 
     static void AnimateJeep(ItemInfo& item)
     {
-        // TR4 supplies movement in the controller. Do not add TEN's authored
-        // driving velocity a second time. Preserve move-root commands on jumps.
-        auto position = item.Pose.Position;
-        bool scripted = item.Animation.ActiveState >= JEEP_DROP;
         AnimateItem(item);
-        if (!scripted && item.Animation.ActiveState < JEEP_DROP)
-        {
-            item.Pose.Position.x = position.x;
-            item.Pose.Position.z = position.z;
-        }
-
         auto probe = GetPointCollision(item);
         if (probe.GetRoomNumber() != item.RoomNumber)
             ItemNewRoom(item.Index, probe.GetRoomNumber());
@@ -275,14 +108,13 @@ namespace TEN::Entities::TR4
         item.Floor = probe.GetFloorHeight();
     }
 
-    static const AI_OBJECT* GetJeepAction(ItemInfo& item, bool train)
+    static const AI_OBJECT* GetJeepAction(ItemInfo& item)
     {
         auto& last = item.ItemFlags[LAST_ACTION];
         for (int i = 0; i < g_Level.AIObjects.size(); i++)
         {
             const auto& marker = g_Level.AIObjects[i];
             if (marker.objectNumber != ID_AI_X2 || marker.roomNumber == NO_VALUE ||
-                (train && marker.triggerFlags != 1) ||
                 Vector3i::DistanceSquared(item.Pose.Position, marker.pos.Position) > SQUARE(BLOCK(0.75f)))
                 continue;
 
@@ -295,78 +127,6 @@ namespace TEN::Entities::TR4
 
         last = NO_VALUE;
         return nullptr;
-    }
-
-    static void InitializeTrainJeep(ItemInfo& item)
-    {
-        int link = item.TriggerFlags ? item.TriggerFlags : PropertyHandler::Get(item, PropName_TrainLink, 101);
-        item.ItemFlags[0] = TRAIN_SPEED;
-        item.ItemFlags[1] = NO_VALUE;
-        item.ItemFlags[2] = 0;
-        item.ItemFlags[WAIT_RADIUS] = TRAIN_ACTIVE;
-        item.ItemFlags[LAST_ACTION] = NO_VALUE;
-        item.Animation.IsAirborne = false;
-        SetAnimation(item, 0);
-
-        for (int i = 0; i < g_Level.NumItems; i++)
-        {
-            auto& rider = g_Level.Items[i];
-            if (rider.ObjectNumber != ID_BADDY1 && rider.ObjectNumber != ID_BADDY2)
-                continue;
-
-            if (rider.ItemFlags[3] != link || rider.Flags & IFLAG_KILLED)
-                continue;
-
-            item.ItemFlags[1] = i;
-            rider.ItemFlags[0] = TRAIN_SPEED;
-            rider.ItemFlags[6] = item.Index + 1;
-            rider.Pose.Position.y = item.Pose.Position.y - BLOCK(1);
-            return;
-        }
-
-        TENLog(fmt::format("Enemy jeep {} has no train rider with OCB {}.", item.Index, link), LogLevel::Warning);
-    }
-
-    static void TrainJeepControl(ItemInfo& item, JeepWeapons weapons)
-    {
-        auto& speed = item.ItemFlags[0];
-        auto& riderIndex = item.ItemFlags[1];
-        auto& pitch = item.ItemFlags[2];
-        if (item.ItemFlags[WAIT_RADIUS] != TRAIN_ACTIVE)
-            InitializeTrainJeep(item);
-
-        if (speed == TRAIN_SPEED)
-        {
-            if (pitch < 0x4000)
-                pitch += 32;
-        }
-        else if (pitch > 1024)
-        {
-            pitch -= 512;
-        }
-
-        SoundEffect(SFX_TR4_VEHICLE_JEEP_MOVING, &item.Pose, SoundEnvironment::Land, 1.0f + pitch / 32768.0f);
-        item.Pose.Position.x += speed;
-        RotateJeepWheels(item, -speed * 64);
-        AnimateJeep(item);
-
-        if (riderIndex < 0 || riderIndex >= g_Level.NumItems || g_Level.Items[riderIndex].ItemFlags[0] > -40 ||
-            g_Level.Items[riderIndex].HitPoints < 1 || (g_Level.Items[riderIndex].Flags & IFLAG_KILLED))
-        {
-            speed += 3;
-        }
-
-        if (speed > 400)
-        {
-            DisableEntityAI(item.Index);
-            KillItem(item.Index);
-            return;
-        }
-
-        if (weapons != JeepWeapons::Turret && GetJeepAction(item, true))
-            LaunchJeepGrenade(item);
-
-        UpdateJeepTurret(item, weapons);
     }
 
     static int GetJeepHeight(const ItemInfo& item, int dx, int dz)
@@ -431,10 +191,7 @@ namespace TEN::Entities::TR4
         else if (rear > item.Floor + CLICK(2) && item.Animation.ActiveState != JEEP_LAND)
         {
             jumpPitch = 0;
-            const auto& animations = Objects[item.ObjectNumber].Animations;
-            if (animations.size() > 8)
-                SetAnimation(item, animations[8].StateID == JEEP_LAND ? 8 : 6);
-
+            SetAnimation(item, 8);
             item.Animation.TargetState = JEEP_DRIVE;
         }
     }
@@ -528,9 +285,9 @@ namespace TEN::Entities::TR4
         DisableEntityAI(item.Index);
     }
 
-    static bool ProcessJeepAction(ItemInfo& item, JeepWeapons weapons)
+    static bool ProcessJeepAction(ItemInfo& item)
     {
-        const auto* marker = GetJeepAction(item, false);
+        const auto* marker = GetJeepAction(item);
         if (!marker)
             return true;
 
@@ -538,8 +295,7 @@ namespace TEN::Entities::TR4
         switch (action)
         {
         case 1:
-            if (weapons != JeepWeapons::Turret)
-                LaunchJeepGrenade(item);
+            LaunchJeepGrenade(item);
             break;
 
         case 2:
@@ -572,12 +328,12 @@ namespace TEN::Entities::TR4
         return true;
     }
 
-    static bool ReachJeepTarget(ItemInfo& item, const AI_OBJECT& target, JeepWeapons weapons)
+    static bool ReachJeepTarget(ItemInfo& item, const AI_OBJECT& target)
     {
         auto& location = item.ItemFlags[LOCATION];
         const auto& pos = target.pos.Position;
         TestTriggers(pos.x, pos.y, pos.z, target.roomNumber, true);
-        TryJeepGrenade(item, weapons);
+        TryJeepGrenade(item);
 
         if (target.flags == 62)
         {
@@ -630,7 +386,9 @@ namespace TEN::Entities::TR4
 
             item.Pose.Position.x += (int)(speed * phd_sin(item.Pose.Orientation.y)) >> 6;
             item.Pose.Position.z += (int)(speed * phd_cos(item.Pose.Orientation.y)) >> 6;
-            RotateJeepWheels(item, speed);
+            for (auto& rotation : GetCreatureInfo(&item)->JointRotation)
+                rotation -= speed;
+
             if (!stop)
                 ClampRotation(item.Pose, angle, speed / 16);
         }
@@ -662,21 +420,10 @@ namespace TEN::Entities::TR4
         auto& item = g_Level.Items[itemNumber];
         InitializeCreature(itemNumber);
 
-        const auto& animations = Objects[item.ObjectNumber].Animations;
-        if (animations.size() > 14 && animations[14].StateID == JEEP_IDLE)
-        {
-            SetAnimation(item, 14);
-        }
-        else if (animations.size() > 9)
-        {
-            SetAnimation(item, 9);
-        }
-
+        SetAnimation(item, 14);
         item.ItemFlags[LAST_ACTION] = NO_VALUE;
         item.MeshBits.Clear(14);
         item.MeshBits.Clear(17);
-        for (int mesh = GUN_BASE; mesh <= FLASH && mesh < item.Model.Mutators.size(); mesh++)
-            item.MeshBits.Clear(mesh);
 
         if (item.Status == ITEM_INVISIBLE)
             item.Status = ITEM_NOT_ACTIVE;
@@ -688,29 +435,11 @@ namespace TEN::Entities::TR4
             return;
 
         auto& item = g_Level.Items[itemNumber];
-        auto mode = GetJeepMode(item);
-        auto weapons = GetJeepWeapons(item);
-        if (mode == JeepMode::Train)
-        {
-            TrainJeepControl(item, weapons);
-            return;
-        }
-
-        if (item.ItemFlags[WAIT_RADIUS] == TRAIN_ACTIVE)
-        {
-            item.ItemFlags[SPEED] = 0;
-            item.ItemFlags[JUMP_PITCH] = 0;
-            item.ItemFlags[GRENADE_TIMER] = 0;
-            item.ItemFlags[WAIT_RADIUS] = 0;
-            item.ItemFlags[LAST_ACTION] = NO_VALUE;
-            SetAnimation(item, 2);
-        }
-
         if (item.ItemFlags[GRENADE_TIMER] > 0)
             item.ItemFlags[GRENADE_TIMER]--;
 
-        bool needsVehicle = mode == JeepMode::Vehicle && Lara.Context.Vehicle == NO_VALUE;
-        if (!needsVehicle && !ProcessJeepAction(item, weapons))
+        bool needsVehicle = item.TriggerFlags != 1 && Lara.Context.Vehicle == NO_VALUE;
+        if (!needsVehicle && !ProcessJeepAction(item))
             return;
 
         auto& wait = item.ItemFlags[WAIT_RADIUS];
@@ -733,7 +462,7 @@ namespace TEN::Entities::TR4
             if (distance < SQUARE(BLOCK(1.5f)))
             {
                 int location = item.ItemFlags[LOCATION];
-                if (!ReachJeepTarget(item, *target, weapons))
+                if (!ReachJeepTarget(item, *target))
                     return;
 
                 stop = location == item.ItemFlags[LOCATION];
@@ -741,6 +470,5 @@ namespace TEN::Entities::TR4
         }
 
         DriveJeep(item, angle, stop || !target);
-        UpdateJeepTurret(item, weapons);
     }
 }
