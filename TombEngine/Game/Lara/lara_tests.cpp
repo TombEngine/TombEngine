@@ -415,6 +415,10 @@ int TestLaraEdgeCatch(ItemInfo* item, CollisionInfo* coll, int* edge)
 			else
 				*edge = heightDif & 0xFFFFFF00;
 
+            // The ladder probe reaches uphill. Reject grid catches above the slope at the wall.
+            if (coll->Front.FloorSlope && *edge - item->Pose.Position.y < coll->Front.Floor)
+                return 0;
+
 			return -1;
 		}
 
