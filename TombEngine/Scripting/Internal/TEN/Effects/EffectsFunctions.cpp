@@ -334,7 +334,7 @@ namespace TEN::Scripting::Effects
 		part.dSize = table.get_or("endSize", 0.0f);
 		part.scalar = 2;
 
-		part.gravity = (short)(std::clamp<float>(table.get_or("gravity", 0.0f), SHRT_MIN, SHRT_MAX) / (float)FPS);
+        part.gravity = (short)std::clamp<float>(table.get_or("gravity", 0.0f) / (float)FPS, SHRT_MIN, SHRT_MAX);
 		part.friction = table.get_or("friction", 0.0f) / (float)FPS;
 		part.maxYvel = table.get_or("maxYVel", 0.0f) / (float)FPS;
 

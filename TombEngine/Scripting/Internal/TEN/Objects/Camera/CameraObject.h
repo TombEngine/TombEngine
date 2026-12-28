@@ -24,7 +24,7 @@ public:
 
 	static void Register(sol::table&);
 	Vec3 GetPos() const;
-	void SetPos(Vec3 const& pos);
+    void SetPos(const Vec3& pos, sol::optional<bool> updateRoom);
 
 	std::unique_ptr<Room> GetRoom() const;
 	int GetRoomNumber() const;
