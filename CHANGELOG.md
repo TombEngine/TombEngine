@@ -11,11 +11,6 @@ TombEngine releases are located in this repository (alongside with Tomb Editor):
 * Added LADDER_ONE_SIDED and LADDER_DOUBLE_SIDED objects.
 * Added road and train modes to ENEMY_JEEP, with selectable grenades, an optional turret (meshes 18-21), or both. Set OCB to 0 to use the mode and damage properties.
 * Added parenting for LADDER, LADDER_DOUBLE_SIDED, HORIZONTAL_BAR and POLEROPE objects.
-* Added candle and flicker modes and an adjustable light radius to COLOR_LIGHT.
-* Added torch interaction settings to FLAME_EMITTER and FLAME_EMITTER2. FLAME_EMITTER also supports flame patterns, jet pauses, creature ignition and proximity damage with an adjustable radius.
-* Added modes, extended and retracted durations and optional creature damage to TEETH_SPIKES. With OCB 0, spikes now stay out after triggering by default. Select Cycle for the previous repeating behavior.
-* Added a fire option to the moveable, static and volume particle generator nodes.
-* Added timespan nodes for volume position, rotation and scale, fixed camera position and field of view.
 
 ### Bug fixes
 
@@ -35,7 +30,6 @@ TombEngine releases are located in this repository (alongside with Tomb Editor):
 
 * Added `Sound.AudioTrack` class to manage multiple custom music tracks with dynamic volume control.
 * Added `Moveable:Attach`, `Moveable:Detach`, `Moveable:IsAttached` and `Moveable:GetParent` to manage parenting via scripting.
-* `Camera:SetPosition` now updates the camera's room automatically. Pass `false` as the optional second argument to keep the current room.
 * Added optional `type` argument and `Objects.InteractionType` enum to allow setting interaction type in `Lara:Interact`.
 * Added wireframe visual for photo mode light.
 * Fixed `Moveable:GetJointRotation` returning incorrect values.

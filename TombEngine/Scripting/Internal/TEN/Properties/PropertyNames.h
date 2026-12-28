@@ -24,21 +24,7 @@ static const auto PropName_PrimaryColor			= GetHash("PrimaryColor");
 static const auto PropName_ShatterStatics		= GetHash("ShatterStatics");
 static const auto PropName_KillEnemies			= GetHash("KillEnemies");
 
-// Trap property names.
-
-constexpr auto PropName_SpikeMode = GetHash("SpikeMode");
-constexpr auto PropName_ExtendedTime = GetHash("ExtendedTime");
-constexpr auto PropName_RetractedTime = GetHash("RetractedTime");
-
 // Effect property names.
-
-constexpr auto PropName_LightMode = GetHash("LightMode");
-constexpr auto PropName_FlameMode = GetHash("FlameMode");
-constexpr auto PropName_JetPause = GetHash("JetPause");
-constexpr auto PropName_ProximityDamage = GetHash("ProximityDamage");
-constexpr auto PropName_DamageRadius = GetHash("DamageRadius");
-constexpr auto PropName_TorchInteraction = GetHash("TorchInteraction");
-constexpr auto PropName_BurnCreatures = GetHash("BurnCreatures");
 
 static const auto PropName_PointLightEnabled	= GetHash("PointLightEnabled");
 static const auto PropName_PointLightCastShadow = GetHash("PointLightCastShadow");

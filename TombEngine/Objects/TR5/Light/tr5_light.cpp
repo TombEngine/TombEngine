@@ -8,14 +8,11 @@
 #include "Game/items.h"
 #include "Math/Math.h"
 #include "Objects/TR5/Light/tr5_light_info.h"
-#include "Scripting/Internal/TEN/Properties/PropertyHandler.h"
-#include "Scripting/Internal/TEN/Properties/PropertyNames.h"
 #include "Sound/sound.h"
 #include "Specific/level.h"
 
 using namespace TEN::Animation;
 using namespace TEN::Math;
-using namespace TEN::Scripting::Properties;
 
 static ElectricalLightInfo& GetElectricalLightInfo(ItemInfo& item)
 {
@@ -87,41 +84,21 @@ void StrobeLightControl(short itemNumber)
 	}
 }
 
-enum class ColorLightMode
-{
-    Default,
-    Candle,
-    Flicker
-};
-
-static int GetColorLightIntensity(ItemInfo& item)
-{
-    auto mode = (ColorLightMode)PropertyHandler::Get(item, PropName_LightMode, (int)ColorLightMode::Default);
-    if (mode == ColorLightMode::Candle)
-    {
-        auto& intensity = item.ItemFlags[1];
-        int target = Random::GenerateInt(160, UCHAR_MAX);
-        intensity = intensity ? (intensity * 2 + target) / 3 : target;
-        return intensity;
-    }
-
-    if (mode == ColorLightMode::Flicker)
-        return Random::GenerateInt(64, UCHAR_MAX);
-
-    return UCHAR_MAX;
-}
-
 void ColorLightControl(short itemNumber)
 {
-    auto& item = g_Level.Items[itemNumber];
-    if (!TriggerActive(&item))
-        return;
+	auto* item = &g_Level.Items[itemNumber];
 
-    int intensity = GetColorLightIntensity(item);
-    int radius = std::clamp(PropertyHandler::Get(item, PropName_PointLightFalloff, 24), 1, 64);
-    const auto& pos = item.Pose.Position;
-    SpawnDynamicLight(pos.x, pos.y, pos.z, radius,
-        item.Model.Color.x * intensity, item.Model.Color.y * intensity, item.Model.Color.z * intensity);
+	if (TriggerActive(item))
+	{
+		SpawnDynamicLight(
+			item->Pose.Position.x,
+			item->Pose.Position.y,
+			item->Pose.Position.z,
+			24,
+			item->Model.Color.x * UCHAR_MAX,
+			item->Model.Color.y * UCHAR_MAX,
+			item->Model.Color.z * UCHAR_MAX);
+	}
 }
 
 void InitializeElectricalLight(short itemNumber)

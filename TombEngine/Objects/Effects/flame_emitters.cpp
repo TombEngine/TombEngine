@@ -4,7 +4,6 @@
 #include "Game/Animation/Animation.h"
 #include "Game/collision/collide_item.h"
 #include "Game/collision/collide_room.h"
-#include "Game/collision/Los.h"
 #include "Game/collision/Point.h"
 #include "Game/effects/effects.h"
 #include "Game/effects/Electricity.h"
@@ -19,22 +18,18 @@
 #include "Game/savegame.h"
 #include "Game/Setup.h"
 #include "Math/Math.h"
-#include "Scripting/Internal/TEN/Properties/PropertyHandler.h"
-#include "Scripting/Internal/TEN/Properties/PropertyNames.h"
 #include "Sound/sound.h"
 #include "Specific/clock.h"
 #include "Specific/Input/Input.h"
 #include "Specific/level.h"
 
 using namespace TEN::Animation;
-using namespace TEN::Collision::Los;
 using namespace TEN::Collision::Point;
 using namespace TEN::Effects::Electricity;
 using namespace TEN::Effects::Environment;
 using namespace TEN::Effects::Items;
 using namespace TEN::Hud;
 using namespace TEN::Input;
-using namespace TEN::Scripting::Properties;
 
 namespace TEN::Entities::Effects
 {
@@ -72,108 +67,23 @@ namespace TEN::Entities::Effects
 		)
 	};
 
-    enum class FlameMode
-    {
-        Normal,
-        IntermittentJet,
-        ConstantJet
-    };
-
-    static FlameMode GetOCBFlameMode(const ItemInfo& item)
-    {
-        if (item.TriggerFlags >= 0)
-            return FlameMode::Normal;
-
-        int type = -item.TriggerFlags & 7;
-        return (type == 2 || type == 7) ? FlameMode::ConstantJet : FlameMode::IntermittentJet;
-    }
-
-    static void ResetFlameTimers(ItemInfo& item, bool jet)
-    {
-        item.ItemFlags[0] = jet ? (GetRandomControl() & 0x3F) + 90 : 0;
-        item.ItemFlags[1] = 0;
-        item.ItemFlags[2] = jet ? UCHAR_MAX : 0;
-        item.ItemFlags[3] = jet ? 0 : UCHAR_MAX;
-    }
-
-    static FlameMode ResolveFlameMode(ItemInfo& item)
-    {
-        auto mode = item.TriggerFlags ? FlameMode::Normal : (FlameMode)PropertyHandler::Get(item, PropName_FlameMode, 0);
-        if (mode < FlameMode::Normal || mode > FlameMode::ConstantJet)
-            mode = FlameMode::Normal;
-
-        // Only track overrides so existing OCB jets retain their saved timers.
-        auto resolved = item.TriggerFlags ? GetOCBFlameMode(item) : mode;
-        auto& previousOverride = item.ItemFlags[4];
-        if (previousOverride != (int)mode)
-        {
-            ResetFlameTimers(item, resolved != FlameMode::Normal);
-            previousOverride = (short)mode;
-        }
-
-        return resolved;
-    }
-
-    static int GetJetPause(const ItemInfo& item)
-    {
-        float seconds = item.TriggerFlags ? 0.0f : PropertyHandler::Get(item, PropName_JetPause, 0.0f);
-        if (seconds > 0.0f)
-            return std::max((int)SecToGameFrames(std::min(seconds, 1000.0f)), 2);
-
-        int ocb = -item.TriggerFlags;
-        if (ocb <= 0 || ocb % 8 != 0)
-            return Random::GenerateInt(2 * FPS, 4 * FPS);
-
-        int pause = (ocb / 8) * FPS;
-        return Random::GenerateInt(pause, pause + FPS);
-    }
-
-    static bool CanReachPlayer(const ItemInfo& item)
-    {
-        auto origin = item.Pose.Position.ToVector3();
-        auto direction = LaraItem->Pose.Position.ToVector3() - origin;
-        direction.y -= CLICK(1);
-        float distance = direction.Length();
-        if (distance == 0.0f)
-            return item.RoomNumber == LaraItem->RoomNumber;
-
-        auto los = GetRoomLosCollision(origin, item.RoomNumber, direction / distance, distance);
-        return !los.IsIntersected && los.RoomNumber == LaraItem->RoomNumber;
-    }
-
-    static void DamageNearFlame(const ItemInfo& item)
-    {
-        int damage = PropertyHandler::Get(item, PropName_ProximityDamage, 0);
-        if (damage <= 0 || LaraItem->HitPoints <= 0 || Lara.Control.WaterStatus == WaterStatus::FlyCheat ||
-            LaraItem->Effect.Type == EffectType::Fire || LaraItem->Effect.Type == EffectType::Custom)
-            return;
-
-        int radius = std::clamp(PropertyHandler::Get(item, PropName_DamageRadius, CLICK(2)), 0, BLOCK(8));
-        if (!ItemNearLara(item.Pose.Position, radius) || TestEnvironment(ENV_FLAG_WATER, LaraItem->RoomNumber))
-            return;
-
-        if (CanReachPlayer(item))
-            DoDamage(LaraItem, std::min(damage, SHRT_MAX));
-    }
-
-    static void BurnNearbyItems(ItemInfo* item, int radius, bool burnPlayer = true, bool burnCreatures = true)
+	static void BurnNearbyItems(ItemInfo* item, int radius)
 	{
-        auto collObjects = GetCollidedObjects(*item, true, !burnPlayer, radius, ObjectCollectionMode::Items);
+		auto collObjects = GetCollidedObjects(*item, true, false, radius, ObjectCollectionMode::Items);
 		for (auto* itemPtr : collObjects.Items)
 		{
 			if (TestEnvironment(ENV_FLAG_WATER, itemPtr->RoomNumber))
 				continue;
 
-            bool isPlayer = itemPtr->IsLara();
-            if (itemPtr->HitPoints <= 0 || (!isPlayer && (!burnCreatures || !itemPtr->IsCreature())))
+			if ((!itemPtr->IsCreature() && !itemPtr->IsLara()) || itemPtr->HitPoints <= 0)
 				continue;
 
-            if (isPlayer && Lara.Control.WaterStatus == WaterStatus::FlyCheat)
+			if (itemPtr->IsLara() && GetLaraInfo(item)->Control.WaterStatus == WaterStatus::FlyCheat)
 				continue;
 
 			if (item->Model.Color == NEUTRAL_COLOR)
 			{
-                ItemBurn(itemPtr, isPlayer ? NO_VALUE : FLAME_ITEM_BURN_TIMEOUT);
+				ItemBurn(itemPtr, itemPtr->IsLara() ? NO_VALUE : FLAME_ITEM_BURN_TIMEOUT);
 			}
 			else
 			{
@@ -186,16 +96,6 @@ namespace TEN::Entities::Effects
 		}
 	}
 
-    static void CheckFlameContact(ItemInfo& item, bool burnPlayer)
-    {
-        if (!(Wibble & 0x04))
-            return;
-
-        bool burnCreatures = item.TriggerFlags || PropertyHandler::Get(item, PropName_BurnCreatures, true);
-        if ((burnPlayer || burnCreatures) && Random::TestProbability(0.5f))
-            BurnNearbyItems(&item, FLAME_RADIUS, burnPlayer, burnCreatures);
-    }
-
 	static bool CalculateActiveState(ItemInfo* item)
 	{
 		bool active = TriggerActive(item);
@@ -205,9 +105,6 @@ namespace TEN::Entities::Effects
 
 		if (active)
 		{
-            if (item->ObjectNumber == ID_FLAME_EMITTER && !item->TriggerFlags)
-                DamageNearFlame(*item);
-
 			// Don't fade in active flames right at the level start.
 			if (SaveGame::Statistics.Level.TimeTaken.GetFrameCount() <= 1)
 				item->ItemFlags[3] = 0;
@@ -244,25 +141,19 @@ namespace TEN::Entities::Effects
 	void FlameEmitterControl(short itemNumber)
 	{
 		auto* item = &g_Level.Items[itemNumber];
-        auto mode = ResolveFlameMode(*item);
-        bool active = mode != FlameMode::Normal ? TriggerActive(item) : CalculateActiveState(item);
+		bool active = (item->TriggerFlags < 0) ? TriggerActive(item) : CalculateActiveState(item);
 
 		if (active)
 		{
 			// Jet flame.
-            if (mode != FlameMode::Normal)
+			if (item->TriggerFlags < 0)
 			{
-                if (!item->TriggerFlags)
-                {
-                    DamageNearFlame(*item);
-                    CheckFlameContact(*item, false);
-                }
-
-                if (mode == FlameMode::ConstantJet)
+				short ocb = -item->TriggerFlags;
+				if ((ocb & 7) == 2 || (ocb & 7) == 7)
 				{
 					// Constant flames.
 					SoundEffect(SFX_TR4_FLAME_EMITTER, &item->Pose);
-                    TriggerSuperJetFlame(item, -256 - (3072 * GlobalCounter & 0x1C00), GlobalCounter & 1);
+					TriggerSuperJetFlame(item, -256 - (3072 * GlobalCounter & 0x1C00), GlobalCounter & 1);
 
 					auto color = GetFlameColor(item->Model.Color);
 					SpawnDynamicLight(item->Pose.Position.x, item->Pose.Position.y, item->Pose.Position.z,
@@ -297,8 +188,12 @@ namespace TEN::Entities::Effects
 					}
 					else
 					{
-                        if (!--flameTimer)
-                            pauseTimer = GetJetPause(*item);
+						if (!--flameTimer)
+						{
+							pauseTimer = ((ocb % 8) != 0) ?
+								Random::GenerateInt(2 * FPS, 4 * FPS) :						   // Pause of 2 to 4 seconds.
+								Random::GenerateInt((ocb / 8) * FPS, FPS + ((ocb / 8 * FPS))); // Pause of 1 second * (ocb / 8) to 1 second plus 1 second * (ocb / 8).
+						}
 
 						if (smallFlameAlpha < UCHAR_MAX)
 						{
@@ -320,8 +215,14 @@ namespace TEN::Entities::Effects
 					{
 						SoundEffect(SFX_TR4_FLAME_EMITTER, &item->Pose);
 
-                        int velocity = jetFlameVel <= -BLOCK(8) ? -BLOCK(0.25f) - (BLOCK(3) * GlobalCounter & 0x1C00) : jetFlameVel;
-                        TriggerSuperJetFlame(item, velocity, GlobalCounter & 1);
+						if (jetFlameVel <= -BLOCK(8))
+						{
+							TriggerSuperJetFlame(item, -BLOCK(0.25f) - (BLOCK(3) * GlobalCounter & 0x1C00), GlobalCounter & 1);
+						}
+						else
+						{
+							TriggerSuperJetFlame(item, jetFlameVel, GlobalCounter & 1);
+						}
 
 						auto color = GetFlameColor(item->Model.Color);
 						SpawnDynamicLight(item->Pose.Position.x, item->Pose.Position.y, item->Pose.Position.z,
@@ -353,7 +254,8 @@ namespace TEN::Entities::Effects
 
 				SoundEffect(SFX_TR4_LOOP_FOR_SMALL_FIRES, &item->Pose);
 
-                CheckFlameContact(*item, true);
+				if ((Wibble & 0x04) && Random::TestProbability(1 / 2.0f))
+					BurnNearbyItems(item, FLAME_RADIUS);
 			}
 		}
 	}
@@ -447,11 +349,12 @@ namespace TEN::Entities::Effects
 		auto* item = &g_Level.Items[itemNumber];
 
 		item->Pose.Position.y -= FLAME_OFFSET;
-        ResetFlameTimers(*item, item->TriggerFlags < 0);
-        item->ItemFlags[4] = 0;
 
 		if (item->TriggerFlags < 0)
 		{
+			item->ItemFlags[0] = (GetRandomControl() & 0x3F) + 90;
+			item->ItemFlags[2] = UCHAR_MAX;
+
 			if (((-item->TriggerFlags) & 7) == 7)
 			{
 				switch (item->Pose.Orientation.y)
@@ -473,6 +376,10 @@ namespace TEN::Entities::Effects
 					break;
 				}
 			}
+		}
+		else
+		{
+			item->ItemFlags[3] = UCHAR_MAX;
 		}
 	}
 
@@ -671,9 +578,6 @@ namespace TEN::Entities::Effects
 	void FlameEmitterCollision(short itemNumber, ItemInfo* laraItem, CollisionInfo* coll)
 	{
 		auto* item = &g_Level.Items[itemNumber];
-        if (!item->TriggerFlags && (item->ObjectNumber == ID_FLAME_EMITTER || item->ObjectNumber == ID_FLAME_EMITTER2) &&
-            !PropertyHandler::Get(item, PropName_TorchInteraction, true))
-            return;
 
 		g_Hud.InteractionHighlighter.Test(*laraItem, *item, InteractionMode::Custom);
 

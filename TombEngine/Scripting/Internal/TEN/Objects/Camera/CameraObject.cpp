@@ -2,9 +2,7 @@
 #include "CameraObject.h"
 
 #include "Game/camera.h"
-#include "Game/collision/Point.h"
 #include "Game/LevelCamera.h"
-#include "Game/room.h"
 #include "Scripting/Internal/ReservedScriptNames.h"
 #include "Scripting/Internal/ScriptAssert.h"
 #include "Scripting/Internal/ScriptUtil.h"
@@ -39,7 +37,6 @@ void CameraObject::Register(sol::table& parent)
 		/// Set the camera's position.
 		// @function Camera:SetPosition
 		// @tparam Vec3 position The new position of the camera.
-        // @bool[opt=true] updateRoom Automatically detect the new room. Pass false to keep the current room when rooms overlap.
 		ScriptReserved_SetPosition, &CameraObject::SetPos,
 
 		/// Get the camera's unique string identifier
@@ -63,7 +60,7 @@ void CameraObject::Register(sol::table& parent)
 		ScriptReserved_GetRoomNumber, &CameraObject::GetRoomNumber,
 
 		/// Set room of camera.
-        // Use with SetPosition(position, false) to choose a room manually.
+		// This is used in conjunction with SetPosition to teleport the camera to a new room.
 		// @function Camera:SetRoomNumber
 		// @tparam int ID The ID of the new room.
 		ScriptReserved_SetRoomNumber, &CameraObject::SetRoomNumber,
@@ -82,18 +79,10 @@ Vec3 CameraObject::GetPos() const
 	return Vec3(m_camera.Position);
 }
 
-void CameraObject::SetPos(const Vec3& pos, sol::optional<bool> updateRoom)
+void CameraObject::SetPos(Vec3 const& pos)
 {
-    m_camera.Position = pos.ToVector3i();
-    if (updateRoom.value_or(true))
-    {
-        // Follow portals first, then search for the destination of a teleport.
-        int room = TEN::Collision::Point::GetPointCollision(m_camera.Position, m_camera.RoomNumber).GetRoomNumber();
-        m_camera.RoomNumber = IsPointInRoom(m_camera.Position, room) ? room : FindRoomNumber(m_camera.Position, m_camera.RoomNumber);
-    }
-
-    if (Camera.number == m_camera.Index)
-        RefreshFixedCamera(m_camera.Index);
+	m_camera.Position = Vector3i(pos.x, pos.y, pos.z);
+	RefreshFixedCamera(m_camera.Index);
 }
 
 std::string CameraObject::GetName() const
