@@ -8,6 +8,7 @@ local settings = Flow.Settings.new()
 	settings.Animations.backJumpTurn = false
 	settings.Animations.crouchRoll = true
 	settings.Animations.crawlspaceSwandive = true
+	settings.Animations.freeSlideDirection = false
 	settings.Animations.sprintJump = false
 	settings.Animations.ledgeJumps = false
 	settings.Animations.poseTimeout = 0

@@ -1534,6 +1534,109 @@ void SetLaraMonkeyRelease(ItemInfo* item)
 	lara->Control.HandStatus = HandStatus::Free;
 }
 
+static bool TestFreeSlideWall(const ItemInfo& item, const CollisionInfo& coll, short wallAngle)
+{
+	bool isDiagonal = ((wallAngle % ANGLE(90.0f)) != 0);
+	float dist = OFFSET_RADIUS(coll.Setup.Radius);
+
+	auto testProbe = [&](float forward, float right)
+	{
+		auto pointColl = GetPointCollision(item, wallAngle, forward, -coll.Setup.Height / 2, right);
+		if (pointColl.IsDiagonalFloorStep() != isDiagonal)
+			return false;
+
+		return (pointColl.IsWall() ||
+				(pointColl.GetFloorHeight() - item.Pose.Position.y) < -STEPUP_HEIGHT ||
+				pointColl.GetCeilingHeight() > (item.Pose.Position.y - coll.Setup.Height));
+	};
+
+	if (!isDiagonal)
+		return testProbe(dist, 0.0f);
+
+	// Player's collision box touches diagonal walls with its corner, so they are tested from farther away.
+	// Two probes are needed, because one may hit straight wall between two diagonal sectors.
+	return (testProbe(dist * 1.25f, dist / -3) || testProbe(dist * 1.25f, dist / 3));
+}
+
+// Returns downhill angle or, if wall is in the way, angle along the wall. In corners and straight before walls, returns angle toward the wall.
+
+static short GetFreeSlideAngle(const ItemInfo& item, const CollisionInfo& coll, short downhillAngle)
+{
+	constexpr auto WALL_HOLD_ANGLE = ANGLE(10.0f);
+
+	short slideAngle = downhillAngle;
+
+	// Test walls around slide direction. Diagonal ones go first, as they can be next to straight ones.
+	short gridAngle = GetQuadrant(downhillAngle) * ANGLE(90.0f);
+	for (int offset : { ANGLE(45.0f), ANGLE(-45.0f), ANGLE(0.0f), ANGLE(90.0f), ANGLE(-90.0f) })
+	{
+		short wallAngle = gridAngle + offset;
+		short deltaAngle = Geometry::GetShortestAngle(wallAngle, slideAngle);
+		if (abs(deltaAngle) >= ANGLE(90.0f) || !TestFreeSlideWall(item, coll, wallAngle))
+			continue;
+
+		// Player is in corner; stay there.
+		if (slideAngle != downhillAngle)
+			return gridAngle;
+
+		// Slope leads almost straight into wall; stay there.
+		if (abs(deltaAngle) < WALL_HOLD_ANGLE)
+			return wallAngle;
+
+		slideAngle = wallAngle + ((deltaAngle > 0) ? ANGLE(90.0f) : ANGLE(-90.0f));
+	}
+
+	return slideAngle;
+}
+
+static void SetLaraFreeSlideAnimation(ItemInfo* item, CollisionInfo* coll)
+{
+	constexpr auto TURN_ALPHA	   = 0.2f;
+	constexpr auto FORWARD_ANGLE   = ANGLE(90.0f);
+	constexpr auto TOLERANCE_ANGLE = ANGLE(45.0f);
+
+	auto& player = GetLaraInfo(*item);
+
+	bool isSlidingForward = (item->Animation.ActiveState == LS_SLIDE_FORWARD);
+	bool isSlidingBack = (item->Animation.ActiveState == LS_SLIDE_BACK);
+	bool isSliding = (isSlidingForward || isSlidingBack);
+
+	// NOTE: Same probe as in CanSlide(), so floor is always steep and has clear direction.
+	auto pointColl = GetPointCollision(*item, 0, 0, -coll->Setup.Height / 2);
+	short downhillAngle = Geometry::GetSurfaceAspectAngle(pointColl.GetFloorNormal());
+	short slideAngle = GetFreeSlideAngle(*item, *coll, downhillAngle);
+	ShiftItem(item, coll);
+
+	// Player keeps sliding forward or backward for a bit longer if direction swings past 90 degrees.
+	int deltaAngle = abs(Geometry::GetShortestAngle(item->Pose.Orientation.y, slideAngle));
+	if (isSliding)
+		deltaAngle += isSlidingForward ? -TOLERANCE_ANGLE : TOLERANCE_ANGLE;
+
+	// Don't swap animation while previous swap still blends, as player may bounce between two slopes.
+	bool isBack = (deltaAngle > FORWARD_ANGLE);
+	if (isSliding && isBack != isSlidingBack && item->Animation.Blend.IsEnabled())
+	{
+		player.Control.MoveAngle = slideAngle;
+		return;
+	}
+
+	// Align with slope at once when slide starts, turn smoothly during slide.
+	short backAngle = isBack ? ANGLE(180.0f) : 0;
+	auto orient = item->Pose.Orientation;
+	orient.y = slideAngle + backAngle;
+	item->Pose.Orientation.Lerp(orient, isSliding ? TURN_ALPHA : 1.0f);
+
+	// Next to wall, movement can't wait for the turn.
+	player.Control.MoveAngle = (slideAngle != downhillAngle) ? slideAngle : (item->Pose.Orientation.y + backAngle);
+
+	if (isSliding && isBack == isSlidingBack)
+		return;
+
+	SetAnimation(*item, isBack ? LA_SLIDE_BACK_START : LA_SLIDE_FORWARD, 0, GetInternalBlendDuration(), BezierCurve2::EaseOut);
+	LaraSnapToHeight(item, coll);
+	player.Control.TurnRate = 0;
+}
+
 // temp
 void SetLaraSlideAnimation(ItemInfo* item, CollisionInfo* coll)
 {
@@ -1543,6 +1646,13 @@ void SetLaraSlideAnimation(ItemInfo* item, CollisionInfo* coll)
 		return;
 
 	static short oldAngle = 1;
+
+	if (g_GameFlow->GetSettings()->Animations.FreeSlideDirection)
+	{
+		oldAngle = 1; // Realign player if setting is disabled during slide.
+		SetLaraFreeSlideAnimation(item, coll);
+		return;
+	}
 
 	short aspectAngle = Geometry::GetSurfaceAspectAngle(coll->FloorNormal);
 	short angle = GetLegacySlideHeadingAngle(coll->FloorNormal);
