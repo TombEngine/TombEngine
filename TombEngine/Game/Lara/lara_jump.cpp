@@ -25,6 +25,28 @@ using namespace TEN::Input;
 // Control & Collision Functions
 // -----------------------------
 
+// Above a velocity of LARA_RADIUS, the player can pass the front probe within one frame and end up inside a wall
+// or too close to it to find the ledge. Step back along the move until the wall is properly in front again.
+static void StepBackFromWall(ItemInfo* item, CollisionInfo* coll)
+{
+	constexpr auto STEP_DIST = LARA_RADIUS / 2;
+
+	const auto& vel = item->Animation.Velocity;
+	if (vel.z <= LARA_RADIUS)
+		return;
+
+	// A ledge that was low enough to step onto before the fall of this frame is no wall.
+	float upperFloorBound = -(STEPUP_HEIGHT + std::max(vel.y, 0.0f));
+
+	for (float dist = vel.z; dist > STEP_DIST; dist -= STEP_DIST)
+	{
+		if (LaraFloorFront(item, coll->Setup.ForwardAngle, STEP_DIST) >= upperFloorBound)
+			return;
+
+		item->Pose.Translate(coll->Setup.ForwardAngle, -STEP_DIST);
+	}
+}
+
 // TODO: Unused? Naming is also completely mismatched.
 // State:		LS_GRAB_TO_FALL
 // Collision:	lara_void_func()
@@ -118,6 +140,7 @@ void lara_col_jump_forward(ItemInfo* item, CollisionInfo* coll)
 	coll->Setup.UpperFloorBound = -STEPUP_HEIGHT;
 	coll->Setup.LowerCeilingBound = BAD_JUMP_CEILING;
 	coll->Setup.ForwardAngle = player.Control.MoveAngle;
+	StepBackFromWall(item, coll);
 	GetCollisionInfo(coll, item);
 
 	LaraDeflectEdgeJump(item, coll);
@@ -168,6 +191,7 @@ void lara_col_freefall(ItemInfo* item, CollisionInfo* coll)
 	coll->Setup.UpperFloorBound = -STEPUP_HEIGHT;
 	coll->Setup.LowerCeilingBound = BAD_JUMP_CEILING;
 	coll->Setup.ForwardAngle = player.Control.MoveAngle;
+	StepBackFromWall(item, coll);
 	GetCollisionInfo(coll, item);
 
 	LaraSlideEdgeJump(item, coll);
@@ -240,6 +264,7 @@ void lara_col_reach(ItemInfo* item, CollisionInfo* coll)
 	coll->Setup.ForwardAngle = player.Control.MoveAngle;
 	coll->Setup.Radius = coll->Setup.Radius * 1.2f;
 	coll->Setup.Mode = CollisionProbeMode::FreeForward;
+	StepBackFromWall(item, coll);
 	GetCollisionInfo(coll, item);
 
 	// Overhang hook.
@@ -781,6 +806,7 @@ void lara_col_swan_dive(ItemInfo* item, CollisionInfo* coll)
 	coll->Setup.UpperFloorBound = -STEPUP_HEIGHT;
 	coll->Setup.LowerCeilingBound = BAD_JUMP_CEILING;
 	coll->Setup.ForwardAngle = player.Control.MoveAngle;
+	StepBackFromWall(item, coll);
 	GetCollisionInfo(coll, item);
 
 	if (LaraDeflectEdgeJump(item, coll))
