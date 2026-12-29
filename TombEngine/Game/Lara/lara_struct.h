@@ -1057,7 +1057,7 @@ enum class ClimbFinishMode
 {
 	Never,
 	BeforeSliding,
-	Always
+	Classic
 };
 
 enum class LookMode

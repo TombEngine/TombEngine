@@ -432,8 +432,13 @@ namespace TEN::Entities::Player
 			return false;
 		}
 
-		// 3) Test if player may take no action at all or would slide.
-		return (mode == ClimbFinishMode::Always || CanSlide(item, coll));
+		// 3) Test if climb can't be cut short in original games either.
+		// NOTE: Player can run off early only after climb of 2 steps there.
+		if (mode == ClimbFinishMode::Classic && item.Animation.AnimNumber == LA_VAULT_TO_STAND_3_STEPS_END)
+			return true;
+
+		// 4) Test if player would slide.
+		return CanSlide(item, coll);
 	}
 
 	bool CanSteerOnSlide(const ItemInfo& item, const CollisionInfo& coll)

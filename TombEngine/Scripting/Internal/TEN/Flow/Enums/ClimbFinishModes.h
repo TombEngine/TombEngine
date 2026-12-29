@@ -19,9 +19,10 @@ namespace TEN::Scripting
 		// @mem BEFORE_SLIDING
 		{ "BEFORE_SLIDING", ClimbFinishMode::BeforeSliding },
 
-		/// The player always straightens up first, on any floor, before they slide, walk, run, jump or roll.
-		// They can still take a pole, zip line, ladder object or vehicle within reach before that.
-		// @mem ALWAYS
-		{ "ALWAYS", ClimbFinishMode::Always }
+		/// As in the original games: after a climb of 3 clicks, after pulling up from a ledge and after climbing off a climbable wall, the player always straightens up first, before they slide, walk, run, jump or roll.
+		// After a climb of 2 clicks, they can still run off early. On a steep slope, they straighten up first after every climb.
+		// They can take a pole, zip line, ladder object or vehicle within reach before they have straightened up.
+		// @mem CLASSIC
+		{ "CLASSIC", ClimbFinishMode::Classic }
 	};
 }
