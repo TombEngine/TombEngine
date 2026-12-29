@@ -421,19 +421,18 @@ namespace TEN::Entities::Player
 	{
 		auto mode = g_GameFlow->GetSettings()->Animations.FinishClimbAnimation;
 
-		// 1) Test if setting is enabled.
+		// 1) Test setting.
 		if (mode == ClimbFinishMode::Never)
 			return false;
 
-		// 2) Test if player is in last part of climb.
+		// 2) Test if player is finishing climb.
 		if (item.Animation.AnimNumber != LA_VAULT_TO_STAND_2_STEPS_END &&
 			item.Animation.AnimNumber != LA_VAULT_TO_STAND_3_STEPS_END)
 		{
 			return false;
 		}
 
-		// 3) Test if climb can't be cut short in original games either.
-		// NOTE: Player can run off early only after climb of 2 steps there.
+		// 3) Test for climb which is always finished in classic mode.
 		if (mode == ClimbFinishMode::Classic && item.Animation.AnimNumber == LA_VAULT_TO_STAND_3_STEPS_END)
 			return true;
 

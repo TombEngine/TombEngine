@@ -4,22 +4,22 @@
 
 namespace TEN::Scripting
 {
-	/// Constants for climb finish modes. To be used in @{Flow.Settings.Animations.finishClimbAnimation} setting.
-	// They decide if Lara must straighten up at the end of a climb before she moves on.
+	/// Constants for climb finish modes.
+	// To be used in @{Flow.Settings.Animations.finishClimbAnimation} setting.
 	// @enum Flow.ClimbFinishMode
 	// @pragma nostrip
 
 	static const auto CLIMB_FINISH_MODES = std::unordered_map<std::string, ClimbFinishMode>
 	{
-		/// Lara can run off early, and starts to slide at once on a steep slope (default).
+		/// Player can run off early after any climb, and slides at once on steep slopes.
 		// @mem NEVER
 		{ "NEVER", ClimbFinishMode::Never },
 
-		/// Lara can run off early, but straightens up before sliding down a steep slope.
+		/// Player can run off early after any climb, but straightens up before sliding.
 		// @mem BEFORE_SLIDING
 		{ "BEFORE_SLIDING", ClimbFinishMode::BeforeSliding },
 
-		/// Lara always straightens up first, as in Tomb Raider 4. Only after a climb of 2 clicks, she can run off early.
+		/// Player always straightens up first, except after a two-click climb onto flat ground, as in Tomb Raider 4.
 		// @mem CLASSIC
 		{ "CLASSIC", ClimbFinishMode::Classic }
 	};

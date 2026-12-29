@@ -129,7 +129,7 @@ namespace TEN::Scripting
 		"ledgeJumps", &AnimSettings::LedgeJumps,
 
 		/// Finish climb animation.
-		// @tfield[opt=Flow.ClimbFinishMode.NEVER] Flow.ClimbFinishMode finishClimbAnimation Decides if Lara must straighten up at the end of a climb before she moves on. For the values, refer to @{Flow.ClimbFinishMode}.
+		// @tfield[opt=Flow.ClimbFinishMode.NEVER] Flow.ClimbFinishMode finishClimbAnimation Determines if player must straighten up after a climb before moving on. For more information, refer to @{Flow.ClimbFinishMode}.
 		"finishClimbAnimation", &AnimSettings::FinishClimbAnimation,
 
 		/// Animation blending duration for internal hardcoded animation changes.
