@@ -1643,23 +1643,57 @@ static short GetTrueSlideAngle(const ItemInfo& item, const CollisionInfo& coll, 
 	return slideAngle;
 }
 
-// Returns slope player slides down, as drop per unit along X and Z axes. Where slopes run toward each other, returns slope of crease between them.
-// If there is no way down, returns zero.
+// Returns drop of floor per unit along X and Z axes.
+
+static Vector2 GetFloorSlope(PointCollisionData& pointColl)
+{
+	auto normal = pointColl.GetFloorNormal();
+	return Vector2(normal.x / -normal.y, normal.z / -normal.y);
+}
+
+// Returns direction to lowest floor around player, or zero if no side leads down.
+
+static Vector2 GetTrueSlideEscapeDirection(const ItemInfo& item, const CollisionInfo& coll, float dist)
+{
+	constexpr auto SIDE_COUNT = 8;
+	constexpr auto SLOPE_MIN  = 0.01f;
+
+	auto lowestDir = Vector2::Zero;
+	int lowestFloorHeight = GetPointCollision(item, 0, 0, -coll.Setup.Height / 2).GetFloorHeight();
+
+	for (int i = 0; i < SIDE_COUNT; i++)
+	{
+		short angle = ANGLE(360.0f / SIDE_COUNT) * i;
+		auto dir = Vector2(phd_sin(angle), phd_cos(angle));
+
+		auto pointColl = GetPointCollision(item, angle, dist, -coll.Setup.Height / 2);
+		if (pointColl.IsWall() || pointColl.GetFloorHeight() <= lowestFloorHeight)
+			continue;
+
+		// Slope leads back to player.
+		if (pointColl.IsSteepFloor() && GetFloorSlope(pointColl).Dot(dir) <= SLOPE_MIN)
+			continue;
+
+		lowestDir = dir;
+		lowestFloorHeight = pointColl.GetFloorHeight();
+	}
+
+	return lowestDir;
+}
+
+// Returns slope player slides down. Where slopes run toward each other, returns slope of crease between them.
+// Where they hold player from all sides, returns direction to lowest floor around, or zero if there is no way down.
 
 static Vector2 GetTrueSlideSlope(const ItemInfo& item, const CollisionInfo& coll)
 {
 	constexpr auto PROBE_COUNT = 3;
 	constexpr auto SLOPE_MIN   = 0.01f;
-
-	auto getSlope = [](PointCollisionData& pointColl)
-	{
-		auto normal = pointColl.GetFloorNormal();
-		return Vector2(normal.x / -normal.y, normal.z / -normal.y);
-	};
+	constexpr auto TOLERANCE   = 0.001f;
 
 	// NOTE: Same probe as in CanSlide(), so floor is always steep and has clear direction.
 	auto pointColl = GetPointCollision(item, 0, 0, -coll.Setup.Height / 2);
-	auto slope = getSlope(pointColl);
+	auto slope = GetFloorSlope(pointColl);
+	auto slopes = std::vector<Vector2>{ slope };
 
 	float dist = std::max<float>(item.Animation.Velocity.z, coll.Setup.Radius);
 	for (int i = 0; i < PROBE_COUNT; i++)
@@ -1668,21 +1702,43 @@ static Vector2 GetTrueSlideSlope(const ItemInfo& item, const CollisionInfo& coll
 		if (aheadPointColl.IsWall() || !aheadPointColl.IsSteepFloor())
 			break;
 
-		// Floor ahead is too high to step on or is below edge.
+		// Floor ahead is far above or below edge.
+		auto aheadSlope = GetFloorSlope(aheadPointColl);
 		int relFloorHeight = aheadPointColl.GetFloorHeight() - pointColl.GetFloorHeight();
-		if (relFloorHeight < -STEPUP_HEIGHT || relFloorHeight > (slope.Length() * dist) + CLICK(0.25f))
+		if (relFloorHeight < -((aheadSlope.Length() * dist) + STEPUP_HEIGHT) || relFloorHeight > ((slope.Length() * dist) + STEPUP_HEIGHT))
 			break;
 
 		// Slope ahead does not lead back.
-		auto aheadSlope = getSlope(aheadPointColl);
 		auto deltaSlope = slope - aheadSlope;
-		if (slope.Dot(deltaSlope) <= 0.0f || aheadSlope.Dot(deltaSlope) >= 0.0f)
+		if (slope.Dot(deltaSlope) <= TOLERANCE || aheadSlope.Dot(deltaSlope) >= 0.0f)
 			break;
 
-		// Both slopes drop equally along crease.
-		slope -= deltaSlope * (slope.Dot(deltaSlope) / deltaSlope.LengthSquared());
-		if (slope.Length() < SLOPE_MIN)
-			return Vector2::Zero;
+		// Get gentlest crease between slope ahead and earlier slopes. Both slopes of crease drop equally along it.
+		auto creaseSlope = slope;
+		for (const auto& prevSlope : slopes)
+		{
+			deltaSlope = prevSlope - aheadSlope;
+			float alpha = std::clamp(prevSlope.Dot(deltaSlope) / deltaSlope.LengthSquared(), 0.0f, 1.0f);
+			auto newSlope = prevSlope - (deltaSlope * alpha);
+			if (newSlope.Length() < creaseSlope.Length())
+				creaseSlope = newSlope;
+		}
+
+		// Player is held if crease is level or if one of slopes leads back from it.
+		slopes.push_back(aheadSlope);
+		bool isHeld = (creaseSlope.Length() < SLOPE_MIN);
+		for (const auto& prevSlope : slopes)
+			isHeld |= (creaseSlope.Dot(creaseSlope - prevSlope) > TOLERANCE);
+
+		// Look farther away, as probes along slopes may miss way down behind corner.
+		if (isHeld)
+			return GetTrueSlideEscapeDirection(item, coll, dist * 2);
+
+		// Floor ahead is too high to step on; player slides along it like along wall.
+		if (relFloorHeight < -STEPUP_HEIGHT)
+			break;
+
+		slope = creaseSlope;
 	}
 
 	return slope;
@@ -1703,10 +1759,25 @@ static void SetLaraTrueSlideAnimation(ItemInfo* item, CollisionInfo* coll)
 	auto slope = GetTrueSlideSlope(*item, *coll);
 	bool isAtBottom = (slope == Vector2::Zero);
 
-	// Player is where slopes meet at their lowest point; stay there.
 	if (isAtBottom && isSliding)
 	{
-		item->Pose.Position = coll->Setup.PrevPosition;
+		auto prevPos = coll->Setup.PrevPosition;
+		auto pointColl = GetPointCollision(*item, 0, 0, -coll->Setup.Height / 2);
+		auto prevPointColl = GetPointCollision(Vector3i(prevPos.x, prevPos.y - (coll->Setup.Height / 2), prevPos.z), item->Location.RoomNumber);
+		int prevFloorHeight = prevPointColl.GetFloorHeight();
+
+		// Go on in same direction while player gets lower or if floor at last position is gone.
+		// NOTE: Not toward higher floor, as collision would push player back again and again.
+		bool isLower = (pointColl.GetFloorHeight() > prevFloorHeight && coll->Front.Floor > -CLICK(0.5f));
+		bool isPrevFloorGone = ((prevFloorHeight - prevPos.y) > STEPUP_HEIGHT);
+		if (isLower || isPrevFloorGone)
+		{
+			ShiftItem(item, coll);
+			return;
+		}
+
+		// Player is where slopes meet at their lowest point; stay there.
+		item->Pose.Position = prevPos;
 		GetCollisionInfo(coll, item);
 		return;
 	}
