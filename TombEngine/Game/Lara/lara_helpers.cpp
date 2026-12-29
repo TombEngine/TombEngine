@@ -1573,7 +1573,7 @@ static Vector3i GetMirroredDiagonalStepPosition(PointCollisionData& pointColl)
 		pos.z - localZ + std::clamp(mirroredZ, 0, WALL_MASK));
 }
 
-static bool TestFreeSlideWall(const ItemInfo& item, const CollisionInfo& coll, short wallAngle)
+static bool TestTrueSlideWall(const ItemInfo& item, const CollisionInfo& coll, short wallAngle)
 {
 	bool isDiagonal = ((wallAngle % ANGLE(90.0f)) != 0);
 	float dist = OFFSET_RADIUS(coll.Setup.Radius);
@@ -1614,7 +1614,7 @@ static bool TestFreeSlideWall(const ItemInfo& item, const CollisionInfo& coll, s
 
 // Returns downhill angle or, if wall is in the way, angle along the wall. In corners and straight before walls, returns angle toward the wall.
 
-static short GetFreeSlideAngle(const ItemInfo& item, const CollisionInfo& coll, short downhillAngle)
+static short GetTrueSlideAngle(const ItemInfo& item, const CollisionInfo& coll, short downhillAngle)
 {
 	constexpr auto WALL_HOLD_ANGLE = ANGLE(10.0f);
 
@@ -1626,7 +1626,7 @@ static short GetFreeSlideAngle(const ItemInfo& item, const CollisionInfo& coll, 
 	{
 		short wallAngle = gridAngle + offset;
 		short deltaAngle = Geometry::GetShortestAngle(wallAngle, slideAngle);
-		if (abs(deltaAngle) >= ANGLE(90.0f) || !TestFreeSlideWall(item, coll, wallAngle))
+		if (abs(deltaAngle) >= ANGLE(90.0f) || !TestTrueSlideWall(item, coll, wallAngle))
 			continue;
 
 		// Player is in corner; stay there.
@@ -1643,7 +1643,52 @@ static short GetFreeSlideAngle(const ItemInfo& item, const CollisionInfo& coll, 
 	return slideAngle;
 }
 
-static void SetLaraFreeSlideAnimation(ItemInfo* item, CollisionInfo* coll)
+// Returns slope player slides down, as drop per unit along X and Z axes. Where slopes run toward each other, returns slope of crease between them.
+// If there is no way down, returns zero.
+
+static Vector2 GetTrueSlideSlope(const ItemInfo& item, const CollisionInfo& coll)
+{
+	constexpr auto PROBE_COUNT = 3;
+	constexpr auto SLOPE_MIN   = 0.01f;
+
+	auto getSlope = [](PointCollisionData& pointColl)
+	{
+		auto normal = pointColl.GetFloorNormal();
+		return Vector2(normal.x / -normal.y, normal.z / -normal.y);
+	};
+
+	// NOTE: Same probe as in CanSlide(), so floor is always steep and has clear direction.
+	auto pointColl = GetPointCollision(item, 0, 0, -coll.Setup.Height / 2);
+	auto slope = getSlope(pointColl);
+
+	float dist = std::max<float>(item.Animation.Velocity.z, coll.Setup.Radius);
+	for (int i = 0; i < PROBE_COUNT; i++)
+	{
+		auto aheadPointColl = GetPointCollision(item, FROM_RAD(atan2(slope.x, slope.y)), dist, -coll.Setup.Height / 2);
+		if (aheadPointColl.IsWall() || !aheadPointColl.IsSteepFloor())
+			break;
+
+		// Floor ahead is too high to step on or is below edge.
+		int relFloorHeight = aheadPointColl.GetFloorHeight() - pointColl.GetFloorHeight();
+		if (relFloorHeight < -STEPUP_HEIGHT || relFloorHeight > (slope.Length() * dist) + CLICK(0.25f))
+			break;
+
+		// Slope ahead does not lead back.
+		auto aheadSlope = getSlope(aheadPointColl);
+		auto deltaSlope = slope - aheadSlope;
+		if (slope.Dot(deltaSlope) <= 0.0f || aheadSlope.Dot(deltaSlope) >= 0.0f)
+			break;
+
+		// Both slopes drop equally along crease.
+		slope -= deltaSlope * (slope.Dot(deltaSlope) / deltaSlope.LengthSquared());
+		if (slope.Length() < SLOPE_MIN)
+			return Vector2::Zero;
+	}
+
+	return slope;
+}
+
+static void SetLaraTrueSlideAnimation(ItemInfo* item, CollisionInfo* coll)
 {
 	constexpr auto TURN_ALPHA	   = 0.2f;
 	constexpr auto FORWARD_ANGLE   = ANGLE(90.0f);
@@ -1655,10 +1700,19 @@ static void SetLaraFreeSlideAnimation(ItemInfo* item, CollisionInfo* coll)
 	bool isSlidingBack = (item->Animation.ActiveState == LS_SLIDE_BACK);
 	bool isSliding = (isSlidingForward || isSlidingBack);
 
-	// NOTE: Same probe as in CanSlide(), so floor is always steep and has clear direction.
-	auto pointColl = GetPointCollision(*item, 0, 0, -coll->Setup.Height / 2);
-	short downhillAngle = Geometry::GetSurfaceAspectAngle(pointColl.GetFloorNormal());
-	short slideAngle = GetFreeSlideAngle(*item, *coll, downhillAngle);
+	auto slope = GetTrueSlideSlope(*item, *coll);
+	bool isAtBottom = (slope == Vector2::Zero);
+
+	// Player is where slopes meet at their lowest point; stay there.
+	if (isAtBottom && isSliding)
+	{
+		item->Pose.Position = coll->Setup.PrevPosition;
+		GetCollisionInfo(coll, item);
+		return;
+	}
+
+	short downhillAngle = isAtBottom ? item->Pose.Orientation.y : FROM_RAD(atan2(slope.x, slope.y));
+	short slideAngle = GetTrueSlideAngle(*item, *coll, downhillAngle);
 	ShiftItem(item, coll);
 
 	// Player keeps sliding forward or backward for a bit longer if direction swings past 90 degrees.
@@ -1701,10 +1755,10 @@ void SetLaraSlideAnimation(ItemInfo* item, CollisionInfo* coll)
 
 	static short oldAngle = 1;
 
-	if (g_GameFlow->GetSettings()->Animations.FreeSlideDirection)
+	if (g_GameFlow->GetSettings()->Animations.TrueSlideDirections)
 	{
 		oldAngle = 1; // Realign player if setting is disabled during slide.
-		SetLaraFreeSlideAnimation(item, coll);
+		SetLaraTrueSlideAnimation(item, coll);
 		return;
 	}
 

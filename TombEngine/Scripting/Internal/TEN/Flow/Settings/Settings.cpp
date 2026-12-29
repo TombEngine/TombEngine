@@ -112,9 +112,9 @@ namespace TEN::Scripting
 		// @tfield[opt=true] bool crawlspaceSwandive When enabled, player will be able to swandive into crawlspaces.
 		"crawlspaceSwandive", &AnimSettings::CrawlspaceDive,
 
-		/// Free slide direction.
-		// @tfield[opt=false] bool freeSlideDirection When enabled, player will slide exactly the way a slope tilts. When disabled, player will only slide in four directions along the grid.
-		"freeSlideDirection", &AnimSettings::FreeSlideDirection,
+		/// True slide directions.
+		// @tfield[opt=false] bool trueSlideDirections When enabled, player will slide exactly the way a slope tilts, and along the crease where two slopes meet. When disabled, player will only slide in four directions along the grid.
+		"trueSlideDirections", &AnimSettings::TrueSlideDirections,
 
 		// Overhang climbing.
 		// @tfield bool overhangClimb Enables overhang climbing feature. Currently does not work.
