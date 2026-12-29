@@ -30,9 +30,11 @@ using namespace TEN::Input;
 static void StepBackFromWall(ItemInfo* item, CollisionInfo* coll)
 {
 	constexpr auto STEP_DIST = LARA_RADIUS / 2;
+	constexpr auto VEL_MIN	 = LARA_RADIUS * 0.8f;
 
+	// NOTE: Some jumps are already fast during takeoff, so player must be airborne.
 	const auto& vel = item->Animation.Velocity;
-	if (vel.z <= LARA_RADIUS)
+	if (!item->Animation.IsAirborne || vel.z <= VEL_MIN)
 		return;
 
 	// Include fall of this frame, so ledge player could still step onto doesn't count as wall.
