@@ -1605,7 +1605,7 @@ static bool TestTrueSlideWall(const ItemInfo& item, const CollisionInfo& coll, s
 		if (!TestDiagonalStepSide(pointColl, wallAngle))
 			return (!isDiagonal && isBlocked(pointColl));
 
-		// If nearer half is blocked too, player faces straight side.
+		// If nearer half is blocked, player faces its straight side, unless already in same sector.
 		auto nearPos = GetMirroredDiagonalStepPosition(pointColl);
 		auto nearPointColl = GetPointCollision(nearPos, pointColl.GetRoomNumber());
 		if (isBlocked(nearPointColl, true))
@@ -1772,7 +1772,7 @@ static Vector2 GetTrueSlideSlope(const ItemInfo& item, const CollisionInfo& coll
 		if (isHeld)
 			return GetTrueSlideEscapeDirection(item, coll, dist * 2, 0);
 
-		// Floor ahead is high step; slide along it like wall.
+		// Slide along high step like along wall. NOTE: Without slide angle, crease is only way.
 		if (relFloorHeight < -STEPUP_HEIGHT && slideAngle.has_value())
 			break;
 
