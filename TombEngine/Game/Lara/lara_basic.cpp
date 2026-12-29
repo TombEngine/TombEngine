@@ -427,6 +427,14 @@ void lara_as_idle(ItemInfo* item, CollisionInfo* coll)
 		return;
 	}
 
+	// Finish climb before any other action.
+	if (CanFinishClimbAnimation(*item, *coll))
+	{
+		ResetPlayerTurnRateY(*item);
+		item->Animation.TargetState = LS_IDLE;
+		return;
+	}
+
 	// HACK: Interaction alignment.
 	if (player.Control.IsMoving)
 	{
@@ -653,8 +661,16 @@ void lara_col_idle(ItemInfo* item, CollisionInfo* coll)
 		return;
 	}
 
+	bool canFinishClimb = CanFinishClimbAnimation(*item, *coll);
+
 	if (CanSlide(*item, *coll))
 	{
+		if (canFinishClimb)
+		{
+			EasePlayerElevation(item, coll->Middle.Floor);
+			return;
+		}
+
 		// HACK: Prevent ejections on triangular slopes.
 		if (coll->TriangleAtLeft() || coll->TriangleAtRight())
 			coll->Shift.Position = Vector3i::Zero;
@@ -663,7 +679,7 @@ void lara_col_idle(ItemInfo* item, CollisionInfo* coll)
 		return;
 	}
 
-	if (TestAndDoLaraLadderClimb(item, coll))
+	if (!canFinishClimb && TestAndDoLaraLadderClimb(item, coll))
 		return;
 
 	ShiftItem(item, coll);

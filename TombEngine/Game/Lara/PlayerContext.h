@@ -74,6 +74,7 @@ namespace TEN::Entities::Player
 
 	// Slide contexts
 	bool CanSlide(const ItemInfo& item, const CollisionInfo& coll);
+	bool CanFinishClimbAnimation(const ItemInfo& item, const CollisionInfo& coll);
 	bool CanSteerOnSlide(const ItemInfo& item, const CollisionInfo& coll);
 
 	// Crouch and crawl contexts

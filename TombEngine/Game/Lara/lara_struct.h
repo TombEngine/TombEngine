@@ -1053,6 +1053,13 @@ enum class JumpDirection
 	Right
 };
 
+enum class ClimbFinishMode
+{
+	Never,
+	BeforeSliding,
+	Classic
+};
+
 enum class LookMode
 {
 	None,

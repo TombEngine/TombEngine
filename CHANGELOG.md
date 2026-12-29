@@ -28,6 +28,7 @@ TombEngine releases are located in this repository (alongside with Tomb Editor):
 
 ### Lua API changes
 
+* Added `Flow.Settings.Animations.finishClimbAnimation` setting and `Flow.ClimbFinishMode` enum to let the player straighten up after a climb before sliding down a steep slope, or as in the original games.
 * Added `Sound.AudioTrack` class to manage multiple custom music tracks with dynamic volume control.
 * Added `Moveable:Attach`, `Moveable:Detach`, `Moveable:IsAttached` and `Moveable:GetParent` to manage parenting via scripting.
 * Added optional `type` argument and `Objects.InteractionType` enum to allow setting interaction type in `Lara:Interact`.

@@ -13,6 +13,7 @@
 #include "Scripting/Internal/ReservedScriptNames.h"
 #include "Scripting/Internal/TEN/Collision/MaterialTypes.h"
 #include "Scripting/Internal/TEN/Collision/Probe.h"
+#include "Scripting/Internal/TEN/Flow/Enums/ClimbFinishModes.h"
 #include "Scripting/Internal/TEN/Flow/Enums/ErrorModes.h"
 #include "Scripting/Internal/TEN/Flow/Enums/FreezeModes.h"
 #include "Scripting/Internal/TEN/Flow/Enums/GameStatuses.h"
@@ -394,6 +395,7 @@ Specify which translations in the strings table correspond to which languages.
 	_handler.MakeReadOnlyTable(tableFlow, ScriptReserved_GameStatus, GAME_STATUSES);
 	_handler.MakeReadOnlyTable(tableFlow, ScriptReserved_FreezeMode, FREEZE_MODES);
 	_handler.MakeReadOnlyTable(tableFlow, ScriptReserved_PathfindingMode, PATHFINDING_MODES);
+	_handler.MakeReadOnlyTable(tableFlow, ScriptReserved_ClimbFinishMode, CLIMB_FINISH_MODES);
 }
 
 FlowHandler::~FlowHandler()

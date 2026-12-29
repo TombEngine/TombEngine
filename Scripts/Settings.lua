@@ -10,6 +10,7 @@ local settings = Flow.Settings.new()
 	settings.Animations.crawlspaceSwandive = true
 	settings.Animations.sprintJump = false
 	settings.Animations.ledgeJumps = false
+	settings.Animations.finishClimbAnimation = Flow.ClimbFinishMode.NEVER
 	settings.Animations.poseTimeout = 0
 	settings.Animations.internalBlendDuration = 4
 	

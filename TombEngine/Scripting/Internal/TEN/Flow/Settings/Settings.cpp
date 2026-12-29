@@ -128,6 +128,10 @@ namespace TEN::Scripting
 		// @tfield[opt=false] bool ledgeJumps If this setting is enabled, player will be able to jump upwards while hanging on the ledge.
 		"ledgeJumps", &AnimSettings::LedgeJumps,
 
+		/// Finish climb animation.
+		// @tfield[opt=Flow.ClimbFinishMode.NEVER] Flow.ClimbFinishMode finishClimbAnimation Determines if player must straighten up after a climb before moving on. For more information, refer to @{Flow.ClimbFinishMode}.
+		"finishClimbAnimation", &AnimSettings::FinishClimbAnimation,
+
 		/// Animation blending duration for internal hardcoded animation changes.
 		// @tfield[opt=4] int internalBlendDuration Default blend duration in frames for internal hardcoded player animation transitions, such as death, slide or fall animations.
 		"internalBlendDuration", &AnimSettings::InternalBlendDuration,

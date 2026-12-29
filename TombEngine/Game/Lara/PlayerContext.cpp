@@ -417,6 +417,29 @@ namespace TEN::Entities::Player
 		return false;
 	}
 
+	bool CanFinishClimbAnimation(const ItemInfo& item, const CollisionInfo& coll)
+	{
+		auto mode = g_GameFlow->GetSettings()->Animations.FinishClimbAnimation;
+
+		// 1) Test if setting is enabled.
+		if (mode == ClimbFinishMode::Never)
+			return false;
+
+		// 2) Test if player is finishing climb.
+		if (item.Animation.AnimNumber != LA_VAULT_TO_STAND_2_STEPS_END &&
+			item.Animation.AnimNumber != LA_VAULT_TO_STAND_3_STEPS_END)
+		{
+			return false;
+		}
+
+		// 3) In classic mode, always finish climb unless it was 2 steps high.
+		if (mode == ClimbFinishMode::Classic && item.Animation.AnimNumber == LA_VAULT_TO_STAND_3_STEPS_END)
+			return true;
+
+		// 4) Test if player would slide.
+		return CanSlide(item, coll);
+	}
+
 	bool CanSteerOnSlide(const ItemInfo& item, const CollisionInfo& coll)
 	{
 		return g_GameFlow->GetSettings()->Animations.SlideExtended;
