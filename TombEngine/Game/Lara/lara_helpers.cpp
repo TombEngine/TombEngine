@@ -1534,8 +1534,6 @@ void SetLaraMonkeyRelease(ItemInfo* item)
 	lara->Control.HandStatus = HandStatus::Free;
 }
 
-// Tests if angle leads into slanted side of diagonal step. Its other sides are like straight walls.
-
 static bool TestDiagonalStepSide(PointCollisionData& pointColl, short headingAngle)
 {
 	if (!pointColl.IsDiagonalFloorStep())
@@ -1544,15 +1542,13 @@ static bool TestDiagonalStepSide(PointCollisionData& pointColl, short headingAng
 	const auto& sector = pointColl.GetBottomSector();
 	auto pos = pointColl.GetPosition();
 
-	// Get angle from slanted side to corner of probed triangle.
+	// Get angle from diagonal to corner of probed triangle.
 	short cornerAngle = (sector.FloorSurface.SplitAngle == SectorSurfaceData::SPLIT_ANGLE_0) ? ANGLE(-45.0f) : ANGLE(45.0f);
 	if (sector.GetSurfaceTriangleID(pos.x, pos.z, true) != 0)
 		cornerAngle += ANGLE(180.0f);
 
 	return (abs(Geometry::GetShortestAngle(headingAngle, cornerAngle)) < ANGLE(90.0f));
 }
-
-// Mirrors probe position across slanted side of diagonal step to get position in its other half.
 
 static Vector3i GetMirroredDiagonalStepPosition(PointCollisionData& pointColl)
 {
@@ -1561,7 +1557,7 @@ static Vector3i GetMirroredDiagonalStepPosition(PointCollisionData& pointColl)
 	int localZ = pos.z & WALL_MASK;
 
 	const auto& sector = pointColl.GetBottomSector();
-	int offset = (sector.GetSurfaceTriangleID(pos.x, pos.z, true) == 0) ? 1 : -1; // Avoids slanted side itself.
+	int offset = (sector.GetSurfaceTriangleID(pos.x, pos.z, true) == 0) ? 1 : -1; // Avoid diagonal line itself.
 
 	bool isSplitAngle0 = (sector.FloorSurface.SplitAngle == SectorSurfaceData::SPLIT_ANGLE_0);
 	int mirroredX = isSplitAngle0 ? (localZ + offset) : (BLOCK(1) - localZ - offset);
@@ -1573,7 +1569,7 @@ static Vector3i GetMirroredDiagonalStepPosition(PointCollisionData& pointColl)
 		pos.z - localZ + std::clamp(mirroredZ, 0, WALL_MASK));
 }
 
-// Returns drop of floor per unit along X and Z axes.
+// Get floor drop per unit along X and Z axes.
 
 static Vector2 GetFloorSlope(PointCollisionData& pointColl)
 {
@@ -1591,8 +1587,7 @@ static bool TestTrueSlideWall(const ItemInfo& item, const CollisionInfo& coll, s
 		if (pointColl.IsWall())
 			return true;
 
-		// Top of diagonal step may fall with slope, so judge its height nearer, where player's collision box touches it.
-		// NOTE: Not for near point, which is on floor beside step and not on top of it.
+		// Get height at collision box, as top of step may fall with slope. Near point is beside step.
 		float drop = 0.0f;
 		if (isDiagonal && !isNear)
 		{
@@ -1610,7 +1605,7 @@ static bool TestTrueSlideWall(const ItemInfo& item, const CollisionInfo& coll, s
 		if (!TestDiagonalStepSide(pointColl, wallAngle))
 			return (!isDiagonal && isBlocked(pointColl));
 
-		// Probe is behind slanted side. If nearer half of sector is blocked, player faces its straight side, unless already in same sector.
+		// If nearer half is blocked too, player faces straight side.
 		auto nearPos = GetMirroredDiagonalStepPosition(pointColl);
 		auto nearPointColl = GetPointCollision(nearPos, pointColl.GetRoomNumber());
 		if (isBlocked(nearPointColl, true))
@@ -1626,21 +1621,21 @@ static bool TestTrueSlideWall(const ItemInfo& item, const CollisionInfo& coll, s
 	if (!isDiagonal)
 		return testProbe(dist, 0.0f);
 
-	// Player's collision box touches diagonal walls with its corner, so they are tested from farther away.
-	// Two probes are needed, because one may hit straight wall between two diagonal sectors.
+	// Probe farther away, as box corner touches diagonal walls first.
+	// NOTE: Single probe may hit straight wall between diagonal sectors.
 	return (testProbe(dist * 1.25f, dist / -3) || testProbe(dist * 1.25f, dist / 3));
 }
 
-// Player rests if angle between slope and straight way into wall is smaller than this.
+// Slopes leading this straight into wall hold player.
 constexpr auto TRUE_SLIDE_WALL_HOLD_ANGLE = ANGLE(10.0f);
 
-// Returns downhill angle or, if wall is in the way, angle along the wall. In corners and straight before walls, returns nothing.
+// Get downhill angle, or angle along wall. No value if walls hold player.
 
 static std::optional<short> GetTrueSlideAngle(const ItemInfo& item, const CollisionInfo& coll, short downhillAngle)
 {
 	short slideAngle = downhillAngle;
 
-	// Test walls around slide direction. Diagonal ones go first, as they can be next to straight ones.
+	// Test diagonal walls first, as straight ones may adjoin them.
 	short gridAngle = GetQuadrant(downhillAngle) * ANGLE(90.0f);
 	for (int offset : { ANGLE(45.0f), ANGLE(-45.0f), ANGLE(0.0f), ANGLE(90.0f), ANGLE(-90.0f) })
 	{
@@ -1649,11 +1644,10 @@ static std::optional<short> GetTrueSlideAngle(const ItemInfo& item, const Collis
 		if (abs(deltaAngle) >= ANGLE(90.0f) || !TestTrueSlideWall(item, coll, wallAngle))
 			continue;
 
-		// Player is in corner; stay there.
+		// Player is in corner.
 		if (slideAngle != downhillAngle)
 			return std::nullopt;
 
-		// Slope leads almost straight into wall; stay there.
 		if (abs(deltaAngle) < TRUE_SLIDE_WALL_HOLD_ANGLE)
 			return std::nullopt;
 
@@ -1668,7 +1662,7 @@ static short GetDownhillAngle(const Vector2& slope)
 	return FROM_RAD(atan2(slope.x, slope.y));
 }
 
-// Returns direction to lowest floor around player, or zero if no side leads down by more than minimum drop.
+// Get direction to lowest floor around player, or zero if none.
 
 static Vector2 GetTrueSlideEscapeDirection(const ItemInfo& item, const CollisionInfo& coll, float dist, int minDrop)
 {
@@ -1700,7 +1694,7 @@ static Vector2 GetTrueSlideEscapeDirection(const ItemInfo& item, const Collision
 		if (!slideAngle.has_value())
 			continue;
 
-		// Wall is in the way and floor does not get lower along it.
+		// Floor along wall is not lower.
 		if (*slideAngle != angle &&
 			GetPointCollision(item, *slideAngle, coll.Setup.Radius / 2, -coll.Setup.Height / 2).GetFloorHeight() <= restFloorHeight)
 		{
@@ -1714,8 +1708,8 @@ static Vector2 GetTrueSlideEscapeDirection(const ItemInfo& item, const Collision
 	return lowestDir;
 }
 
-// Returns slope player slides down. Where slopes run toward each other, returns slope of crease between them.
-// Where slopes and walls hold player from all sides, returns direction to lowest floor around, or zero if there is no way down.
+// Get slope player slides down. If player is held, get direction to lowest floor or zero.
+// NOTE: Crease is line where slopes run toward each other.
 
 static Vector2 GetTrueSlideSlope(const ItemInfo& item, const CollisionInfo& coll)
 {
@@ -1723,7 +1717,7 @@ static Vector2 GetTrueSlideSlope(const ItemInfo& item, const CollisionInfo& coll
 	constexpr auto SLOPE_MIN   = 0.01f;
 	constexpr auto TOLERANCE   = 0.001f;
 
-	// NOTE: Same probe as in CanSlide(), so floor is steep unless collision has pushed player back. Level floor counts as no way down.
+	// NOTE: Level floor after collision push counts as no way down.
 	auto pointColl = GetPointCollision(item, 0, 0, -coll.Setup.Height / 2);
 	auto slope = GetFloorSlope(pointColl);
 	auto slopes = std::vector<Vector2>{ slope };
@@ -1731,7 +1725,6 @@ static Vector2 GetTrueSlideSlope(const ItemInfo& item, const CollisionInfo& coll
 	float dist = std::max<float>(item.Animation.Velocity.z, coll.Setup.Radius);
 	for (int i = 0; i < PROBE_COUNT; i++)
 	{
-		// Next to wall, look along it, as player will slide that way.
 		short downhillAngle = GetDownhillAngle(slope);
 		auto slideAngle = GetTrueSlideAngle(item, coll, downhillAngle);
 		short aheadAngle = slideAngle.value_or(downhillAngle);
@@ -1741,19 +1734,19 @@ static Vector2 GetTrueSlideSlope(const ItemInfo& item, const CollisionInfo& coll
 		if (aheadPointColl.IsWall() || !aheadPointColl.IsSteepFloor())
 			break;
 
-		// Floor ahead is far above or below edge.
+		// Floor ahead is far above or below.
 		auto aheadSlope = GetFloorSlope(aheadPointColl);
 		int relFloorHeight = aheadPointColl.GetFloorHeight() - pointColl.GetFloorHeight();
 		if (relFloorHeight < -((aheadSlope.Length() * dist) + STEPUP_HEIGHT) || relFloorHeight > ((slope.Length() * dist) + STEPUP_HEIGHT))
 			break;
 
-		// Slope ahead does not lead back.
+		// Slope ahead doesn't lead back.
 		auto deltaSlope = slope - aheadSlope;
 		auto aheadDir = isNextToWall ? Vector2(phd_sin(aheadAngle), phd_cos(aheadAngle)) : deltaSlope;
 		if (slope.Dot(deltaSlope) <= TOLERANCE || aheadSlope.Dot(aheadDir) >= 0.0f)
 			break;
 
-		// Get gentlest crease between slope ahead and earlier slopes. Both slopes of crease drop equally along it.
+		// Get gentlest crease. NOTE: Both slopes drop equally along it.
 		auto creaseSlope = slope;
 		for (const auto& prevSlope : slopes)
 		{
@@ -1764,7 +1757,7 @@ static Vector2 GetTrueSlideSlope(const ItemInfo& item, const CollisionInfo& coll
 				creaseSlope = newSlope;
 		}
 
-		// Player is held if crease is level, if it leads into wall, or if one of slopes leads back from it.
+		// Player is held if crease is level, blocked, or runs into other slope.
 		short creaseAngle = GetDownhillAngle(creaseSlope);
 		auto creasePointColl = GetPointCollision(item, creaseAngle, OFFSET_RADIUS(coll.Setup.Radius), -coll.Setup.Height / 2);
 		bool isHeld = (creaseSlope.Length() < SLOPE_MIN ||
@@ -1775,11 +1768,11 @@ static Vector2 GetTrueSlideSlope(const ItemInfo& item, const CollisionInfo& coll
 		for (const auto& prevSlope : slopes)
 			isHeld |= (creaseSlope.Dot(creaseSlope - prevSlope) > TOLERANCE);
 
-		// Look farther away, as probes along slopes may miss way down behind corner.
+		// Look farther away for way down behind corner.
 		if (isHeld)
 			return GetTrueSlideEscapeDirection(item, coll, dist * 2, 0);
 
-		// Floor ahead is too high to step on; player slides along it like along wall. If that is impossible, crease is the only way.
+		// Floor ahead is high step; slide along it like wall.
 		if (relFloorHeight < -STEPUP_HEIGHT && slideAngle.has_value())
 			break;
 
@@ -1806,7 +1799,7 @@ static void SetLaraTrueSlideAnimation(ItemInfo* item, CollisionInfo* coll)
 	short downhillAngle = (slope == Vector2::Zero) ? item->Pose.Orientation.y : GetDownhillAngle(slope);
 	auto wallSlideAngle = GetTrueSlideAngle(*item, *coll, downhillAngle);
 
-	// Player is straight before wall or in corner. Go on only if floor gets clearly lower beside them.
+	// Walls hold player; go on only if floor beside is lower.
 	if (!wallSlideAngle.has_value())
 	{
 		float dist = std::max<float>(item->Animation.Velocity.z, coll->Setup.Radius) * 2;
@@ -1817,11 +1810,11 @@ static void SetLaraTrueSlideAnimation(ItemInfo* item, CollisionInfo* coll)
 
 	ShiftItem(item, coll);
 
-	// Update floor height at new position, as player snaps to it later.
+	// Update floor height after push for LaraSnapToHeight().
 	int floorHeight = GetPointCollision(*item, 0, 0, -coll->Setup.Height / 2).GetFloorHeight();
 	coll->Middle.Floor = (floorHeight != NO_HEIGHT) ? (floorHeight - item->Pose.Position.y) : NO_HEIGHT;
 
-	// Something in front pushed player back; look again from there.
+	// Look again from where collision pushed player back.
 	if (coll->CollisionType == CollisionType::Front && slope != Vector2::Zero && wallSlideAngle.has_value())
 	{
 		slope = GetTrueSlideSlope(*item, *coll);
@@ -1833,13 +1826,13 @@ static void SetLaraTrueSlideAnimation(ItemInfo* item, CollisionInfo* coll)
 			downhillAngle = newDownhillAngle;
 			wallSlideAngle = newWallSlideAngle;
 
-			// Probes find no wall, so edge of player's collision box is caught on outer corner of one. Slide along that wall until it is passed.
+			// Collision box is caught on outer corner; slide past it.
 			short wallAngle = GetQuadrant(coll->Setup.ForwardAngle) * ANGLE(90.0f);
 			short deltaAngle = Geometry::GetShortestAngle(wallAngle, downhillAngle);
 			if (wallSlideAngle == downhillAngle && abs(deltaAngle) >= TRUE_SLIDE_WALL_HOLD_ANGLE && abs(deltaAngle) < ANGLE(90.0f))
 				wallSlideAngle = wallAngle + ((deltaAngle > 0) ? ANGLE(90.0f) : ANGLE(-90.0f));
 		}
-		// Player was pushed back to same place, from where two walls hold them; stay there.
+		// Pushed back to same place between two walls; stay there.
 		else if (slope != Vector2::Zero && !newWallSlideAngle.has_value() &&
 			item->Pose.Position.x == coll->Setup.PrevPosition.x && item->Pose.Position.z == coll->Setup.PrevPosition.z &&
 			GetTrueSlideAngle(*item, *coll, *wallSlideAngle) != wallSlideAngle)
@@ -1850,7 +1843,6 @@ static void SetLaraTrueSlideAnimation(ItemInfo* item, CollisionInfo* coll)
 
 	short slideAngle = wallSlideAngle.value_or(downhillAngle);
 
-	// Player is held by slopes or walls.
 	bool isAtBottom = (slope == Vector2::Zero || !wallSlideAngle.has_value());
 	if (isAtBottom && isSliding)
 	{
@@ -1858,26 +1850,26 @@ static void SetLaraTrueSlideAnimation(ItemInfo* item, CollisionInfo* coll)
 		auto prevPointColl = GetPointCollision(Vector3i(prevPos.x, prevPos.y - (coll->Setup.Height / 2), prevPos.z), item->Location.RoomNumber);
 		int prevFloorHeight = prevPointColl.GetFloorHeight();
 
-		// Go on in same direction while player gets lower or if floor at last position is gone.
-		// NOTE: Not toward higher floor, as collision would push player back again and again.
+		// Go on if floor gets lower or previous floor is gone.
+		// NOTE: Collision would keep pushing player back from higher floor.
 		bool isLower = (floorHeight > prevFloorHeight && coll->Front.Floor > -CLICK(0.5f));
 		bool isPrevFloorGone = ((prevFloorHeight - prevPos.y) > STEPUP_HEIGHT);
 		if (isLower || isPrevFloorGone)
 			return;
 
-		// Stay at lowest point. NOTE: Collision type must be reset, or LaraDeflectEdge() keeps turning player.
+		// Stay in place without deflection in LaraDeflectEdge().
 		item->Pose.Position = prevPos;
 		coll->Middle.Floor = prevFloorHeight - prevPos.y;
 		coll->CollisionType = CollisionType::None;
 		return;
 	}
 
-	// Player keeps sliding forward or backward for a bit longer if direction swings past 90 degrees.
+	// Swap forward and backward slide only well past 90 degrees.
 	int deltaAngle = abs(Geometry::GetShortestAngle(item->Pose.Orientation.y, slideAngle));
 	if (isSliding)
 		deltaAngle += isSlidingForward ? -TOLERANCE_ANGLE : TOLERANCE_ANGLE;
 
-	// Don't swap animation while previous swap still blends, as player may bounce between two slopes.
+	// Don't swap while previous swap still blends.
 	bool isBack = (deltaAngle > FORWARD_ANGLE);
 	if (isSliding && isBack != isSlidingBack && item->Animation.Blend.IsEnabled())
 	{
@@ -1885,13 +1877,13 @@ static void SetLaraTrueSlideAnimation(ItemInfo* item, CollisionInfo* coll)
 		return;
 	}
 
-	// Align with slope at once when slide starts, turn smoothly during slide.
+	// Align at once on slide start, turn smoothly later.
 	short backAngle = isBack ? ANGLE(180.0f) : 0;
 	auto orient = item->Pose.Orientation;
 	orient.y = slideAngle + backAngle;
 	item->Pose.Orientation.Lerp(orient, isSliding ? TURN_ALPHA : 1.0f);
 
-	// Next to wall, movement can't wait for the turn.
+	// NOTE: Movement along wall can't wait for turn.
 	player.Control.MoveAngle = (slideAngle != downhillAngle) ? slideAngle : (item->Pose.Orientation.y + backAngle);
 
 	if (isSliding && isBack == isSlidingBack)

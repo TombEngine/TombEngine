@@ -108,7 +108,7 @@ void lara_col_slide_forward(ItemInfo* item, CollisionInfo* coll)
 		return;
 	}
 
-	// Player is in wall; let collision push them back instead of starting to fall.
+	// Let collision push player out of wall instead of falling.
 	bool isInWall = (g_GameFlow->GetSettings()->Animations.TrueSlideDirections && coll->Middle.Floor == NO_HEIGHT);
 
 	if (!isInWall && CanFall(*item, *coll) && !TestEnvironment(ENV_FLAG_SWAMP, item))
@@ -214,7 +214,7 @@ void lara_col_slide_back(ItemInfo* item, CollisionInfo* coll)
 		return;
 	}
 
-	// Player is in wall; let collision push them back instead of starting to fall.
+	// Let collision push player out of wall instead of falling.
 	bool isInWall = (g_GameFlow->GetSettings()->Animations.TrueSlideDirections && coll->Middle.Floor == NO_HEIGHT);
 
 	if (!isInWall && CanFall(*item, *coll) && !TestEnvironment(ENV_FLAG_SWAMP, item))

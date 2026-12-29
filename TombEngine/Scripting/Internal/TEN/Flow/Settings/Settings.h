@@ -26,7 +26,7 @@ namespace TEN::Scripting
 		bool OverhangClimb	= false; // Overhang functionality.
 		bool BackJumpTurn	= false; // Allow turning while jumping back.
 		bool LedgeJumps		= false; // Jump up or back from a ledge.
-		bool TrueSlideDirections = false; // Slide exactly the way a slope tilts.
+		bool TrueSlideDirections = false; // Slide in true slope direction.
 
 		static void Register(sol::table& parent);
 	};
