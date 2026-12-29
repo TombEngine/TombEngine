@@ -1573,6 +1573,14 @@ static Vector3i GetMirroredDiagonalStepPosition(PointCollisionData& pointColl)
 		pos.z - localZ + std::clamp(mirroredZ, 0, WALL_MASK));
 }
 
+// Returns drop of floor per unit along X and Z axes.
+
+static Vector2 GetFloorSlope(PointCollisionData& pointColl)
+{
+	auto normal = pointColl.GetFloorNormal();
+	return Vector2(normal.x / -normal.y, normal.z / -normal.y);
+}
+
 static bool TestTrueSlideWall(const ItemInfo& item, const CollisionInfo& coll, short wallAngle)
 {
 	bool isDiagonal = ((wallAngle % ANGLE(90.0f)) != 0);
@@ -1580,8 +1588,18 @@ static bool TestTrueSlideWall(const ItemInfo& item, const CollisionInfo& coll, s
 
 	auto isBlocked = [&](PointCollisionData& pointColl)
 	{
-		return (pointColl.IsWall() ||
-				(pointColl.GetFloorHeight() - item.Pose.Position.y) < -STEPUP_HEIGHT ||
+		if (pointColl.IsWall())
+			return true;
+
+		// Top of diagonal step may fall with slope, so judge its height nearer, where player's collision box touches it.
+		float drop = 0.0f;
+		if (isDiagonal)
+		{
+			auto wallDir = Vector2(phd_sin(wallAngle), phd_cos(wallAngle));
+			drop = std::max(0.0f, GetFloorSlope(pointColl).Dot(wallDir) * ((dist * 1.25f) - coll.Setup.Radius));
+		}
+
+		return ((pointColl.GetFloorHeight() - drop - item.Pose.Position.y) < -STEPUP_HEIGHT ||
 				pointColl.GetCeilingHeight() > (item.Pose.Position.y - coll.Setup.Height));
 	};
 
@@ -1642,14 +1660,6 @@ static std::optional<short> GetTrueSlideAngle(const ItemInfo& item, const Collis
 	}
 
 	return slideAngle;
-}
-
-// Returns drop of floor per unit along X and Z axes.
-
-static Vector2 GetFloorSlope(PointCollisionData& pointColl)
-{
-	auto normal = pointColl.GetFloorNormal();
-	return Vector2(normal.x / -normal.y, normal.z / -normal.y);
 }
 
 static short GetDownhillAngle(const Vector2& slope)
@@ -1811,17 +1821,17 @@ static void SetLaraTrueSlideAnimation(ItemInfo* item, CollisionInfo* coll)
 	{
 		slope = GetTrueSlideSlope(*item, *coll);
 		short newDownhillAngle = GetDownhillAngle(slope);
+		auto newWallSlideAngle = GetTrueSlideAngle(*item, *coll, newDownhillAngle);
 
-		// Probes find no wall, so edge of player's collision box is caught on outer corner of one. Slide along that wall until it is passed.
-		if (slope != Vector2::Zero && wallSlideAngle == downhillAngle &&
-			GetTrueSlideAngle(*item, *coll, newDownhillAngle) == newDownhillAngle)
+		if (slope != Vector2::Zero && wallSlideAngle == downhillAngle && newWallSlideAngle.has_value())
 		{
 			downhillAngle = newDownhillAngle;
-			wallSlideAngle = newDownhillAngle;
+			wallSlideAngle = newWallSlideAngle;
 
+			// Probes find no wall, so edge of player's collision box is caught on outer corner of one. Slide along that wall until it is passed.
 			short wallAngle = GetQuadrant(coll->Setup.ForwardAngle) * ANGLE(90.0f);
 			short deltaAngle = Geometry::GetShortestAngle(wallAngle, downhillAngle);
-			if (abs(deltaAngle) >= TRUE_SLIDE_WALL_HOLD_ANGLE && abs(deltaAngle) < ANGLE(90.0f))
+			if (wallSlideAngle == downhillAngle && abs(deltaAngle) >= TRUE_SLIDE_WALL_HOLD_ANGLE && abs(deltaAngle) < ANGLE(90.0f))
 				wallSlideAngle = wallAngle + ((deltaAngle > 0) ? ANGLE(90.0f) : ANGLE(-90.0f));
 		}
 	}

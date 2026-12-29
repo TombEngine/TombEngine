@@ -108,7 +108,10 @@ void lara_col_slide_forward(ItemInfo* item, CollisionInfo* coll)
 		return;
 	}
 
-	if (CanFall(*item, *coll) && !TestEnvironment(ENV_FLAG_SWAMP, item))
+	// Player is in wall; let collision push them back instead of starting to fall.
+	bool isInWall = (g_GameFlow->GetSettings()->Animations.TrueSlideDirections && coll->Middle.Floor == NO_HEIGHT);
+
+	if (!isInWall && CanFall(*item, *coll) && !TestEnvironment(ENV_FLAG_SWAMP, item))
 	{
 		SetLaraFallAnimation(item);
 		StopSoundEffect(SFX_TR4_LARA_SLIPPING);
@@ -211,7 +214,10 @@ void lara_col_slide_back(ItemInfo* item, CollisionInfo* coll)
 		return;
 	}
 
-	if (CanFall(*item, *coll) && !TestEnvironment(ENV_FLAG_SWAMP, item))
+	// Player is in wall; let collision push them back instead of starting to fall.
+	bool isInWall = (g_GameFlow->GetSettings()->Animations.TrueSlideDirections && coll->Middle.Floor == NO_HEIGHT);
+
+	if (!isInWall && CanFall(*item, *coll) && !TestEnvironment(ENV_FLAG_SWAMP, item))
 	{
 		SetLaraFallBackAnimation(item);
 		StopSoundEffect(SFX_TR4_LARA_SLIPPING);
