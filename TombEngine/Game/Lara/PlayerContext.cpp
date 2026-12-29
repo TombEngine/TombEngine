@@ -421,7 +421,7 @@ namespace TEN::Entities::Player
 	{
 		auto mode = g_GameFlow->GetSettings()->Animations.FinishClimbAnimation;
 
-		// 1) Test setting.
+		// 1) Test if setting is enabled.
 		if (mode == ClimbFinishMode::Never)
 			return false;
 
@@ -432,7 +432,7 @@ namespace TEN::Entities::Player
 			return false;
 		}
 
-		// 3) Test for climb which is always finished in classic mode.
+		// 3) In classic mode, always finish climb unless it was 2 steps high.
 		if (mode == ClimbFinishMode::Classic && item.Animation.AnimNumber == LA_VAULT_TO_STAND_3_STEPS_END)
 			return true;
 

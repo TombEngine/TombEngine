@@ -427,7 +427,7 @@ void lara_as_idle(ItemInfo* item, CollisionInfo* coll)
 		return;
 	}
 
-	// Finish climb.
+	// Finish climb before any other action.
 	if (CanFinishClimbAnimation(*item, *coll))
 	{
 		ResetPlayerTurnRateY(*item);
