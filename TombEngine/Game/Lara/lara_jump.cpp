@@ -25,14 +25,16 @@ using namespace TEN::Input;
 // Control & Collision Functions
 // -----------------------------
 
-// Above a velocity of LARA_RADIUS, the player can pass the front probe within one frame and end up inside a wall
-// or too close to it to find the ledge. Step back along the move until the wall is properly in front again.
+// At a high velocity, the player can end up too close to a wall within one frame to find the ledge, and above LARA_RADIUS
+// also inside it. Step back along the move until the wall is properly in front again.
 static void StepBackFromWall(ItemInfo* item, CollisionInfo* coll)
 {
 	constexpr auto STEP_DIST = LARA_RADIUS / 2;
+	constexpr auto VEL_MIN	 = LARA_RADIUS * 0.8f;
 
+	// Some jumps take off at a high velocity while still on the ground.
 	const auto& vel = item->Animation.Velocity;
-	if (vel.z <= LARA_RADIUS)
+	if (!item->Animation.IsAirborne || vel.z <= VEL_MIN)
 		return;
 
 	// A ledge that was low enough to step onto before the fall of this frame is no wall.
