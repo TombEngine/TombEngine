@@ -2743,7 +2743,7 @@ namespace TEN::Renderer
 
 		ClearScene();
 
-		_graphicsDevice->ClearState();
+		ClearGraphicsState();
 		_graphicsDevice->Present();
 	}
 
@@ -3790,7 +3790,7 @@ namespace TEN::Renderer
 		InterpolateCamera(interpFactor);
 		RenderScene(_backBuffer.get(), _gameCamera);
 
-		_graphicsDevice->ClearState();
+		ClearGraphicsState();
 		_graphicsDevice->Present(); // 1 0
 	}
 

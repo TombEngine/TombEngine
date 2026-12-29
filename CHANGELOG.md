@@ -24,6 +24,7 @@ TombEngine releases are located in this repository (alongside with Tomb Editor):
 * Fixed the camera colliding with objects marked as invisible.
 * Fixed crashes related to carried pickups when loading a savegame of the same level.
 * Fixed display sprites not taking point filter into account in freeze modes.
+* Fixed display sprites with OPAQUE and ALPHA_TEST blend modes not visible in freeze modes.
 
 ### Lua API changes
 

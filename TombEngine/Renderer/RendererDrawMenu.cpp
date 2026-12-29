@@ -1566,7 +1566,7 @@ namespace TEN::Renderer
 
 		ClearScene();
 
-		_graphicsDevice->ClearState();
+		ClearGraphicsState();
 		_graphicsDevice->Present();
 	}
 
@@ -1603,7 +1603,7 @@ namespace TEN::Renderer
 				DrawLoadingBar(percentage);
 
 			_graphicsDevice->Present();
-			_graphicsDevice->ClearState();
+			ClearGraphicsState();
 
 			Synchronize();
 			UpdateFadeScreenAndCinematicBars();

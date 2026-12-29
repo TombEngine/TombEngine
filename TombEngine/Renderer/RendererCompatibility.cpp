@@ -27,10 +27,7 @@ namespace TEN::Renderer
 		TENLog("Preparing renderer...", LogLevel::Info);
 
 		_skinVertexBackups.clear();
-		_lastBlendMode = BlendMode::Unknown;
-		_lastCullMode = CullMode::Unknown;
-		_lastDepthState = DepthState::Unknown;
-		_lastMaterialIndex = NO_VALUE;
+		ClearGraphicsState();
 
 		_moveableObjects.resize(ID_NUMBER_OBJECTS);
 		_spriteSequences.resize(ID_NUMBER_OBJECTS);
