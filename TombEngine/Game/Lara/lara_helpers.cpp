@@ -1817,6 +1817,10 @@ static void SetLaraTrueSlideAnimation(ItemInfo* item, CollisionInfo* coll)
 
 	ShiftItem(item, coll);
 
+	// Update floor height at new position, as player snaps to it later.
+	int floorHeight = GetPointCollision(*item, 0, 0, -coll->Setup.Height / 2).GetFloorHeight();
+	coll->Middle.Floor = (floorHeight != NO_HEIGHT) ? (floorHeight - item->Pose.Position.y) : NO_HEIGHT;
+
 	// Something in front pushed player back; look again from there.
 	if (coll->CollisionType == CollisionType::Front && slope != Vector2::Zero && wallSlideAngle.has_value())
 	{
@@ -1851,20 +1855,20 @@ static void SetLaraTrueSlideAnimation(ItemInfo* item, CollisionInfo* coll)
 	if (isAtBottom && isSliding)
 	{
 		auto prevPos = coll->Setup.PrevPosition;
-		auto pointColl = GetPointCollision(*item, 0, 0, -coll->Setup.Height / 2);
 		auto prevPointColl = GetPointCollision(Vector3i(prevPos.x, prevPos.y - (coll->Setup.Height / 2), prevPos.z), item->Location.RoomNumber);
 		int prevFloorHeight = prevPointColl.GetFloorHeight();
 
 		// Go on in same direction while player gets lower or if floor at last position is gone.
 		// NOTE: Not toward higher floor, as collision would push player back again and again.
-		bool isLower = (pointColl.GetFloorHeight() > prevFloorHeight && coll->Front.Floor > -CLICK(0.5f));
+		bool isLower = (floorHeight > prevFloorHeight && coll->Front.Floor > -CLICK(0.5f));
 		bool isPrevFloorGone = ((prevFloorHeight - prevPos.y) > STEPUP_HEIGHT);
 		if (isLower || isPrevFloorGone)
 			return;
 
-		// Player is at lowest point between slopes and walls; stay there.
+		// Stay at lowest point. NOTE: Collision type must be reset, or LaraDeflectEdge() keeps turning player.
 		item->Pose.Position = prevPos;
-		GetCollisionInfo(coll, item);
+		coll->Middle.Floor = prevFloorHeight - prevPos.y;
+		coll->CollisionType = CollisionType::None;
 		return;
 	}
 
