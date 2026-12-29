@@ -113,7 +113,7 @@ namespace TEN::Scripting
 		"crawlspaceSwandive", &AnimSettings::CrawlspaceDive,
 
 		/// True slide directions.
-		// @tfield[opt=false] bool trueSlideDirections When enabled, player will slide exactly the way a slope tilts, and along the crease where two slopes meet. When disabled, player will only slide in four directions along the grid.
+		// @tfield[opt=false] bool trueSlideDirections When enabled, player will slide exactly the way a slope tilts, and along the crease where two slopes meet. They will slide along walls, and rest where a slope leads almost straight into one. When disabled, player will only slide in four directions along the grid.
 		"trueSlideDirections", &AnimSettings::TrueSlideDirections,
 
 		// Overhang climbing.
