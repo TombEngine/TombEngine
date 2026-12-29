@@ -25,19 +25,19 @@ using namespace TEN::Input;
 // Control & Collision Functions
 // -----------------------------
 
-// At a high velocity, the player can end up too close to a wall within one frame to find the ledge, and above LARA_RADIUS
-// also inside it. Step back along the move until the wall is properly in front again.
+// Fast player can end up inside wall or too close to it within single frame.
+// Step back until wall is properly in front again.
 static void StepBackFromWall(ItemInfo* item, CollisionInfo* coll)
 {
 	constexpr auto STEP_DIST = LARA_RADIUS / 2;
 	constexpr auto VEL_MIN	 = LARA_RADIUS * 0.8f;
 
-	// Some jumps take off at a high velocity while still on the ground.
+	// NOTE: Some jumps take off fast while still on ground.
 	const auto& vel = item->Animation.Velocity;
 	if (!item->Animation.IsAirborne || vel.z <= VEL_MIN)
 		return;
 
-	// A ledge that was low enough to step onto before the fall of this frame is no wall.
+	// Ledge low enough to step onto before fall is not a wall.
 	float upperFloorBound = -(STEPUP_HEIGHT + std::max(vel.y, 0.0f));
 
 	for (float dist = vel.z; dist > STEP_DIST; dist -= STEP_DIST)
