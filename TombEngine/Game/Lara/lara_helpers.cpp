@@ -1586,14 +1586,15 @@ static bool TestTrueSlideWall(const ItemInfo& item, const CollisionInfo& coll, s
 	bool isDiagonal = ((wallAngle % ANGLE(90.0f)) != 0);
 	float dist = OFFSET_RADIUS(coll.Setup.Radius);
 
-	auto isBlocked = [&](PointCollisionData& pointColl)
+	auto isBlocked = [&](PointCollisionData& pointColl, bool isNear = false)
 	{
 		if (pointColl.IsWall())
 			return true;
 
 		// Top of diagonal step may fall with slope, so judge its height nearer, where player's collision box touches it.
+		// NOTE: Not for near point, which is on floor beside step and not on top of it.
 		float drop = 0.0f;
-		if (isDiagonal)
+		if (isDiagonal && !isNear)
 		{
 			auto wallDir = Vector2(phd_sin(wallAngle), phd_cos(wallAngle));
 			drop = std::max(0.0f, GetFloorSlope(pointColl).Dot(wallDir) * ((dist * 1.25f) - coll.Setup.Radius));
@@ -1612,7 +1613,7 @@ static bool TestTrueSlideWall(const ItemInfo& item, const CollisionInfo& coll, s
 		// Probe is behind slanted side. If nearer half of sector is blocked, player faces its straight side, unless already in same sector.
 		auto nearPos = GetMirroredDiagonalStepPosition(pointColl);
 		auto nearPointColl = GetPointCollision(nearPos, pointColl.GetRoomNumber());
-		if (isBlocked(nearPointColl))
+		if (isBlocked(nearPointColl, true))
 		{
 			bool isSameSector = ((nearPos.x & ~WALL_MASK) == (item.Pose.Position.x & ~WALL_MASK) &&
 								 (nearPos.z & ~WALL_MASK) == (item.Pose.Position.z & ~WALL_MASK));
@@ -1833,6 +1834,13 @@ static void SetLaraTrueSlideAnimation(ItemInfo* item, CollisionInfo* coll)
 			short deltaAngle = Geometry::GetShortestAngle(wallAngle, downhillAngle);
 			if (wallSlideAngle == downhillAngle && abs(deltaAngle) >= TRUE_SLIDE_WALL_HOLD_ANGLE && abs(deltaAngle) < ANGLE(90.0f))
 				wallSlideAngle = wallAngle + ((deltaAngle > 0) ? ANGLE(90.0f) : ANGLE(-90.0f));
+		}
+		// Player was pushed back to same place, from where two walls hold them; stay there.
+		else if (slope != Vector2::Zero && !newWallSlideAngle.has_value() &&
+			item->Pose.Position.x == coll->Setup.PrevPosition.x && item->Pose.Position.z == coll->Setup.PrevPosition.z &&
+			GetTrueSlideAngle(*item, *coll, *wallSlideAngle) != wallSlideAngle)
+		{
+			wallSlideAngle = std::nullopt;
 		}
 	}
 
