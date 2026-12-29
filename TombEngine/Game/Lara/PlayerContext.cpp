@@ -417,10 +417,12 @@ namespace TEN::Entities::Player
 		return false;
 	}
 
-	bool CanFinishClimbBeforeSlide(const ItemInfo& item, const CollisionInfo& coll)
+	bool CanFinishClimbAnimation(const ItemInfo& item, const CollisionInfo& coll)
 	{
+		auto mode = g_GameFlow->GetSettings()->Animations.FinishClimbAnimation;
+
 		// 1) Test if setting is enabled.
-		if (!g_GameFlow->GetSettings()->Animations.FinishClimbBeforeSlide)
+		if (mode == ClimbFinishMode::Never)
 			return false;
 
 		// 2) Test if player is in last part of climb.
@@ -430,8 +432,8 @@ namespace TEN::Entities::Player
 			return false;
 		}
 
-		// 3) Test if player would slide.
-		return CanSlide(item, coll);
+		// 3) Test if player may take no action at all or would slide.
+		return (mode == ClimbFinishMode::Always || CanSlide(item, coll));
 	}
 
 	bool CanSteerOnSlide(const ItemInfo& item, const CollisionInfo& coll)

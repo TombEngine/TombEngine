@@ -368,6 +368,7 @@ static constexpr char ScriptReserved_WaterStatus[]			= "WaterStatus";
 static constexpr char ScriptReserved_GameStatus[]			= "GameStatus";
 static constexpr char ScriptReserved_FreezeMode[]			= "FreezeMode";
 static constexpr char ScriptReserved_PathfindingMode[]		= "PathfindingMode";
+static constexpr char ScriptReserved_ClimbFinishMode[]		= "ClimbFinishMode";
 
 // Functions
 static constexpr char ScriptReserved_IsNameInUse[]					= "IsNameInUse";
