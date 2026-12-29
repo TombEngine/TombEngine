@@ -1810,9 +1810,10 @@ static void SetLaraTrueSlideAnimation(ItemInfo* item, CollisionInfo* coll)
 
 	ShiftItem(item, coll);
 
-	// Update floor height after push for LaraSnapToHeight().
+	// Update floor height after push. NOTE: Higher drop must lead to fall, not snap.
 	int floorHeight = GetPointCollision(*item, 0, 0, -coll->Setup.Height / 2).GetFloorHeight();
-	coll->Middle.Floor = (floorHeight != NO_HEIGHT) ? (floorHeight - item->Pose.Position.y) : NO_HEIGHT;
+	int relFloorHeight = floorHeight - item->Pose.Position.y;
+	coll->Middle.Floor = (floorHeight != NO_HEIGHT && abs(relFloorHeight) <= STEPUP_HEIGHT) ? relFloorHeight : NO_HEIGHT;
 
 	// Look again from where collision pushed player back.
 	if (coll->CollisionType == CollisionType::Front && slope != Vector2::Zero && wallSlideAngle.has_value())
