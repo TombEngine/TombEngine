@@ -25,8 +25,8 @@ using namespace TEN::Input;
 // Control & Collision Functions
 // -----------------------------
 
-// Above a velocity of LARA_RADIUS, the player can pass the front probe within one frame and end up inside a wall
-// or too close to it to find the ledge. Step back along the move until the wall is properly in front again.
+// Fast player can pass front probe within single frame.
+// Step back until wall is properly in front again.
 static void StepBackFromWall(ItemInfo* item, CollisionInfo* coll)
 {
 	constexpr auto STEP_DIST = LARA_RADIUS / 2;
@@ -35,7 +35,7 @@ static void StepBackFromWall(ItemInfo* item, CollisionInfo* coll)
 	if (vel.z <= LARA_RADIUS)
 		return;
 
-	// A ledge that was low enough to step onto before the fall of this frame is no wall.
+	// Ledge low enough to step onto before fall is not a wall.
 	float upperFloorBound = -(STEPUP_HEIGHT + std::max(vel.y, 0.0f));
 
 	for (float dist = vel.z; dist > STEP_DIST; dist -= STEP_DIST)
