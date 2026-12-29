@@ -19,7 +19,8 @@ namespace TEN::Scripting
 		// @mem BEFORE_SLIDING
 		{ "BEFORE_SLIDING", ClimbFinishMode::BeforeSliding },
 
-		/// The player always straightens up first, on any floor.
+		/// The player always straightens up first, on any floor, before they slide, walk, run, jump or roll.
+		// They can still take a pole, zip line, ladder object or vehicle within reach before that.
 		// @mem ALWAYS
 		{ "ALWAYS", ClimbFinishMode::Always }
 	};
