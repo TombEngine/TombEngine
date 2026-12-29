@@ -1201,8 +1201,8 @@ JumpDirection GetPlayerJumpDirection(const ItemInfo& item, const CollisionInfo& 
 
 static short GetLegacySlideHeadingAngle(const Vector3& floorNormal)
 {
-	// NOTE: Player slides down the steeper axis. If both axes are equally steep, X axis is used, same as in original engines.
-	// Exact normal is used instead of a tilt, because rounded tilts can make different slopes look the same.
+	// NOTE: Player slides down steeper axis. If both are equally steep, X axis is used, as in original engines.
+	// Tilt is not used, because it is rounded and can be same for different slopes.
 	if (floorNormal.x != 0.0f && abs(floorNormal.x) >= (abs(floorNormal.z) - EPSILON))
 		return ((floorNormal.x > 0.0f) ? ANGLE(90.0f) : ANGLE(-90.0f));
 
