@@ -27,6 +27,8 @@ namespace TEN::Scripting
 		bool BackJumpTurn	= false; // Allow turning while jumping back.
 		bool LedgeJumps		= false; // Jump up or back from a ledge.
 
+		bool FinishClimbBeforeSlide = false; // Finish climbing up before sliding down slope.
+
 		static void Register(sol::table& parent);
 	};
 

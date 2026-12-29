@@ -427,6 +427,14 @@ void lara_as_idle(ItemInfo* item, CollisionInfo* coll)
 		return;
 	}
 
+	// Other actions would interrupt climb and start slide.
+	if (CanFinishClimbBeforeSlide(*item, *coll))
+	{
+		ResetPlayerTurnRateY(*item);
+		item->Animation.TargetState = LS_IDLE;
+		return;
+	}
+
 	// HACK: Interaction alignment.
 	if (player.Control.IsMoving)
 	{
@@ -650,6 +658,12 @@ void lara_col_idle(ItemInfo* item, CollisionInfo* coll)
 	if (CanFall(*item, *coll))
 	{
 		SetLaraFallAnimation(item);
+		return;
+	}
+
+	if (CanFinishClimbBeforeSlide(*item, *coll))
+	{
+		EasePlayerElevation(item, coll->Middle.Floor);
 		return;
 	}
 

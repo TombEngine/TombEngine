@@ -417,6 +417,23 @@ namespace TEN::Entities::Player
 		return false;
 	}
 
+	bool CanFinishClimbBeforeSlide(const ItemInfo& item, const CollisionInfo& coll)
+	{
+		// 1) Test if setting is enabled.
+		if (!g_GameFlow->GetSettings()->Animations.FinishClimbBeforeSlide)
+			return false;
+
+		// 2) Test if player is in last part of climb.
+		if (item.Animation.AnimNumber != LA_VAULT_TO_STAND_2_STEPS_END &&
+			item.Animation.AnimNumber != LA_VAULT_TO_STAND_3_STEPS_END)
+		{
+			return false;
+		}
+
+		// 3) Test if player would slide.
+		return CanSlide(item, coll);
+	}
+
 	bool CanSteerOnSlide(const ItemInfo& item, const CollisionInfo& coll)
 	{
 		return g_GameFlow->GetSettings()->Animations.SlideExtended;
