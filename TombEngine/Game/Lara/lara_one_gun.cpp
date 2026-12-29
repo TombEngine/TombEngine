@@ -907,10 +907,9 @@ void GrenadeControl(short itemNumber)
 		grenadeItem.Pose.Orientation.y = sYOrient;
 	}
 
-    // Keep the firing jeep as the emitter so a grenade does not hit it on launch.
+    // Flag 4 stores the emitter index plus one. Zero retains the default player emitter.
     int source = grenadeItem.ItemFlags[4] - 1;
-    bool fromJeep = source >= 0 && source < g_Level.Items.size() && g_Level.Items[source].ObjectNumber == ID_ENEMY_JEEP;
-    auto& emitter = fromJeep ? g_Level.Items[source] : *LaraItem;
+    auto& emitter = (source >= 0 && source < g_Level.Items.size()) ? g_Level.Items[source] : *LaraItem;
     int damage = Weapons[(int)LaraWeaponType::GrenadeLauncher].Damage;
     HandleProjectile(grenadeItem, emitter, prevPos, (ProjectileType)grenadeItem.ItemFlags[0], damage);
 }
@@ -1381,7 +1380,7 @@ void DoExplosiveDamage(ItemInfo& emitter, ItemInfo& target, ItemInfo& projectile
 
 	if (&target != &emitter && !target.IsLara() && target.HitPoints > 0)
 	{
-        if (emitter.ObjectNumber == ID_ENEMY_JEEP || emitter.ItemFlags[2])
+		if (emitter.ItemFlags[2])
 			return;
 
 		target.HitStatus = true;

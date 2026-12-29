@@ -30,10 +30,10 @@ namespace TEN::Entities::TR4
         JEEP_DROP, JEEP_JUMP, JEEP_CUSTOM_DROP, JEEP_CUSTOM_JUMP
     };
 
-    // TR4 uses the first four flags for speed, jump pitch, grenade timer and location.
+    // DoExplosiveDamage reads emitter flag 2 to suppress damage to other enemies.
     enum JeepFlag
     {
-        SPEED, JUMP_PITCH, GRENADE_TIMER, LOCATION, LAST_ACTION, WAIT_RADIUS
+        SPEED, JUMP_PITCH, NO_FRIENDLY_FIRE, LOCATION, LAST_ACTION, WAIT_RADIUS, GRENADE_TIMER
     };
 
     static void SetJeepLights(ItemInfo& item, bool braking)
@@ -421,6 +421,7 @@ namespace TEN::Entities::TR4
         InitializeCreature(itemNumber);
 
         SetAnimation(item, 14);
+        item.ItemFlags[NO_FRIENDLY_FIRE] = 1;
         item.ItemFlags[LAST_ACTION] = NO_VALUE;
         item.MeshBits.Clear(14);
         item.MeshBits.Clear(17);
