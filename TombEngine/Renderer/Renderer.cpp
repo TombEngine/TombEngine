@@ -42,6 +42,10 @@ namespace TEN::Renderer
 		_dynamicLightList = 0;
 		for (auto& dynamicLightList : _dynamicLights)
 			dynamicLightList.resize(0);
+		_frozenLightCount = NO_VALUE;
+
+		// A scene dumped at the end of the level may have recorded HUD objects and sprites of the level being freed.
+		ClearUiFrame();
 
 		for (auto& mesh : _meshes)
 			delete mesh;
@@ -67,6 +71,7 @@ namespace TEN::Renderer
 		_videoSprite.UV[3] = Vector2(0.0f, 1.0f);
 	}
 
+	// The video sprite counts as active while it has a size.
 	void Renderer::ClearVideoSprite()
 	{
 		_videoSprite = {};
@@ -77,6 +82,7 @@ namespace TEN::Renderer
 		return (_videoSprite.Width > 0);
 	}
 
+	// Debug key action: shaders compile on a worker thread and replace the pipelines at the start of a later frame.
 	void Renderer::ReloadShaders()
 	{
 		Backend::g_SceneRenderer.ReloadShaders();
@@ -104,6 +110,7 @@ namespace TEN::Renderer
 		return elapsedTicks;
 	}
 
+	// Loading progress callback: value is a percentage, shown on the loading bar of the loading screen.
 	void Renderer::UpdateProgress(float value)
 	{
 		RenderLoadingScreen(value);

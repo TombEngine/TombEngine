@@ -29,7 +29,7 @@ TEN_PS_RAW_BUFFER(uint2, LightClusters, 12);
 #include "./LightClusters.hlsli"
 
 // Room vertex layout: baked vertex color, packed effects and animation data (decoded in Common.hlsli), smooth normal,
-// // tangent and flat face normal.
+// tangent and flat face normal.
 struct VertexInput
 {
     TEN_LOCATION(0) float3 Position      : TEXCOORD0;
@@ -58,21 +58,37 @@ struct PixelInput
     float4 FogBulbs                 : TEXCOORD9;
 };
 
+// Depth of a point below the camera relative to the water effect depth, from 0 at the camera height to 1 at that depth.
+float GetWaterEffectDepthFactor(float3 position)
+{
+    float depth = max(0.0f, position.y - CameraPosition.y);
+    return saturate(depth / max(WaterEffectDepth, 1.0f));
+}
+
 // Applies vertex effects, the refraction wobble of water rooms and animated textures; fog is evaluated per vertex.
 PixelInput VS(VertexInput input)
 {
     // The weight bit keeps portal vertices still and enables refraction.
     float weight = DecodeWeight(input.Effects);
     float wibble = Wibble(input.Effects, DecodeHash(input.AnimationData), InterpolatedFrame);
-    float3 position = Move(input.Position, (weight > 0.0f) ? input.Effects : 0, wibble);
+
+    // Vertex movement of water rooms is scaled by the water effect strength and fades in below the camera.
+    float moveStrength = 1.0f;
+    if (IsWaterRoom)
+        moveStrength = (WaterEffectStrength > 0.0f) ? GetWaterEffectDepthFactor(input.Position) * WaterEffectStrength : 0.0f;
+
+    float3 position = Move(input.Position, (weight > 0.0f) ? input.Effects : 0, wibble * moveStrength);
 
     float4 clipPosition = mul(float4(position, 1.0f), ViewProjection);
-    // Water refraction: rooms on the other side of the water surface wobble in clip space, more with distance.
-    if (CameraUnderwater != IsWaterRoom)
+    // Water refraction: rooms on the other side of the water surface wobble in clip space, more with distance. Seen
+    // from above, the wobble fades in below the camera over the water effect depth.
+    if (CameraUnderwater != IsWaterRoom && WaterEffectStrength > 0.0f)
     {
+        float depthAttenuation = CameraUnderwater ? 1.0f : smoothstep(0.0f, 1.0f, GetWaterEffectDepthFactor(position));
+        float attenuation = depthAttenuation * WaterEffectStrength * weight;
         float factor = (InterpolatedFrame + (position.x + position.z) * 0.2f) * 3.14159265359f / 20.0f;
-        clipPosition.x += sin(factor) * (clipPosition.z / 1024.0f) * 3.0f * weight;
-        clipPosition.y += cos(factor) * (clipPosition.z / 1024.0f) * 3.0f * weight;
+        clipPosition.x += sin(factor) * (clipPosition.z / 1024.0f) * 3.0f * attenuation;
+        clipPosition.y += cos(factor) * (clipPosition.z / 1024.0f) * 3.0f * attenuation;
     }
 
     PixelInput output;

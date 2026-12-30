@@ -33,6 +33,13 @@ namespace TEN::Renderer::RHI::OpenGL
     constexpr auto UNIFORM_RING_SEGMENT_SIZE  = 4 * 1024 * 1024;
     constexpr auto UNIFORM_RING_SEGMENT_COUNT = 4;
 
+    // Texture units of the vertex and pixel stages, whose bindings the state cache tracks.
+    constexpr auto TEXTURE_UNIT_COUNT = MAX_SAMPLER_SLOTS * 2;
+
+    // Incremented whenever a buffer, texture or sampler is deleted. GL reuses object names, so a binding cached by name is
+    // only trusted while no object was deleted since it was recorded.
+    static unsigned int g_ObjectDeleteGeneration = 0;
+
     // Fence waits are repeated after each timeout, so the value only sets how often a stall is logged.
     constexpr auto FENCE_WAIT_TIMEOUT         = 1000000000ULL; // Nanoseconds.
 
@@ -399,7 +406,10 @@ namespace TEN::Renderer::RHI::OpenGL
         ~GLBuffer() override
         {
             if (Id != 0 && Context->MakeCurrent())
+            {
                 g_GL.DeleteBuffers(1, &Id);
+                g_ObjectDeleteGeneration++;
+            }
         }
 
         int          GetSize() const override { return Size; }
@@ -423,6 +433,7 @@ namespace TEN::Renderer::RHI::OpenGL
 
             Context->ReleaseFramebuffers(Id);
             g_GL.DeleteTextures(1, &Id);
+            g_ObjectDeleteGeneration++;
         }
 
         const TextureDesc& GetDesc() const override { return Desc; }
@@ -437,7 +448,10 @@ namespace TEN::Renderer::RHI::OpenGL
         ~GLSampler() override
         {
             if (Id != 0 && Context->MakeCurrent())
+            {
                 g_GL.DeleteSamplers(1, &Id);
+                g_ObjectDeleteGeneration++;
+            }
         }
     };
 
@@ -503,6 +517,13 @@ namespace TEN::Renderer::RHI::OpenGL
         PrimitiveType              Primitive       = PrimitiveType::TriangleList;
         GLRenderState              State           = {};
         int                        VertexStrides[MAX_VERTEX_BUFFERS] = {};
+
+        // Buffers last attached to the vertex array, so binding the pipeline again skips unchanged attachments. Valid while
+        // AppliedGeneration matches g_ObjectDeleteGeneration.
+        GLuint                     AppliedVertexBuffers[MAX_VERTEX_BUFFERS]       = {};
+        GLintptr                   AppliedVertexBufferOffsets[MAX_VERTEX_BUFFERS] = {};
+        GLuint                     AppliedIndexBuffer                             = 0;
+        unsigned int               AppliedGeneration                              = UINT_MAX;
 
         // Storage buffers follow sampled and storage textures in the binding range of each stage.
         int VertexStorageBufferBase = 0;
@@ -853,7 +874,43 @@ namespace TEN::Renderer::RHI::OpenGL
         bool          IsStateValid = false;
         GLenum        ClipOrigin   = GL_UPPER_LEFT;
         bool          IsSrgbWrite  = true;
+
+        // Texture and sampler bound to each unit, valid while BindingGeneration matches g_ObjectDeleteGeneration.
+        GLuint        Textures[TEXTURE_UNIT_COUNT] = {};
+        GLuint        Samplers[TEXTURE_UNIT_COUNT] = {};
+        unsigned int  BindingGeneration            = UINT_MAX;
     };
+
+    // Binds the texture and sampler of each unit where they differ from the cached bindings. Texture pages bind nine
+    // units per group, most of which stay the same for the whole pass.
+    static void BindTextureUnits(GLStateCache& cache, int firstUnit, const TextureSamplerBinding* bindings, int count)
+    {
+        if (cache.BindingGeneration != g_ObjectDeleteGeneration)
+        {
+            std::fill(std::begin(cache.Textures), std::end(cache.Textures), UINT_MAX);
+            std::fill(std::begin(cache.Samplers), std::end(cache.Samplers), UINT_MAX);
+            cache.BindingGeneration = g_ObjectDeleteGeneration;
+        }
+
+        for (int i = 0; i < count; i++)
+        {
+            int unit = firstUnit + i;
+            auto texture = GetId(bindings[i].Texture);
+            auto sampler = GetId(bindings[i].Sampler);
+
+            if (cache.Textures[unit] != texture)
+            {
+                g_GL.BindTextureUnit(unit, texture);
+                cache.Textures[unit] = texture;
+            }
+
+            if (cache.Samplers[unit] != sampler)
+            {
+                g_GL.BindSampler(unit, sampler);
+                cache.Samplers[unit] = sampler;
+            }
+        }
+    }
 
     // Render pass state is kept in the command buffer and reset at every BeginRenderPass. Binds apply to the
     // context immediately; vertex and index buffers are remembered because they live in the per-pipeline vertex array.
@@ -895,8 +952,15 @@ namespace TEN::Renderer::RHI::OpenGL
             g_GL.BindProgramPipeline(glPipeline->ProgramPipeline);
             g_GL.BindVertexArray(glPipeline->VertexArray);
             ApplyState(glPipeline->State);
+            if (glPipeline->AppliedGeneration != g_ObjectDeleteGeneration)
+            {
+                std::fill(std::begin(glPipeline->AppliedVertexBuffers), std::end(glPipeline->AppliedVertexBuffers), UINT_MAX);
+                glPipeline->AppliedIndexBuffer = UINT_MAX;
+                glPipeline->AppliedGeneration = g_ObjectDeleteGeneration;
+            }
+
             ApplyVertexBuffers(0, VertexBufferCount);
-            g_GL.VertexArrayElementBuffer(glPipeline->VertexArray, IndexBuffer);
+            ApplyIndexBuffer();
         }
 
         // Viewport and scissor are given with an upper left origin; the window framebuffer needs the Y flipped.
@@ -935,8 +999,7 @@ namespace TEN::Renderer::RHI::OpenGL
             IndexSizeBytes = (indexSize == IndexSize::Bits16) ? 2 : 4;
             Counters->IndexBufferBinds++;
 
-            if (Pipeline != nullptr)
-                g_GL.VertexArrayElementBuffer(Pipeline->VertexArray, IndexBuffer);
+            ApplyIndexBuffer();
         }
 
         // Vertex stage texture units start at zero; the pixel stage ones are offset by PIXEL_TEXTURE_UNIT_BASE.
@@ -979,13 +1042,9 @@ namespace TEN::Renderer::RHI::OpenGL
             Counters->AddDraw((Pipeline != nullptr) ? Pipeline->Primitive : PrimitiveType::TriangleList, indexCount, instanceCount, true);
         }
 
-        static void BindSamplers(int firstUnit, const TextureSamplerBinding* bindings, int count)
+        void BindSamplers(int firstUnit, const TextureSamplerBinding* bindings, int count)
         {
-            for (int i = 0; i < count; i++)
-            {
-                g_GL.BindTextureUnit(firstUnit + i, GetId(bindings[i].Texture));
-                g_GL.BindSampler(firstUnit + i, GetId(bindings[i].Sampler));
-            }
+            BindTextureUnits(*Cache, firstUnit, bindings, count);
         }
 
         void BindStorageBuffers(int firstBinding, IBuffer* const* buffers, int count)
@@ -1003,7 +1062,24 @@ namespace TEN::Renderer::RHI::OpenGL
                 return;
 
             for (int i = firstSlot; i < (firstSlot + count); i++)
+            {
+                // The stride is fixed per pipeline, so buffer and offset identify the attachment.
+                if (Pipeline->AppliedVertexBuffers[i] == VertexBuffers[i] && Pipeline->AppliedVertexBufferOffsets[i] == VertexBufferOffsets[i])
+                    continue;
+
                 g_GL.VertexArrayVertexBuffer(Pipeline->VertexArray, i, VertexBuffers[i], VertexBufferOffsets[i], Pipeline->VertexStrides[i]);
+                Pipeline->AppliedVertexBuffers[i] = VertexBuffers[i];
+                Pipeline->AppliedVertexBufferOffsets[i] = VertexBufferOffsets[i];
+            }
+        }
+
+        void ApplyIndexBuffer()
+        {
+            if (Pipeline == nullptr || Pipeline->AppliedIndexBuffer == IndexBuffer)
+                return;
+
+            g_GL.VertexArrayElementBuffer(Pipeline->VertexArray, IndexBuffer);
+            Pipeline->AppliedIndexBuffer = IndexBuffer;
         }
 
         // Sets the blend state of one draw buffer where it differs from the cache, or always when forced.
@@ -1217,6 +1293,7 @@ namespace TEN::Renderer::RHI::OpenGL
     public:
         GLComputePipeline* Pipeline = nullptr;
         CommandCounters*   Counters = nullptr;
+        GLStateCache*      Cache    = nullptr;
 
         void BindPipeline(IComputePipeline* pipeline) override
         {
@@ -1226,7 +1303,7 @@ namespace TEN::Renderer::RHI::OpenGL
 
         void BindSamplers(int firstSlot, const TextureSamplerBinding* bindings, int count) override
         {
-            GLRenderPass::BindSamplers(firstSlot, bindings, count);
+            BindTextureUnits(*Cache, firstSlot, bindings, count);
         }
 
         void BindStorageBuffers(int firstSlot, IBuffer* const* buffers, int count) override
@@ -1342,6 +1419,7 @@ namespace TEN::Renderer::RHI::OpenGL
                 g_GL.BindBufferBase(GL_SHADER_STORAGE_BUFFER, COMPUTE_RW_STORAGE_BASE + desc.NumRWTextures + i, GetId(desc.RWBuffers[i]));
 
             ComputePass.Counters = &Counters;
+            ComputePass.Cache = &Cache;
             ComputePass.Pipeline = nullptr;
             Counters.ComputePasses++;
             return &ComputePass;

@@ -67,6 +67,7 @@ namespace TEN::Renderer
 		AddUiLayer(Backend::OverlayLayerType::Bars, (int)_uiFrame.Bars.size() - 1);
 	}
 
+	// Loading bar drawn with the border and inner images loaded from files instead of sprite slots.
 	void Renderer::DrawLoadingBar(float percentage)
 	{
 		if (!g_GameFlow->GetSettings()->Hud.LoadingBar)
@@ -102,6 +103,7 @@ namespace TEN::Renderer
 		AddUiLayer(Backend::OverlayLayerType::ScreenOverlays, 0);
 	}
 
+	// Aspect fitted full screen image darkened by fade, as used by intro images.
 	void Renderer::DrawFullScreenImage(const RendererImage& image, float fade)
 	{
 		DrawFullScreenQuad(image, Vector3(fade), true);

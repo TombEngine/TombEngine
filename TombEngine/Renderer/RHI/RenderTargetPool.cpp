@@ -16,6 +16,7 @@ namespace TEN::Renderer::RHI
         _device = &device;
     }
 
+    // Destroys every pooled target, in use or not, so no acquired pointer may be used afterwards.
     void RenderTargetPool::Clear()
     {
         _entries.clear();

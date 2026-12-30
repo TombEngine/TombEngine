@@ -44,6 +44,7 @@
 #include "Renderer/Structures/RendererLine3D.h"
 #include "Renderer/Structures/RendererMesh.h"
 #include "Renderer/Structures/RendererObject.h"
+#include "Renderer/Structures/RendererPosedMesh.h"
 #include "Renderer/Structures/RendererRoom.h"
 #include "Renderer/Structures/RendererSprite.h"
 #include "Renderer/Structures/RendererStringToDraw.h"
@@ -143,6 +144,11 @@ namespace TEN::Renderer
 		// Dynamic lights are double buffered: this is the index of the list filled this frame, while the other list holds the
 		// previous frame, from which lights with the same hash take their previous position for interpolation.
 		int _dynamicLightList = 0;
+		// Number of lights of the last game frame kept during spectator freeze mode, or NO_VALUE outside of it.
+		int _frozenLightCount = NO_VALUE;
+
+		// Screen fade applied to the color of the HUD objects recorded by CollectHud.
+		float _uiObjectFade = 1.0f;
 		std::vector<RendererLight> _dynamicLights[2];
 		// Shadow casting light chosen by CollectLightsForCamera for this frame, or null; points into the room or dynamic lists.
 		RendererLight* _shadowLight;
@@ -150,6 +156,9 @@ namespace TEN::Renderer
 		// Debug primitives of the frame, cleared by PrepareScene.
 		std::vector<RendererLine3D>		_lines3DToDraw = {};
 		std::vector<RendererTriangle3D> _triangles3DToDraw = {};
+
+		// Rigid creature meshes posed by PreparePosedMeshes for this frame (TR3 bats).
+		std::vector<RendererPosedMesh>  _posedMeshesToDraw = {};
 
 		// Objects are indexed by object ID (statics by Statics.GetIndex of the static ID); an empty slot means the object is not loaded.
 		std::vector<std::optional<RendererObject>>			   _moveableObjects;
@@ -300,6 +309,7 @@ namespace TEN::Renderer
 		void AddUiObjectMesh(const RendererMesh* mesh, const Matrix& world, const Matrix* bones = nullptr, int boneCount = 0);
 		void AddUiSkinMesh(const RendererObject& moveableObject, const RendererMesh* skinMesh, const Matrix& world);
 		void PresentFrame();
+		void ClearUiFrame();
 		void PaceFrame();
 		void PrepareDynamicLight(RendererLight& light);
 		void PrepareLaserBarriers(RenderView& view);
@@ -375,6 +385,8 @@ namespace TEN::Renderer
 		void CollectSortedRatFaces(RenderView& view);
 		void CollectSortedScarabFaces(RenderView& view);
 		void CollectSortedLocustFaces(RenderView& view);
+		void CollectSortedPosedMeshFaces(RenderView& view);
+		void PreparePosedMeshes();
 		void DrawStatistics();
 		void DrawExamines();
 		void DrawFullScreenImage(const RendererImage& image, float fade);
@@ -555,7 +567,7 @@ namespace TEN::Renderer
 		void RenderScene(RenderView& view, SceneRenderMode renderMode = SceneRenderMode::Full);
 		void PrepareSceneSprites(RenderView& view);
 		void CollectHud(RenderView& view, SceneRenderMode renderMode);
-		void SubmitFrame(RenderView& view);
+		void SubmitFrame(RenderView& view, SceneRenderMode renderMode);
 		void PrepareScene();
 		void ClearScene();
 		void DrawDisplayPickup(const DisplayPickup& pickup);
@@ -599,6 +611,7 @@ namespace TEN::Renderer
 
 		// Level, animation, bone and 2D layer object helpers.
 		void FlipRooms(short roomNumber1, short roomNumber2);
+		void UpdateRoomCrossReferences(short roomNumber);
 		std::vector<BoundingSphere> GetSpheres(int itemNumber);
 		int GetSpheres(int itemNumber, BoundingSphere* spheres, int maxCount);
 		SkinningMode GetSkinningMode(const RendererObject& obj, int skinIndex);

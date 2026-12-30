@@ -350,6 +350,7 @@ namespace TEN::Renderer
 		ImGui::EndTable();
 	}
 
+	// Renderer statistics, split into overview, scene renderer, sky and frontend tabs.
 	void Renderer::DrawDebugRendererPage(const RenderView& view)
 	{
 		if (!ImGui::BeginTabBar("##RendererTabs"))
@@ -382,6 +383,7 @@ namespace TEN::Renderer
 		ImGui::EndTabBar();
 	}
 
+	// Player position and room, current room bounds and camera position.
 	void Renderer::DrawDebugDimensionPage(const RenderView& view)
 	{
 		const auto& playerItem = *LaraItem;
@@ -412,6 +414,7 @@ namespace TEN::Renderer
 		ImGui::EndTable();
 	}
 
+	// Player animation, motion, control state and health.
 	void Renderer::DrawDebugPlayerPage(const RenderView& view)
 	{
 		const auto& playerItem = *LaraItem;
@@ -442,6 +445,7 @@ namespace TEN::Renderer
 		ImGui::EndTable();
 	}
 
+	// Clicked, held and released user actions as bit strings, plus analog axes and cursor position.
 	void Renderer::DrawDebugInputPage(const RenderView& view)
 	{
 		int size = (int)ACTION_ID_GROUPS[(int)USER_ACTION_GROUP_IDS.back()].back();
@@ -480,6 +484,7 @@ namespace TEN::Renderer
 		ImGui::EndTable();
 	}
 
+	// Player collision result: contact type and front floor and ceiling heights.
 	void Renderer::DrawDebugCollisionPage(const RenderView& view)
 	{
 		if (!BeginStatTable("##Collision"))
@@ -501,11 +506,13 @@ namespace TEN::Renderer
 		ImGui::EndTable();
 	}
 
+	// Text-only pages: the actual output of these modes is drawn in the scene.
 	void Renderer::DrawDebugCollisionMeshPage(const RenderView& view)
 	{
 		ImGui::TextWrapped("Room collision meshes are drawn in the scene.");
 	}
 
+	// Room visibility from the camera room and the cost of the portal traversal.
 	void Renderer::DrawDebugPortalPage(const RenderView& view)
 	{
 		if (!BeginStatTable("##Portals"))
@@ -523,6 +530,7 @@ namespace TEN::Renderer
 		ImGui::EndTable();
 	}
 
+	// Player box and, for the enemy selected with TAB, its box, zone and mood.
 	void Renderer::DrawDebugPathfindingPage(const RenderView& view)
 	{
 		const auto& playerItem = *LaraItem;
@@ -570,6 +578,7 @@ namespace TEN::Renderer
 		ImGui::TextWrapped("The scene is drawn in wireframe.");
 	}
 
+	// Cloud, sun and moon, atmospheric sky and god ray tabs of the sky debug module.
 	void Renderer::DrawDebugSkyPage(const RenderView& view)
 	{
 		auto rendererState = TEN::Sky::SkyDebugRendererState{ &_stVolumetricCloud, &_stGodRay, _cloudState.FrameCounter, _cloudStateB.FrameCounter };
@@ -923,6 +932,7 @@ namespace TEN::Renderer
 		DrawDebugPagePanel(view);
 	}
 
+	// Toggled with F8; the panel is shown only in debug mode.
 	void Renderer::TogglePerformanceOverlay()
 	{
 		_isPerformanceOverlayVisible = !_isPerformanceOverlayVisible;

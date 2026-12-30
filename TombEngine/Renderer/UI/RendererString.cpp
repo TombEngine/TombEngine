@@ -28,6 +28,8 @@ namespace TEN::Renderer
 		AddString(string, pos, color, scale, FLAGS);
 	}
 
+	// Shorter forms of the full AddString below: the first uses the system text scale, as menus do; omitted areas
+	// disable wrapping and an omitted previous position disables interpolation.
 	void Renderer::AddString(int x, int y, const std::string& string, unsigned int color, int flags)
 	{
 		AddString(string, Vector2(x, y), Color(color), std::max(0.1f, g_GameFlow->GetSettings()->UI.SystemTextScale), flags);

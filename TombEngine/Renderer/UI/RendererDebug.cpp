@@ -105,6 +105,7 @@ namespace TEN::Renderer
 		_debugMessages.push_back(buffer);
 	}
 
+	// Printf style entry point; messages are dropped while the renderer is locked.
 	void Renderer::PrintDebugMessage(const char* msg, ...)
 	{
 		if (_isLocked)

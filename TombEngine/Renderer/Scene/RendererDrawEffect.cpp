@@ -370,6 +370,7 @@ namespace TEN::Renderer
 		}
 	}
 
+	// Firefly swarm members as fixed size billboards picked from their own sprite sequence.
 	void Renderer::PrepareFireflies(RenderView& view)
 	{
 		if (!Objects[ID_FIREFLY_EMITTER].loaded)
@@ -406,6 +407,7 @@ namespace TEN::Renderer
 		}
 	}
 
+	// Legacy smoke sparks as additive grey billboards, shade and size interpolated between frames.
 	void Renderer::PrepareSmokes(RenderView& view)
 	{
 		for (const auto& smoke : SmokeSparks)
@@ -775,6 +777,7 @@ namespace TEN::Renderer
 		}
 	}
 
+	// Underwater bubbles as additive billboards from the default sprite sequence.
 	void Renderer::PrepareBubbles(RenderView& view)
 	{
 		if (Bubbles.empty())
@@ -799,6 +802,7 @@ namespace TEN::Renderer
 		}
 	}
 
+	// Drips are billboards stretched along their interpolated velocity direction.
 	void Renderer::PrepareDrips(RenderView& view)
 	{
 		if (Drips.empty())
@@ -855,6 +859,7 @@ namespace TEN::Renderer
 		}
 	}
 
+	// Underwater blood clouds, using the level blood color, blend mode and size settings and fading with remaining life.
 	void Renderer::PrepareUnderwaterBloodParticles(RenderView& view)
 	{
 		if (UnderwaterBloodParticles.empty())
@@ -1066,6 +1071,7 @@ namespace TEN::Renderer
 		}
 	}
 
+	// Blood sparks as billboards, using the level blood color, blend mode and size settings scaled by spark shade.
 	void Renderer::PrepareBlood(RenderView& view)
 	{
 		auto bloodColor = (Vector4)g_GameFlow->GetSettings()->Effects.BloodColor;
@@ -1266,6 +1272,7 @@ namespace TEN::Renderer
 		}
 	}
 
+	// Smoke particles as alpha blended billboards from the smoke sprite sequence.
 	void Renderer::PrepareSmokeParticles(RenderView& view)
 	{
 		using TEN::Effects::Smoke::SmokeParticles;
@@ -1327,6 +1334,7 @@ namespace TEN::Renderer
 		}
 	}
 
+	// Explosion particles as additive tinted billboards from the explosion sprite sequence.
 	void Renderer::PrepareExplosionParticles(RenderView& view)
 	{
 		using TEN::Effects::Explosion::explosionParticles;
@@ -1353,6 +1361,7 @@ namespace TEN::Renderer
 		}
 	}
 
+	// Simple particles as untinted alpha blended billboards, half as tall as they are wide.
 	void Renderer::PrepareSimpleParticles(RenderView& view)
 	{
 		using namespace TEN::Effects;

@@ -58,14 +58,14 @@ namespace TEN::Renderer
 		_planes[3][3] = clip[15] - clip[13];
 		NormalizePlane(3);
 
-		// Back plane.
+		// Near plane, from w + z: with a [0, 1] depth range it is looser than the real near plane, so still conservative.
 		_planes[4][0] = clip[3] + clip[2];
 		_planes[4][1] = clip[7] + clip[6];
 		_planes[4][2] = clip[11] + clip[10];
 		_planes[4][3] = clip[15] + clip[14];
 		NormalizePlane(4);
 
-		// Front plane.
+		// Far plane.
 		_planes[5][0] = clip[3] - clip[2];
 		_planes[5][1] = clip[7] - clip[6];
 		_planes[5][2] = clip[11] - clip[10];
@@ -106,6 +106,7 @@ namespace TEN::Renderer
 		return true;
 	}
 
+	// Unit plane normals make the plane equation a signed distance, which the sphere test compares to the radius.
 	void Frustum::NormalizePlane(int side)
 	{
 		float magnitude = sqrt(_planes[side][0] * _planes[side][0] + _planes[side][1] * _planes[side][1] + _planes[side][2] * _planes[side][2]);

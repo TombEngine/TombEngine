@@ -25,6 +25,7 @@
 #include "Renderer/Structures/RendererItem.h"
 #include "Renderer/Structures/RendererMesh.h"
 #include "Renderer/Structures/RendererObject.h"
+#include "Renderer/Structures/RendererPosedMesh.h"
 #include "Renderer/Structures/RendererRoom.h"
 #include "Scripting/Include/Flow/ScriptInterfaceFlowHandler.h"
 
@@ -110,8 +111,10 @@ namespace TEN::Renderer::Backend
 
     // Mesh effects, gun shells, creature swarms and particle group meshes. Their sorted buckets are already in the
     // sorted list of the frontend.
-    void SceneRenderer::CollectEffectMeshes(const RenderView& view, float interpolationFactor)
+    void SceneRenderer::CollectEffectMeshes(const RenderView& view, const FrameEnvironment& environment)
     {
+        float interpolationFactor = environment.InterpolationFactor;
+
         // Invalidate the room light slices of the previous frame.
         for (int roomNumber : _roomLightSliceList)
             _roomLightSlices[roomNumber].first = NO_VALUE;
@@ -230,6 +233,13 @@ namespace TEN::Renderer::Backend
                     queueCreature(mesh, Matrix::Lerp(fish.PrevTransform, fish.Transform, interpolationFactor), fish.RoomNumber, lightMode);
                 }
             }
+        }
+
+        // Rigid creature meshes posed by the frontend (TR3 bats).
+        if (environment.PosedMeshes != nullptr)
+        {
+            for (const auto& posedMesh : *environment.PosedMeshes)
+                queueCreature(*posedMesh.Mesh, posedMesh.World, posedMesh.RoomNumber, posedMesh.Mesh->LightMode);
         }
 
         // Particle group meshes keep their own color.

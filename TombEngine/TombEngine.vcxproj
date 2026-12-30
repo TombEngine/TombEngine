@@ -725,6 +725,7 @@
     <ClInclude Include="Renderer\Structures\RendererLensFlare.h" />
     <ClInclude Include="Renderer\Structures\RendererLight.h" />
     <ClInclude Include="Renderer\Structures\RendererLine3D.h" />
+    <ClInclude Include="Renderer\Structures\RendererPosedMesh.h" />
     <ClInclude Include="Renderer\Structures\RendererMesh.h" />
     <ClInclude Include="Renderer\Structures\RendererObject.h" />
     <ClInclude Include="Renderer\Structures\RendererPolygon.h" />

@@ -6,6 +6,7 @@ namespace TEN::Renderer::RHI
     // Covers the offset rules of buffer to texture copies, including block compressed formats.
     constexpr auto UPLOAD_ALIGNMENT = 64;
 
+    // The initial capacity is also the floor that Trim shrinks back to.
     void UploadRing::Initialize(IDevice& device, int capacity)
     {
         _device = &device;
@@ -15,6 +16,7 @@ namespace TEN::Renderer::RHI
         _buffer = _device->CreateTransferBuffer(TransferBufferUsage::Upload, _capacity);
     }
 
+    // Pending copies are dropped without being recorded, so the device must not be using the ring anymore.
     void UploadRing::Release()
     {
         _bufferCopies.clear();
@@ -86,6 +88,7 @@ namespace TEN::Renderer::RHI
         _underusedPasses = 0;
     }
 
+    // Uploads copy data into the ring right away; the GPU copy is recorded at the next Flush.
     void UploadRing::UploadToBuffer(IBuffer* destination, int destinationOffset, const void* data, int size)
     {
         if (size <= 0)

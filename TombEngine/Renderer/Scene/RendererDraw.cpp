@@ -24,6 +24,7 @@
 #include "Game/Sky/SkyCloudSystem.h"
 #include "Game/Sky/SkySettings.h"
 #include "Objects/Generic/Object/rope.h"
+#include "Objects/TR3/Emitter/tr3_bats_emitter.h"
 #include "Objects/TR3/Entity/FishSwarm.h"
 #include "Objects/TR4/Entity/Locust.h"
 #include "Objects/TR4/Entity/tr4_beetle_swarm.h"
@@ -398,6 +399,96 @@ namespace TEN::Renderer
 				object.Room = &_rooms[locust.RoomNumber];
 
 				CollectSortedBucket(view, object, &transformMatrix, view.Camera.WorldPosition);
+			}
+		}
+	}
+
+	// Poses the TR3 bats of this frame. Each bat is a rigid moveable whose wings flap through the first animation of the
+	// object; every mesh follows one bone, so a bat becomes one posed mesh per bone, drawn by the scene renderer as an
+	// effect mesh. Bone poses of an animation frame are computed once and shared by all bats with the same phase.
+	void Renderer::PreparePosedMeshes()
+	{
+		using namespace TEN::Entities::TR3;
+
+		_posedMeshesToDraw.clear();
+
+		if (!Objects[ID_BATS_EMITTER_TR3].loaded || !_moveableObjects[ID_BATS_EMITTER_TR3].has_value())
+			return;
+
+		const auto& object = Objects[ID_BATS_EMITTER_TR3];
+		auto& rendererObject = *_moveableObjects[ID_BATS_EMITTER_TR3];
+		if (object.Animations.empty() || rendererObject.ObjectMeshes.empty())
+			return;
+
+		// The level may store fewer keyframes than the animation has frames.
+		const auto& anim = object.Animations[0];
+		int frameCount = std::min(anim.EndFrameNumber + 1, (int)anim.Frames.size());
+		if (frameCount <= 0)
+			return;
+
+		int boneCount = std::min((int)rendererObject.AnimationTransforms.size(), BONE_COUNT_MAX);
+		int meshCount = std::min((int)rendererObject.ObjectMeshes.size(), boneCount);
+
+		// Game time scaled by the wing speed; the fraction blends two animation frames at any frame rate.
+		float interpolationFactor = g_FrameClock.GetInterpolationFactor();
+		float scaledTime = ((float)GlobalCounter + interpolationFactor) * TR3_BAT_WING_SPEED;
+		int scaledFrame = (int)floorf(scaledTime);
+		float frameAlpha = scaledTime - (float)scaledFrame;
+
+		static auto frameBones = std::vector<std::array<Matrix, BONE_COUNT_MAX>>{};
+		static auto isFrameCached = std::vector<bool>{};
+		frameBones.resize(frameCount);
+		isFrameCached.assign(frameCount, false);
+
+		auto cacheFrame = [&](int frameNumber)
+		{
+			if (isFrameCached[frameNumber])
+				return;
+
+			UpdateAnimation(rendererObject, anim.Frames[frameNumber], UINT_MAX);
+			std::copy(rendererObject.AnimationTransforms.begin(), rendererObject.AnimationTransforms.begin() + boneCount, frameBones[frameNumber].begin());
+			isFrameCached[frameNumber] = true;
+		};
+
+		for (const auto& bat : Tr3Bats)
+		{
+			if (!bat.On || bat.RoomNumber == NO_VALUE || bat.RoomNumber >= (int)_rooms.size())
+				continue;
+
+			int frameNumber = ((scaledFrame + bat.FrameOffset) % frameCount + frameCount) % frameCount;
+			int nextFrameNumber = (frameNumber + 1) % frameCount;
+			cacheFrame(frameNumber);
+			cacheFrame(nextFrameNumber);
+
+			auto world = Matrix::Lerp(bat.PrevTransform, bat.Transform, interpolationFactor);
+			for (int i = 0; i < meshCount; i++)
+			{
+				auto bone = Matrix::Lerp(frameBones[frameNumber][i], frameBones[nextFrameNumber][i], frameAlpha);
+				_posedMeshesToDraw.push_back(RendererPosedMesh{ rendererObject.ObjectMeshes[i], bone * world, bat.RoomNumber });
+			}
+		}
+	}
+
+	void Renderer::CollectSortedPosedMeshFaces(RenderView& view)
+	{
+		for (auto& posedMesh : _posedMeshesToDraw)
+		{
+			auto& mesh = *posedMesh.Mesh;
+
+			for (auto& bucket : mesh.Buckets)
+			{
+				if (!IsSortedBlendMode(bucket.BlendMode))
+					continue;
+
+				auto object = RendererSortableObject{};
+				object.ObjectType = RendererObjectType::MoveableAsStatic;
+				object.BlendMode = bucket.BlendMode;
+				object.Bucket = &bucket;
+				object.LightMode = mesh.LightMode;
+				object.World = posedMesh.World;
+				object.Room = &_rooms[posedMesh.RoomNumber];
+
+				CollectSortedBucket(view, object, &posedMesh.World, view.Camera.WorldPosition);
 			}
 		}
 	}
@@ -853,6 +944,10 @@ namespace TEN::Renderer
 	// previous frame (for interpolation), and adds its reflection for mirrors that reflect lights.
 	void Renderer::PrepareDynamicLight(RendererLight& light)
 	{
+		// No interpolation by default: a new light starts where it is.
+		light.PrevPosition = light.Position;
+		light.PrevDirection = light.Direction;
+
 		// A non-zero hash identifies the same light across frames, which lets its movement be interpolated.
 		if (light.Hash != 0)
 		{
@@ -903,9 +998,21 @@ namespace TEN::Renderer
 		if (g_GameFlow->CurrentFreezeMode != FreezeMode::Full &&
 			g_Gui.GetInventoryMode() == InventoryMode::None)
 		{
-			// The previous list stays readable by PrepareDynamicLight until the next swap.
-			_dynamicLightList ^= 1;
-			_dynamicLights[_dynamicLightList].clear();
+			if (g_GameFlow->CurrentFreezeMode == FreezeMode::Spectator)
+			{
+				// Keep the lights of the last game frame and discard only those spawned during the previous freeze frame.
+				if (_frozenLightCount < 0)
+					_frozenLightCount = (int)_dynamicLights[_dynamicLightList].size();
+
+				_dynamicLights[_dynamicLightList].resize(_frozenLightCount);
+			}
+			else
+			{
+				// The previous list stays readable by PrepareDynamicLight until the next swap.
+				_dynamicLightList ^= 1;
+				_dynamicLights[_dynamicLightList].clear();
+				_frozenLightCount = NO_VALUE;
+			}
 		}
 
 		_lines3DToDraw.clear();
@@ -967,6 +1074,7 @@ namespace TEN::Renderer
 		time1 = time2;
 
 		PrepareSkyEffects(view);
+		PreparePosedMeshes();
 
 		// Transparent faces, collected and sorted back to front.
 		auto sortedTime0 = std::chrono::high_resolution_clock::now();
@@ -984,7 +1092,7 @@ namespace TEN::Renderer
 
 		// Hand the view to the scene renderer; the 2D layer is composed later by PresentFrame.
 		CollectFrameStats(view);
-		SubmitFrame(view);
+		SubmitFrame(view, renderMode);
 
 		ClearScene();
 		CalculateFrameRate();
@@ -1028,8 +1136,10 @@ namespace TEN::Renderer
 		bool isHudDrawn = (renderMode == SceneRenderMode::Full && g_GameFlow->LastGameStatus == GameStatus::Normal);
 		if (isHudDrawn)
 		{
+			_uiObjectFade = ScreenFadeCurrent;
 			g_Hud.Draw3D();
 			g_DrawItems.Draw();
+			_uiObjectFade = 1.0f;
 		}
 
 		ClearDrawPhaseDisplaySprites();
@@ -1066,7 +1176,7 @@ namespace TEN::Renderer
 
 	// Fills the Backend::FrameEnvironment of the frame (camera, fog, post-process, video, sky draws and uniforms,
 	// depth of field, lens flares, debug primitives and shadows) and renders the 3D scene with the scene renderer.
-	void Renderer::SubmitFrame(RenderView& view)
+	void Renderer::SubmitFrame(RenderView& view, SceneRenderMode renderMode)
 	{
 		if (!Backend::g_SceneRenderer.IsActive())
 			return;
@@ -1084,8 +1194,10 @@ namespace TEN::Renderer
 		environment.Gamma = g_Configuration.Gamma;
 		environment.ColorScheme = (int)TEN::Effects::ViewEffects::GetPostProcessMode();
 		environment.ColorSchemeStrength = TEN::Effects::ViewEffects::GetPostProcessStrength();
-		environment.ScreenFade = ScreenFadeCurrent;
-		environment.CinematicBarsHeight = CinematicBarsHeight;
+		// Scenes without HUD (menu backgrounds, live freeze mode) show no screen fade and no cinematic bars.
+		bool isFullScene = (renderMode == SceneRenderMode::Full);
+		environment.ScreenFade = isFullScene ? ScreenFadeCurrent : 1.0f;
+		environment.CinematicBarsHeight = isFullScene ? CinematicBarsHeight : 0.0f;
 		environment.AntialiasingMode = (int)g_Configuration.AntialiasingMode;
 
 		// Scale factors of the AMD FSR 1 quality modes.
@@ -1149,6 +1261,7 @@ namespace TEN::Renderer
 		}
 		environment.DebugLines = &_lines3DToDraw;
 		environment.DebugTriangles = &_triangles3DToDraw;
+		environment.PosedMeshes = &_posedMeshesToDraw;
 		environment.ShadowLight = _shadowLight;
 		environment.IsShadowMapEnabled = (g_Configuration.ShadowType != ShadowMode::None);
 		environment.IsPlayerShadowOnly = (g_Configuration.ShadowType == ShadowMode::Player);
@@ -1194,6 +1307,7 @@ namespace TEN::Renderer
 		CollectSortedBatFaces(view);
 		CollectSortedRatFaces(view);
 		CollectSortedLocustFaces(view);
+		CollectSortedPosedMeshFaces(view);
 		CollectSortedFishFaces(view);
 		CollectSortedParticleGroupFaces(view);
 		CollectSortedStaticFaces(view);
@@ -1225,6 +1339,10 @@ namespace TEN::Renderer
 		auto& moveableObj = *_moveableObjects[item->ObjectID];
 
 		auto skinMode = GetSkinningMode(moveableObj, item->SkinIndex);
+
+		// The skin mesh is drawn with bind pose bones, the rigid meshes it hides are skipped.
+		if (skinMode == SkinningMode::Full)
+			CollectSortedMeshFaces(item, GetMesh(item->SkinIndex), RendererObjectType::Moveable, 0, true, view);
 
 		for (int k = 0; k < item->MeshIndex.size(); k++)
 		{
@@ -1456,7 +1574,9 @@ namespace TEN::Renderer
 		if (!Backend::g_SceneRenderer.IsActive())
 			return;
 
-		auto object = Backend::OverlayObject{ viewProjection, color, ambientLight, frame, interpolatedFrame, isAlphaTested, (int)_uiFrame.ObjectMeshes.size(), 0 };
+		// HUD objects are drawn after the post-process, so they take the screen fade of the scene here.
+		auto fadedColor = Vector4(color.x * _uiObjectFade, color.y * _uiObjectFade, color.z * _uiObjectFade, color.w);
+		auto object = Backend::OverlayObject{ viewProjection, fadedColor, ambientLight, frame, interpolatedFrame, isAlphaTested, (int)_uiFrame.ObjectMeshes.size(), 0 };
 		_uiFrame.Objects.push_back(object);
 		AddUiLayer(Backend::OverlayLayerType::Objects, (int)_uiFrame.Objects.size() - 1);
 	}
@@ -1512,7 +1632,13 @@ namespace TEN::Renderer
 			Backend::g_SceneRenderer.FinishFrame(_uiFrame);
 		}
 
-		// Vectors keep their capacity across frames.
+		ClearUiFrame();
+		PaceFrame();
+	}
+
+	// Drops the recorded 2D layer. Vectors keep their capacity across frames.
+	void Renderer::ClearUiFrame()
+	{
 		_uiFrame.BackgroundFade = 1.0f;
 		_uiFrame.Texts.clear();
 		_uiFrame.Bars.clear();
@@ -1528,8 +1654,6 @@ namespace TEN::Renderer
 		_uiFrame.FlashColor = Vector3::Zero;
 		_uiFrame.OpticSprite = nullptr;
 		_uiFrame.IsLaserSight = false;
-
-		PaceFrame();
 	}
 
 	// Collects the buckets of an item mesh that are sorted, either by blend mode or because of the item alpha.

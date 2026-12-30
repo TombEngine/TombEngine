@@ -37,6 +37,7 @@ namespace TEN::Renderer::Structures
     struct RendererAnimatedTextureSet;
     struct RendererBucket;
     struct RendererMesh;
+    struct RendererPosedMesh;
     struct RendererObject;
     struct RendererLight;
     struct RendererItem;
@@ -135,6 +136,9 @@ namespace TEN::Renderer::Backend
         // Debug lines and triangles of the frontend, null when none are drawn.
         const std::vector<Structures::RendererLine3D>*     DebugLines     = nullptr;
         const std::vector<Structures::RendererTriangle3D>* DebugTriangles = nullptr;
+
+        // Rigid creature meshes posed by the frontend, null when none are drawn.
+        const std::vector<Structures::RendererPosedMesh>* PosedMeshes = nullptr;
 
         // Shadows of the frontend: shadow casting light (null when none) and blob spheres.
         const Structures::RendererLight* ShadowLight = nullptr;
@@ -818,10 +822,13 @@ namespace TEN::Renderer::Backend
 
         // Material sampler and the 1x1 defaults bound in place of missing maps and inactive effect textures.
         std::unique_ptr<RHI::ISampler>          _anisotropicSampler  = nullptr;
+        bool                                    _isPointFilterEnabled = false; // Point filter of the level script, read every frame.
         std::unique_ptr<RHI::ITexture>          _whiteTexture        = nullptr;
         std::unique_ptr<RHI::ITexture>          _flatNormalTexture   = nullptr;
         std::unique_ptr<RHI::ITexture>          _defaultORSHTexture  = nullptr;
         std::unique_ptr<RHI::ITexture>          _blackTexture        = nullptr;
+        std::unique_ptr<RHI::ITexture>          _whiteSpriteTexture  = nullptr; // Textures/WhiteSprite.png of the colored quads.
+        bool                                    _isWhiteSpriteLoaded = false;   // Load attempted, so a missing file warns once.
 
         // Level resources created by LoadLevel (geometry, room and animated pages, animated texture sets), then the
         // background video state, the upload ring and the screenshot readback.
@@ -1032,6 +1039,7 @@ namespace TEN::Renderer::Backend
         std::unique_ptr<RHI::ITexture> CreateLevelTexture(const std::vector<unsigned char>& encodedData, const std::string& name, bool allowMips = true);
         void LoadOverlayImages(const UiFrame& ui);
         void LoadOverlayImage(const std::string& path);
+        std::unique_ptr<RHI::ITexture> LoadTextureFile(const std::string& path, const std::string& name);
         RHI::ITexture* GetOverlayImageTexture(const std::string& path) const;
         std::unique_ptr<RHI::ITexture> CreateSolidTexture(const unsigned char color[4], const std::string& name, RHI::TextureType type = RHI::TextureType::Texture2D);
         void UploadTexture(RHI::ITexture* texture, const void* data, int size);
@@ -1097,8 +1105,8 @@ namespace TEN::Renderer::Backend
         RHI::ScissorRect GetRoomScissor(const Structures::RendererRoom& room, int targetWidth, int targetHeight) const;
 
         // Object collection (SceneRenderer.cpp).
-        void CollectObjects(const RenderView& view, float interpolationFactor);
-        void CollectPlayer(float interpolationFactor);
+        void CollectObjects(const RenderView& view, const FrameEnvironment& environment);
+        void CollectPlayer(bool isCollected, float interpolationFactor);
         void CollectPlayerHair(const Structures::RendererItem& item, const Vector4& ambientLight, int lightOffset, int lightCount, float interpolationFactor);
         // Returns the index of the new instance in _instanceData. The instance takes _currentOrigin as its room and category.
         int  AddInstance(const Matrix& world, const Vector4& color, const Vector4& ambientLight, LightMode lightMode, int lightOffset, int lightCount, int boneOffset, int skinningMode);
@@ -1113,7 +1121,7 @@ namespace TEN::Renderer::Backend
         void QueueMeshInstance(const Structures::RendererMesh& mesh, const Matrix& world, const Vector4& color, const Vector4& ambientLight,
                                LightMode lightMode, int lightOffset, int lightCount, int roomNumber, bool isReflectable = true);
         void FlushMeshInstances();
-        void CollectEffectMeshes(const RenderView& view, float interpolationFactor);
+        void CollectEffectMeshes(const RenderView& view, const FrameEnvironment& environment);
 
         // Mirrors (SceneRendererMirrors.cpp), sky sprites (SceneRendererSprites.cpp) and gun flashes (SceneRendererEffects.cpp).
         static bool IsMirrored(const InstanceOrigin& origin, const Structures::RendererMirror& mirror);
@@ -1319,6 +1327,7 @@ namespace TEN::Renderer::Backend
         bool  CreateUpscaleResources();
         void  PushRcasUniforms(RHI::ICommandBuffer& commandBuffer);
         bool  CreateMaterialSampler();
+        RHI::ISampler* GetPageSampler() const;
         int   GetRenderSize(int windowSize) const;
         void  RenderUpscale(RHI::ICommandBuffer& commandBuffer);
         void  AcquireOverlayTargets();

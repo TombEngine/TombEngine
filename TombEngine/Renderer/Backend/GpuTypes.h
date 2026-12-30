@@ -86,7 +86,7 @@ namespace TEN::Renderer::Backend
     static_assert(sizeof(GpuFogBulb) == 64, "GpuFogBulb size.");
 
     // Uniform blocks are multiples of 16 bytes with no member crossing a 16 byte boundary.
-    static_assert(sizeof(FrameVertexUniforms) == 96, "FrameVertexUniforms size.");
+    static_assert(sizeof(FrameVertexUniforms) == 112, "FrameVertexUniforms size.");
     static_assert(sizeof(DrawVertexUniforms) == 16, "DrawVertexUniforms size.");
     static_assert(sizeof(SkyVertexUniforms) == 160, "SkyVertexUniforms size.");
     static_assert(sizeof(SkyPixelUniforms) == 32, "SkyPixelUniforms size.");

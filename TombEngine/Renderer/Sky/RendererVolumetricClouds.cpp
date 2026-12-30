@@ -35,6 +35,7 @@ namespace TEN::Renderer
 	// GetLensFlarePitch/Yaw return TEN short angles (65536 = 360 degrees).
 	constexpr auto SHORT_TO_RAD = PI_MUL_2 / 65536.0f;
 
+	// Generates the cloud noise once and hands it to the scene renderer for the GPU noise textures.
 	void Renderer::InitializeVolumetricClouds()
 	{
 		_cloudNoiseTextures.Initialize();
@@ -353,6 +354,8 @@ namespace TEN::Renderer
 		return Vector2(ndcX * 0.5f + 0.5f, ndcY * -0.5f + 0.5f);
 	}
 
+	// Fills _stVolumetricCloud for one layer from its settings, runtime state and quality, then the light source,
+	// temporal blend and derived frame terms. The empty density test needs the fields set before it.
 	void Renderer::UpdateVolumetricCloudBuffer(const CloudRenderSettings& settings, const CloudRuntimeState& runtimeState, RenderView& view)
 	{
 		// Large enough to curve the cloud shell visibly at cloud altitudes.

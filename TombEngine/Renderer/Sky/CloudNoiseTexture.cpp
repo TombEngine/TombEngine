@@ -25,6 +25,7 @@ namespace TEN::Renderer::VolumetricCloud
 		return (x - std::floor(x));
 	}
 
+	// Perlin fade curve: zero first and second derivatives at 0 and 1 hide the lattice.
 	static float QuinticInterp(float t)
 	{
 		return (t * t * t * (t * (t * 6.0f - 15.0f) + 10.0f));
@@ -51,6 +52,7 @@ namespace TEN::Renderer::VolumetricCloud
 		return Vector3(px + dotVal, py + dotVal, pz + dotVal);
 	}
 
+	// Pseudo random value in [0,1) of a lattice point, matching the shader's Hash31.
 	static float Hash31(float px, float py, float pz)
 	{
 		auto p = ScrambleHashInput(px, py, pz);
@@ -162,6 +164,8 @@ namespace TEN::Renderer::VolumetricCloud
 		return std::clamp(minDist, 0.0f, 1.0f);
 	}
 
+	// Index of a texel offset in the windward bound table; offsets range from -WINDWARD_OFFSET_RADIUS to
+	// WINDWARD_OFFSET_RADIUS on each axis.
 	int CloudNoiseTextures::GetWindwardIndex(int x, int z)
 	{
 		return ((z + WINDWARD_OFFSET_RADIUS) * WINDWARD_OFFSET_COUNT + x + WINDWARD_OFFSET_RADIUS);
@@ -237,6 +241,7 @@ namespace TEN::Renderer::VolumetricCloud
 		return std::min((float)maxNoise / PLANE_SAMPLE_MAX + 0.001f, 1.0f);
 	}
 
+	// Fills the RGBA8 3D noise volume and the RG8 2D Worley texture, and precomputes the windward noise bounds.
 	void CloudNoiseTextures::Initialize()
 	{
 		// Central difference step of the curl, in noise cells.

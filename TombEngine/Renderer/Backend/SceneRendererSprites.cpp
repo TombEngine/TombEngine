@@ -135,7 +135,7 @@ namespace TEN::Renderer::Backend
             return _isVideoActive ? _videoTexture.get() : nullptr;
 
         if (sprite == _whiteSprite)
-            return _whiteTexture.get();
+            return (_whiteSpriteTexture != nullptr) ? _whiteSpriteTexture.get() : _whiteTexture.get();
 
         int spriteIndex = (int)(sprite - _levelGeometry.Sprites->data());
         if (spriteIndex < 0 || spriteIndex >= (int)g_Level.Sprites.size())
@@ -409,7 +409,7 @@ namespace TEN::Renderer::Backend
             auto* cloudLayerB = (_cloudTargets[1] != nullptr) ? _cloudTargets[1].get() : _blackTexture.get();
             TextureSamplerBinding bindings[4] =
             {
-                { draw.Texture, _linearClampSampler.get() },
+                { draw.Texture, _isPointFilterEnabled ? _pointClampSampler.get() : _linearClampSampler.get() },
                 { _sceneDepthCopy.get(), _pointClampSampler.get() },
                 { cloudLayerA, _linearClampSampler.get() },
                 { cloudLayerB, _linearClampSampler.get() }

@@ -105,6 +105,7 @@ namespace TEN::Renderer::RHI
         return result;
     }
 
+    // Requests get their fence on submission, so a request without one is recorded but not yet submitted.
     bool TextureReadback::HasUnsubmittedRequests() const
     {
         for (const auto& request : _requests)
@@ -116,6 +117,8 @@ namespace TEN::Renderer::RHI
         return false;
     }
 
+    // Asynchronous capture of mip 0 of layer 0, completed by Poll once the submission fence signals:
+    // the first form saves a PNG at path, the second hands the mapped texels to callback.
     void TextureReadback::Record(IDevice& device, ICopyPass& copyPass, ITexture* texture, const std::string& path)
     {
         auto request = Request{};
@@ -164,6 +167,7 @@ namespace TEN::Renderer::RHI
         return fence;
     }
 
+    // Drops pending requests without waiting for them; their images are not saved and callbacks are not called.
     void TextureReadback::Clear()
     {
         _requests.clear();

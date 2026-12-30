@@ -1052,6 +1052,7 @@ set(TEN_HEADERS
     "${TEN_PROJECT_DIR}/Renderer/Structures/RendererLensFlare.h"
     "${TEN_PROJECT_DIR}/Renderer/Structures/RendererLight.h"
     "${TEN_PROJECT_DIR}/Renderer/Structures/RendererLine3D.h"
+    "${TEN_PROJECT_DIR}/Renderer/Structures/RendererPosedMesh.h"
     "${TEN_PROJECT_DIR}/Renderer/Structures/RendererMesh.h"
     "${TEN_PROJECT_DIR}/Renderer/Structures/RendererObject.h"
     "${TEN_PROJECT_DIR}/Renderer/Structures/RendererPolygon.h"

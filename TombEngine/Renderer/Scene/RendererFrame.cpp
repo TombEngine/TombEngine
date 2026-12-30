@@ -435,7 +435,8 @@ namespace TEN::Renderer
 		}
 
 		rendererItem.MeshIndex = item.Model.MeshIndex;
-		rendererItem.SkinIndex = item.Model.GetSkinGlobalIndex();
+		// Without the Skinning graphics setting, skin meshes are ignored and items draw their rigid meshes.
+		rendererItem.SkinIndex = g_GameFlow->GetSettings()->Graphics.Skinning ? item.Model.GetSkinGlobalIndex() : NO_VALUE;
 		rendererItem.IsCollected = true;
 	}
 
@@ -892,6 +893,7 @@ namespace TEN::Renderer
 		CollectLights(effect->Position, ITEM_LIGHT_COLLECTION_RADIUS, roomNumber, NO_VALUE, false, false, nullptr, &effect->LightsToDraw, false);
 	}
 
+	// Items also pass their previous room, whose sun lights stay included after a room change.
 	void Renderer::CollectLightsForItem(RendererItem* item)
 	{
 		CollectLights(item->Position, ITEM_LIGHT_COLLECTION_RADIUS, item->RoomNumber, item->PrevRoomNumber, false, false, nullptr, &item->LightsToDraw, false);

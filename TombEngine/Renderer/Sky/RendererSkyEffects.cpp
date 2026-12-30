@@ -42,6 +42,7 @@ namespace TEN::Renderer
 		return false;
 	}
 
+	// A horizon layer is drawn when it is enabled, not fully transparent and its object is loaded.
 	bool Renderer::IsHorizonLayerDrawn(int layer)
 	{
 		auto* level = g_GameFlow->GetLevel(CurrentLevel);

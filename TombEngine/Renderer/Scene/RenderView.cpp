@@ -11,6 +11,7 @@ namespace TEN::Renderer
 	{
 	}
 
+	// Empties the draw lists of the view before it is collected again; the camera is kept.
 	void RenderView::Clear()
 	{
 		RoomsToDraw.clear();
@@ -49,6 +50,7 @@ namespace TEN::Renderer
 		FOV = projection.Fov;
 	}
 
+	// Inverse of the projection constructor: packs the camera back into a CameraProjection.
 	TEN::CameraView::CameraProjection RenderViewCamera::GetProjection() const
 	{
 		auto projection = TEN::CameraView::CameraProjection{};

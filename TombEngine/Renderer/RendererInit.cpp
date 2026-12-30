@@ -15,6 +15,7 @@ using namespace TEN::Video;
 
 namespace TEN::Renderer
 {
+	// Called once at startup. Throws when the game font is missing; the other common images are optional.
 	void Renderer::Initialize(const std::string& gameDir)
 	{
 		TENLog("Initializing renderer...", LogLevel::Info);
@@ -68,7 +69,7 @@ namespace TEN::Renderer
 		_loadingBarBorder = LoadImage(GetAssetPath("Textures/LoadingBarBorder.png"));
 		_loadingBarInner = LoadImage(GetAssetPath("Textures/LoadingBarInner.png"));
 
-		// Colored quads use the white texture of the scene renderer.
+		// Colored quads use the WhiteSprite.png texture of the scene renderer, with whole texture UVs.
 		_whiteSprite = RendererSprite{ 1, 1, { Vector2(0.0f, 0.0f), Vector2(1.0f, 0.0f), Vector2(1.0f, 1.0f), Vector2(0.0f, 1.0f) } };
 	}
 }

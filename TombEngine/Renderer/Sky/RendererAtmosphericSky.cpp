@@ -32,6 +32,7 @@ using namespace TEN::Sky;
 
 namespace TEN::Renderer
 {
+	// Fills _stAtmosphericSky for the frame from the sky, moon, aurora and underwater sky settings.
 	void Renderer::UpdateAtmosphericSkyBuffer(RenderView& renderView)
 	{
 		const auto& settings = GetAtmosphericSkySettings();

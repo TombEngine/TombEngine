@@ -69,6 +69,8 @@ namespace TEN::Renderer
 		return settings.Coverage;
 	}
 
+	// Fills _stGodRay for the frame: picks the sun or the moon as ray source, projects it to the screen and scales
+	// the strength by facing, elevation and cloud or underwater sky coverage.
 	void Renderer::UpdateGodRayBuffer(RenderView& renderView)
 	{
 		const auto& settings = TEN::Sky::GetGodRaySettings();

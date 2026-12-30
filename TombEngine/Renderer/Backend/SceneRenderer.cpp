@@ -167,6 +167,8 @@ namespace TEN::Renderer::Backend
         _flatNormalTexture = nullptr;
         _defaultORSHTexture = nullptr;
         _blackTexture = nullptr;
+        _whiteSpriteTexture = nullptr;
+        _isWhiteSpriteLoaded = false;
         _materialBuffer = {};
         _decalBuffer = {};
         _debrisVertexBuffer = {};
@@ -1132,6 +1134,15 @@ namespace TEN::Renderer::Backend
         if (!CreateLevelGeometry(geometry))
             return;
 
+        // Colored quads (laser barriers and beams, streamers) sample the WhiteSprite.png asset, as in the legacy renderer:
+        // its texels shape the laser effects. Loaded with the first level, as the texture loader needs the level upload
+        // path; without the file the quads fall back to the white texture.
+        if (!_isWhiteSpriteLoaded)
+        {
+            _whiteSpriteTexture = LoadTextureFile(TEN::Renderer::Utils::GetAssetPath("Textures/WhiteSprite.png"), "WhiteSprite");
+            _isWhiteSpriteLoaded = true;
+        }
+
         _hasEmissiveMaps = false;
         LoadLevelTextures();
         LoadAnimatedTextures(geometry);
@@ -1352,10 +1363,16 @@ namespace TEN::Renderer::Backend
         return (group != nullptr && group->Maps[(int)map] != nullptr) ? group->Maps[(int)map].get() : _defaultMapArrays[(int)map].get();
     }
 
+    // Sampler of the level texture pages: anisotropic, or point when the level script enables the point filter.
+    RHI::ISampler* SceneRenderer::GetPageSampler() const
+    {
+        return _isPointFilterEnabled ? _pointClampSampler.get() : _anisotropicSampler.get();
+    }
+
     // Color map array of a page and its layer, for the sky shader.
     void SceneRenderer::BindPageColorMap(ICommandBuffer& commandBuffer, IRenderPass& renderPass, const TexturePage* page)
     {
-        auto binding = TextureSamplerBinding{ GetPageMap(page, MaterialMap::Color), _anisotropicSampler.get() };
+        auto binding = TextureSamplerBinding{ GetPageMap(page, MaterialMap::Color), GetPageSampler() };
         renderPass.BindPixelSamplers(0, &binding, 1);
 
         auto pixelUniforms = DrawPixelUniforms{};
@@ -1369,10 +1386,11 @@ namespace TEN::Renderer::Backend
     // While the shadow map is rendered, a dummy replaces it, so the map being written is never bound for sampling.
     void SceneRenderer::BindTexturePage(IRenderPass& renderPass, const TexturePage* page, ITexture* colorOverride, ITexture* emissiveOverride)
     {
-        auto* sampler = _anisotropicSampler.get();
+        auto* sampler = GetPageSampler();
         auto* ambientOcclusion = _isAmbientOcclusionActive ? _ssaoTarget.get() : _whiteTexture.get();
         auto* shadowMap = _isRenderingShadowMap ? _dummyShadowMap.get() : _shadowMap.get();
-        auto* caustics = (_causticsTexture != nullptr) ? _causticsTexture : _whiteTexture.get();
+        // Caustics are added to the light, so the fallback is black: a white one would saturate upward facing surfaces.
+        auto* caustics = (_causticsTexture != nullptr) ? _causticsTexture : _blackTexture.get();
         auto* reflections = _hasReflectiveMaterials ? _reflectionTarget.get() : _blackTexture.get();
         auto* skyReflections = _hasSkyReflectiveMaterials ? _skyReflectionTarget.get() : _dummyTextureArray.get();
         TextureSamplerBinding bindings[9] =
@@ -1778,8 +1796,10 @@ namespace TEN::Renderer::Backend
 
     // Builds the frame instance data and the instanced draw list. Statics are grouped by object type, so each
     // mesh bucket of a type is a single draw; rigid moveable meshes get one instance each.
-    void SceneRenderer::CollectObjects(const RenderView& view, float interpolationFactor)
+    void SceneRenderer::CollectObjects(const RenderView& view, const FrameEnvironment& environment)
     {
+        float interpolationFactor = environment.InterpolationFactor;
+
         _instanceData.clear();
         _instanceOrigins.clear();
         _lightData.clear();
@@ -1835,13 +1855,19 @@ namespace TEN::Renderer::Backend
         }
 
         // Moveables of the visible rooms.
+        // The player is drawn only when the frontend collected it among the items to draw, which applies its filters
+        // (spot cameras, invisible status, transparency, frustum).
+        bool isPlayerCollected = false;
         for (const auto* room : view.RoomsToDraw)
         {
             for (const auto* item : room->ItemsToDraw)
             {
                 // The player has its own path.
                 if (item->ObjectID == ID_LARA)
+                {
+                    isPlayerCollected = true;
                     continue;
+                }
 
                 const auto& object = (*_levelGeometry.MoveableObjects)[item->ObjectID];
                 if (!object.has_value() || object->Hidden)
@@ -1920,10 +1946,10 @@ namespace TEN::Renderer::Backend
         if (LaraItem != nullptr)
             _currentOrigin = InstanceOrigin{ LaraItem->RoomNumber, InstanceCategory::Player };
 
-        CollectPlayer(interpolationFactor);
+        CollectPlayer(isPlayerCollected, interpolationFactor);
         _currentOrigin = InstanceOrigin{};
 
-        CollectEffectMeshes(view, interpolationFactor);
+        CollectEffectMeshes(view, environment);
         CollectMirrors(view);
         CollectDebris(interpolationFactor);
         CollectGunFlashes(view);
@@ -1999,12 +2025,12 @@ namespace TEN::Renderer::Backend
     // Player meshes are skinned in the vertex shader against the animation bone palette: rigid parts and
     // classic joints blend per-vertex bone indices, the full skin uses bind pose corrected bones.
     // Hair units follow the player.
-    void SceneRenderer::CollectPlayer(float interpolationFactor)
+    void SceneRenderer::CollectPlayer(bool isCollected, float interpolationFactor)
     {
         _hairInstances.fill(NO_VALUE);
 
         // The player is not drawn while the optic look range is active.
-        if (LaraItem == nullptr || Lara.Control.Look.OpticRange != 0)
+        if (!isCollected || LaraItem == nullptr || Lara.Control.Look.OpticRange != 0)
             return;
 
         const auto& nativeItem = g_Level.Items[LaraItem->Index];
@@ -2250,10 +2276,12 @@ namespace TEN::Renderer::Backend
     // into several runs. Its state depends on the sorted object type.
     int SceneRenderer::GetSortedObjectInstance(const RendererSortableObject& object, float interpolationFactor)
     {
-        // The key is the address of the source item, effect or static, so every run of one object shares an instance.
+        // The key is the address of the source item, effect or static, so every run of one object shares an instance. A
+        // skinned mesh of an item needs its own instance with bind pose bones: its key is the item address plus one byte.
         const void* key = (object.ObjectType == RendererObjectType::Static) ? (const void*)object.Static :
                           (object.ObjectType == RendererObjectType::Effect) ? (const void*)object.Effect :
-                          (object.ObjectType == RendererObjectType::Moveable) ? (const void*)object.Item : (const void*)&object;
+                          (object.ObjectType == RendererObjectType::Moveable) ? (const void*)((const char*)object.Item + (object.Skinned ? 1 : 0)) :
+                          (const void*)&object;
 
         auto it = _sortedInstances.find(key);
         if (it != _sortedInstances.end())
@@ -2297,7 +2325,7 @@ namespace TEN::Renderer::Backend
 
         case RendererObjectType::MoveableAsStatic:
             lightCount = AddLights(object.Room->LightsToDraw, interpolationFactor, NO_VALUE, NO_VALUE, 1.0f, lightOffset);
-            instance = AddInstance(object.World, Vector4::One, object.Room->AmbientLight, object.LightMode, lightOffset, lightCount, 0, SKINNING_NONE);
+            instance = AddInstance(object.World, NEUTRAL_COLOR, object.Room->AmbientLight, object.LightMode, lightOffset, lightCount, 0, SKINNING_NONE);
             break;
 
         case RendererObjectType::Effect:
@@ -2906,11 +2934,16 @@ namespace TEN::Renderer::Backend
             stats.Adapter.DedicatedVideoMemory / MEGABYTE, stats.Adapter.AdapterUsage / MEGABYTE, stats.Adapter.SharedSystemMemory / MEGABYTE), LogLevel::Info);
     }
 
-    // Caustics need the option, a water room and no flag that disables them.
+    // Caustics need the option, the caustics sprite sequence in the level, a water room and no flag that disables them.
+    // Without the sequence there is no caustics texture: as in the legacy renderer, the rooms then get no caustics.
     bool SceneRenderer::IsCausticsRoom(int roomNumber) const
     {
+        const auto& object = Objects[ID_CAUSTIC_TEXTURES];
+        if (!g_Configuration.EnableCaustics || !object.loaded || object.nmeshes >= 0)
+            return false;
+
         int flags = g_Level.Rooms[roomNumber].flags;
-        return (g_Configuration.EnableCaustics && (flags & ENV_FLAG_WATER) && !(flags & ENV_FLAG_NOCAUSTICS));
+        return ((flags & ENV_FLAG_WATER) && !(flags & ENV_FLAG_NOCAUSTICS));
     }
 
     // Current frame of the caustics sprite sequence: its sprite page is bound as the caustics texture and its atlas
@@ -3035,6 +3068,8 @@ namespace TEN::Renderer::Backend
         if (_device == nullptr)
             return;
 
+        _isPointFilterEnabled = (g_GameFlow != nullptr && g_GameFlow->IsPointFilterEnabled());
+
         UpdateShaderReload();
         if (!_isLevelLoaded)
             return;
@@ -3100,6 +3135,10 @@ namespace TEN::Renderer::Backend
         frameVertexUniforms.Frame = environment.Frame;
         frameVertexUniforms.InterpolatedFrame = environment.InterpolatedFrame;
         frameVertexUniforms.CameraUnderwater = environment.IsCameraUnderwater ? 1 : 0;
+
+        const auto& effectSettings = g_GameFlow->GetSettings()->Effects;
+        frameVertexUniforms.WaterEffectStrength = std::clamp(effectSettings.WaterEffectStrength, 0.0f, 1.0f);
+        frameVertexUniforms.WaterEffectDepth = std::max(effectSettings.WaterEffectDepth, 1.0f);
         commandBuffer->PushUniforms(RHI::ShaderStage::Vertex, 0, &frameVertexUniforms, sizeof(frameVertexUniforms));
 
         auto framePixelUniforms = FramePixelUniforms{};
@@ -3128,7 +3167,7 @@ namespace TEN::Renderer::Backend
         auto collectStartTime = std::chrono::steady_clock::now();
         CollectMaterials(environment.InterpolationFactor);
         CollectDecals(view);
-        CollectObjects(view, environment.InterpolationFactor);
+        CollectObjects(view, environment);
         SortObjectDraws();
         CollectRoomDraws(view);
         CollectSprites(view);
@@ -3230,6 +3269,8 @@ namespace TEN::Renderer::Backend
         WaitForIndependentPresent();
         if (_device == nullptr)
             return;
+
+        _isPointFilterEnabled = (g_GameFlow != nullptr && g_GameFlow->IsPointFilterEnabled());
 
         int width = _windowWidth;
         int height = _windowHeight;

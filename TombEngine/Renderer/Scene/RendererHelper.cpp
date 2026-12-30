@@ -154,10 +154,20 @@ namespace TEN::Renderer
 	{
 		std::swap(_rooms[roomNumber1], _rooms[roomNumber2]);
 
-		_rooms[roomNumber1].RoomNumber = roomNumber1;
-		_rooms[roomNumber2].RoomNumber = roomNumber2;
+		UpdateRoomCrossReferences(roomNumber1);
+		UpdateRoomCrossReferences(roomNumber2);
 
 		_invalidateCache = true;
+	}
+
+	// The room data moves to another slot on a flip, so the room numbers cached by the statics it owns must follow it.
+	void Renderer::UpdateRoomCrossReferences(short roomNumber)
+	{
+		auto& room = _rooms[roomNumber];
+		room.RoomNumber = roomNumber;
+
+		for (auto& staticObj : room.Statics)
+			staticObj.RoomNumber = roomNumber;
 	}
 
 	// The player object resolves to the player skin when present.

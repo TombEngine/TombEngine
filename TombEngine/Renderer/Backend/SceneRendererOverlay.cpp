@@ -388,14 +388,20 @@ namespace TEN::Renderer::Backend
         if (path.empty() || path == OVERLAY_VIDEO_PATH || _overlayImages.find(path) != _overlayImages.end())
             return;
 
+        _overlayImages[path] = LoadTextureFile(path, "Overlay.Image");
+    }
+
+    // Decodes an image file into a texture without mips, as averaging straight alpha texels brightens transparent edges.
+    // Returns null, with a warning, when the file is missing or cannot be decoded.
+    std::unique_ptr<ITexture> SceneRenderer::LoadTextureFile(const std::string& path, const std::string& name)
+    {
         auto file = std::ifstream(path, std::ios::binary);
         auto data = std::vector<unsigned char>((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-        // No mips: averaging straight alpha texels brightens transparent edges.
-        auto texture = CreateLevelTexture(data, "Overlay.Image", false);
+        auto texture = CreateLevelTexture(data, name, false);
         if (texture == nullptr)
             TENLog("Scene renderer: cannot load image " + path, LogLevel::Warning);
 
-        _overlayImages[path] = std::move(texture);
+        return texture;
     }
 
     // The reserved video path maps to the background video frame while a video plays.
@@ -588,7 +594,9 @@ namespace TEN::Renderer::Backend
         else if (draw.IsSharpened)
             PushRcasUniforms(commandBuffer);
 
-        auto binding = TextureSamplerBinding{ draw.Texture, _linearClampSampler.get() };
+        // The point filter of the level script applies to sprites, images and bars, not to the text and the scene.
+        bool isPointFiltered = (_isPointFilterEnabled && draw.Texture != _font.Texture.get() && draw.Texture != _colorTarget.get());
+        auto binding = TextureSamplerBinding{ draw.Texture, isPointFiltered ? _pointClampSampler.get() : _linearClampSampler.get() };
         renderPass.BindPixelSamplers(0, &binding, 1);
         renderPass.Draw(draw.VertexCount, 1, draw.FirstVertex, 0);
     }

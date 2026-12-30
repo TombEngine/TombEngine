@@ -144,7 +144,9 @@ struct GpuFogBulb
 
 // Vertex slot 0, pushed once per frame.
 // Fog distances are in sectors. Frame is the 30 Hz game frame and InterpolatedFrame its fractional version for smooth
-// // animation at the render rate. CameraUnderwater is compared with IsWaterRoom of the draw to refract water rooms.
+// animation at the render rate. CameraUnderwater is compared with IsWaterRoom of the draw to refract water rooms.
+// WaterEffectStrength (0 to 1) and WaterEffectDepth (world units) come from the effect settings of the level script:
+// they scale the water room movement and refraction, which fade in below the camera over the effect depth.
 #define TEN_FRAME_VERTEX_UNIFORMS \
     float4x4 ViewProjection    TEN_DEFAULT(Matrix::Identity); \
     float3   CameraPosition    TEN_DEFAULT(Vector3::Zero); \
@@ -152,7 +154,10 @@ struct GpuFogBulb
     float    FogMaxDistance    TEN_DEFAULT(0.0f); \
     uint     Frame             TEN_DEFAULT(0); \
     float    InterpolatedFrame TEN_DEFAULT(0.0f); \
-    uint     CameraUnderwater  TEN_DEFAULT(0);
+    uint     CameraUnderwater  TEN_DEFAULT(0); \
+    float    WaterEffectStrength TEN_DEFAULT(1.0f); \
+    float    WaterEffectDepth    TEN_DEFAULT(1.0f); \
+    float2   FrameVertexPadding  TEN_DEFAULT(Vector2::Zero);
 
 // Vertex slot 1, per draw. IsWaterRoom: water rooms seen from outside the water are refracted.
 #define TEN_DRAW_VERTEX_UNIFORMS \

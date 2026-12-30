@@ -463,6 +463,7 @@ namespace TEN::Renderer
 		AddString(MENU_CENTER_ENTRY, y, g_GameFlow->GetString(STRING_CANCEL), optionColor, GetCenteredStringFlags(titleOption == (actionCount + 2)));
 	}
 
+	// Title menu strings at the configured position, alignment and scale, or the active title submenu.
 	void Renderer::RenderTitleMenu(Menu menu)
 	{
 		int titleOption = g_Gui.GetSelectedOption();
@@ -529,6 +530,7 @@ namespace TEN::Renderer
 		DrawAllStrings();
 	}
 
+	// Pause menu entries, or the statistics and options submenus opened from it.
 	void Renderer::RenderPauseMenu(Menu menu)
 	{
 		int y = 0;
@@ -576,6 +578,7 @@ namespace TEN::Renderer
 		DrawAllStrings();
 	}
 
+	// Savegame slot list for loading or saving; falls back to the inventory when saving is disabled.
 	void Renderer::RenderLoadSaveMenu()
 	{
 		if (!g_GameFlow->IsLoadSaveEnabled())
@@ -624,6 +627,8 @@ namespace TEN::Renderer
 		DrawAllStrings();
 	}
 
+	// Level selection list; long lists scroll smoothly towards the selection, fading entries near the edges,
+	// with arrow display sprites hinting at hidden entries.
 	void Renderer::RenderSelectLevel()
 	{
 		constexpr auto SCROLL_EASE	 = 0.3f;
@@ -739,6 +744,7 @@ namespace TEN::Renderer
 		DrawDisplaySprites(_gameCamera, true);
 	}
 
+	// Statistics page: time, distance, ammo, medipacks and secrets for the current level and the game.
 	void Renderer::DrawStatistics()
 	{
 		char buffer[40];
@@ -800,6 +806,7 @@ namespace TEN::Renderer
 		DrawAllStrings();
 	}
 
+	// Ring inventory: compass, inventory ring, ammo ring when active and the ammo selector.
 	void Renderer::RenderNewInventory()
 	{
 		g_Gui.DrawCompass(LaraItem);
@@ -1034,6 +1041,7 @@ namespace TEN::Renderer
 		}
 	}
 
+	// Script display items, drawn with their own camera and ambient light over the scene.
 	void Renderer::DrawDisplayItems()
 	{
 		if (!g_DrawItems.IsEmpty())
@@ -1274,6 +1282,7 @@ namespace TEN::Renderer
 		_graphicsSettingsRevision = revision;
 	}
 
+	// Test build watermark on the title level; does nothing in regular builds.
 	void Renderer::DrawDebugInfo(RenderView& view)
 	{
 #if TEST_BUILD
