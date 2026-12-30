@@ -271,7 +271,12 @@ namespace TEN::Utils
 		return GetHash(string.c_str());
 	}
 
-    Vector2 GetAspectCorrect2DPosition(const Vector2& pos)
+	std::optional<Vector2> Get2DPosition(const Vector3& pos)
+	{
+		return g_Renderer.Get2DPosition(pos);
+	}
+
+	Vector2 GetAspectCorrect2DPosition(const Vector2& pos)
     {
         auto screenRes = g_Renderer.GetScreenResolution().ToVector2();
         float screenResAspect = screenRes.x / screenRes.y;

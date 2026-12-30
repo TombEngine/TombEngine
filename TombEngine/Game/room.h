@@ -1,11 +1,15 @@
 #pragma once
 
+#include "Game/collision/Attractor.h"
 #include "Math/Math.h"
 #include "Physics/Physics.h"
 #include "Game/StaticMesh.h"
+#include "Specific/Structures/BoundingVolumeHierarchy.h"
 
+using namespace TEN::Collision::Attractor;
 using namespace TEN::Math;
 using namespace TEN::Physics;
+using namespace TEN::Structures;
 
 enum GAME_OBJECT_ID : short;
 enum class ReverbType : int;
@@ -91,6 +95,7 @@ public:
 	// Constructors
 
 	RoomObjectHandler() = default;
+	RoomObjectHandler(const std::vector<int>& ids, const std::vector<BoundingBox>& aabbs);
 
 	// Getters
 
@@ -137,16 +142,22 @@ struct RoomData
 
 	//RoomObjectHandler Moveables = RoomObjectHandler(); // TODO: Refactor linked list of items in room to use a BVH instead.
 	//RoomObjectHandler Statics	= RoomObjectHandler(); // TODO: Refactor to use BVH.
-
+		
+	// Object fields
 	std::vector<StaticMesh> mesh = {}; // Statics
 
-	CollisionMesh			   CollisionMesh  = {};
-	RoomObjectHandler		   Bridges		  = RoomObjectHandler();
-	RoomObjectHandler		   Doors		  = RoomObjectHandler();
-	std::vector<PortalData>	   Portals		  = {};
-	std::vector<TriggerVolume> TriggerVolumes = {};
-	std::vector<FloorInfo>	   Sectors		  = {};
+	CollisionMesh				 CollisionMesh  = {};
+	RoomObjectHandler			 Bridges		= RoomObjectHandler();
+	RoomObjectHandler			 Doors			= RoomObjectHandler();
+	std::vector<PortalData>		 Portals		= {};
+	std::vector<AttractorObject> Attractors		= {};
+	std::vector<TriggerVolume>	 TriggerVolumes	= {};
+	std::vector<FloorInfo>		 Sectors		= {};
 
+	// Tree fields
+	Bvh AttractorTree = Bvh();
+
+	// Renderer fields
 	std::vector<RoomLightData> lights	 = {};
 	std::vector<Vector3>	   positions = {};
 	std::vector<Vector3>	   normals	 = {};

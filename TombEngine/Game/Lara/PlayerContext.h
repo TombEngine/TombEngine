@@ -1,4 +1,5 @@
 #pragma once
+#include "Game/collision/Attractor.h"
 #include "Game/collision/Interaction.h"
 #include "Game/Lara/PlayerContextData.h"
 #include "Math/Math.h"
@@ -7,11 +8,42 @@ struct CollisionInfo;
 struct ItemInfo;
 struct LaraInfo;
 
+using namespace TEN::Collision::Attractor;
 using namespace TEN::Collision::Interaction;
 using namespace TEN::Math;
 
 namespace TEN::Entities::Player
 {
+	struct PlayerAttractorData
+	{
+		AttractorObject* Attractor = nullptr;
+		float			 PathDistance = 0.0f;
+		Vector3			 RelPosOffset = Vector3::Zero;
+		EulerAngles		 RelOrientOffset = EulerAngles::Identity;
+
+		Vector3		RelDeltaPos = Vector3::Zero;
+		EulerAngles RelDeltaOrient = EulerAngles::Identity;
+
+		~PlayerAttractorData();
+
+		void Attach(ItemInfo& playerItem, AttractorObject& attrac, float chainDist,
+			const Vector3& relPosOffset, const EulerAngles& relOrientOffset,
+			const Vector3& relDeltaPos, const EulerAngles& relDeltaOrient);
+		void Detach(ItemInfo& playerItem);
+
+		void Update(ItemInfo& playerItem, AttractorObject& attrac, float chainDist,
+			const Vector3& relPosOffset, const EulerAngles& relOrientOffset);
+	};
+
+	struct DebugAttractorData
+	{
+		std::optional<AttractorObject> Attrac0 = std::nullopt;
+		std::optional<AttractorObject> Attrac1 = std::nullopt;
+		std::optional<AttractorObject> Attrac2 = std::nullopt;
+
+		std::vector<AttractorObject> Attracs = {};
+	};
+
 	struct PlayerInteractionData
 	{
 		bool IsComplete = false;
@@ -32,6 +64,9 @@ namespace TEN::Entities::Player
 
 	public:
 		// Members
+		PlayerAttractorData Attractor = {};
+		DebugAttractorData	DebugAttracs = {};
+
 		int			ProjectedFloorHeight = 0; // Used for primitive offset blend. TODO: Real offset blend feature + object parenting. -- Sezz 2023.09.27
 		float		CalcJumpVelocity	 = 0;
 		Pose		NextCornerPos		 = Pose::Zero;

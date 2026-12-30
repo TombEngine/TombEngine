@@ -1,5 +1,8 @@
 #pragma once
 #include "Game/collision/collide_room.h"
+#include "Game/Lara/PlayerContextData.h"
+
+using namespace TEN::Entities::Player;
 
 enum class JumpDirection;
 enum class WaterStatus;
@@ -37,6 +40,8 @@ void HandlePlayerExtraAnim(ItemInfo& item);
 void HandlePlayerWetnessDrips(ItemInfo& item);
 void HandlePlayerDiveBubbles(ItemInfo& item);
 void HandlePlayerAirBubbles(ItemInfo* item);
+void HandlePlayerAttractorParent(ItemInfo& item);
+void UpdatePlayerClimbParent(ItemInfo& item);
 
 void EasePlayerElevation(ItemInfo* item, int relHeight);
 void HandlePlayerElevationChange(ItemInfo* item, CollisionInfo* coll);
@@ -84,3 +89,6 @@ void ResetPlayerLookAround(ItemInfo& item, float alpha = 0.1f);
 void RumbleLaraHealthCondition(ItemInfo* item);
 
 float GetPlayerJumpVelocity(float height);
+
+void SetPlayerClimb(ItemInfo& item, const ClimbContextData& climbContext);
+void SetPlayerTreadWaterStepOut(ItemInfo& item, const WaterTreadStepOutContextData& stepOutContext);
