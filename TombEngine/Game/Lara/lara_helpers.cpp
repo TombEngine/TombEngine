@@ -1677,12 +1677,12 @@ static Vector2 GetTrueSlideEscapeDirection(const ItemInfo& item, const Collision
 	constexpr auto SLOPE_MIN  = 0.01f;
 
 	auto lowestDir = Vector2::Zero;
-	int lowestFloorHeight = GetPointCollision(item, 0, 0, -coll.Setup.Height / 2).GetFloorHeight();
+	int floorHeight = GetPointCollision(item, 0, 0, -coll.Setup.Height / 2).GetFloorHeight();
+	int lowestFloorHeight = floorHeight + minDrop;
 
 	auto prevPos = coll.Setup.PrevPosition;
 	auto prevPointColl = GetPointCollision(Vector3i(prevPos.x, prevPos.y - (coll.Setup.Height / 2), prevPos.z), item.Location.RoomNumber);
-	int restFloorHeight = std::max(lowestFloorHeight, prevPointColl.GetFloorHeight());
-	lowestFloorHeight += minDrop;
+	int restFloorHeight = std::max(floorHeight, prevPointColl.GetFloorHeight());
 
 	for (int i = 0; i < SIDE_COUNT; i++)
 	{
@@ -1701,12 +1701,10 @@ static Vector2 GetTrueSlideEscapeDirection(const ItemInfo& item, const Collision
 		if (!slideAngle.has_value())
 			continue;
 
-		// Floor along wall is not lower.
-		if (*slideAngle != angle &&
-			GetPointCollision(item, *slideAngle, coll.Setup.Radius / 2, -coll.Setup.Height / 2).GetFloorHeight() <= restFloorHeight)
-		{
+		// Way starts uphill, or floor along wall is not lower.
+		int nearFloorHeight = GetPointCollision(item, *slideAngle, coll.Setup.Radius / 2, -coll.Setup.Height / 2).GetFloorHeight();
+		if (nearFloorHeight < floorHeight || (*slideAngle != angle && nearFloorHeight <= restFloorHeight))
 			continue;
-		}
 
 		lowestDir = dir;
 		lowestFloorHeight = pointColl.GetFloorHeight();
