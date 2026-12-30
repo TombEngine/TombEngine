@@ -1691,8 +1691,11 @@ static Vector2 GetTrueSlideEscapeDirection(const ItemInfo& item, const Collision
 		auto dir = Vector2(phd_sin(angle), phd_cos(angle));
 
 		auto pointColl = GetPointCollision(item, angle, dist, -coll.Setup.Height / 2);
-		if (pointColl.IsWall() || pointColl.GetFloorHeight() <= lowestFloorHeight)
+		if (pointColl.IsWall() || pointColl.GetFloorHeight() <= lowestFloorHeight ||
+			pointColl.GetCeilingHeight() > (item.Pose.Position.y - coll.Setup.Height))
+		{
 			continue;
+		}
 
 		// Slope leads back to player.
 		if (pointColl.IsSteepFloor() && GetFloorSlope(pointColl).Dot(dir) <= SLOPE_MIN)
@@ -1775,6 +1778,7 @@ static Vector2 GetTrueSlideSlope(const ItemInfo& item, const CollisionInfo& coll
 		auto creasePointColl = GetPointCollision(item, creaseAngle, OFFSET_RADIUS(coll.Setup.Radius), -coll.Setup.Height / 2, creaseOffset);
 		bool isHeld = (creaseSlope.Length() < SLOPE_MIN ||
 					   creasePointColl.IsWall() || (creasePointColl.GetFloorHeight() - item.Pose.Position.y) < -STEPUP_HEIGHT ||
+					   creasePointColl.GetCeilingHeight() > (item.Pose.Position.y - coll.Setup.Height) ||
 					   (isNextToWall && GetTrueSlideAngle(item, coll, creaseAngle) != creaseAngle));
 
 		slopes.push_back(aheadSlope);
