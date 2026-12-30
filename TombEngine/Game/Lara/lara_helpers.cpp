@@ -1585,7 +1585,7 @@ static bool TestTrueSlideWall(const ItemInfo& item, const CollisionInfo& coll, s
 	float dist = OFFSET_RADIUS(coll.Setup.Radius);
 	auto wallDir = Vector2(phd_sin(wallAngle), phd_cos(wallAngle));
 
-	// Keep lower step as wall while player slides along it without push. NOTE: They would zigzag at it otherwise.
+	// Keep lower step as wall, or player zigzags. NOTE: After push, any movement seems along step.
 	auto move = (item.Pose.Position - coll.Setup.PrevPosition).ToVector3();
 	auto moveDir = Vector2(move.x, move.z);
 	bool isAlongStep = (!isDiagonal && coll.CollisionType == CollisionType::None &&
@@ -1597,7 +1597,7 @@ static bool TestTrueSlideWall(const ItemInfo& item, const CollisionInfo& coll, s
 		if (pointColl.IsWall())
 			return true;
 
-		// Get height at collision box, as top of step may fall with slope. Near point is beside step.
+		// Top of step may fall toward collision box. Near point is beside step.
 		float drop = 0.0f;
 		if (isDiagonal && !isNear)
 			drop = std::max(0.0f, GetFloorSlope(pointColl).Dot(wallDir) * ((dist * 1.25f) - coll.Setup.Radius));
@@ -1612,7 +1612,7 @@ static bool TestTrueSlideWall(const ItemInfo& item, const CollisionInfo& coll, s
 		if (!TestDiagonalStepSide(pointColl, wallAngle))
 			return (!isDiagonal && isBlocked(pointColl));
 
-		// If nearer half is blocked, player faces its straight side, unless already in same sector.
+		// Player faces straight side of blocked nearer half, unless already in same sector.
 		auto nearPos = GetMirroredDiagonalStepPosition(pointColl);
 		auto nearPointColl = GetPointCollision(nearPos, pointColl.GetRoomNumber());
 		if (isBlocked(nearPointColl, true))
@@ -1715,7 +1715,7 @@ static Vector2 GetTrueSlideEscapeDirection(const ItemInfo& item, const Collision
 	return lowestDir;
 }
 
-// Get slope player slides down. If player is held, get direction to lowest floor or zero.
+// Get slope, or way out if player is held. Zero if none.
 // NOTE: Crease is line where slopes run toward each other.
 
 static Vector2 GetTrueSlideSlope(const ItemInfo& item, const CollisionInfo& coll)
