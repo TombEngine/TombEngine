@@ -1749,9 +1749,13 @@ static Vector2 GetTrueSlideSlope(const ItemInfo& item, const CollisionInfo& coll
 
 		// Slope ahead doesn't lead back.
 		auto deltaSlope = slope - aheadSlope;
-		auto aheadDir = isNextToWall ? Vector2(phd_sin(aheadAngle), phd_cos(aheadAngle)) : deltaSlope;
-		if (slope.Dot(deltaSlope) <= TOLERANCE || aheadSlope.Dot(aheadDir) >= 0.0f)
+		auto aheadDir = Vector2(phd_sin(aheadAngle), phd_cos(aheadAngle));
+		if (slope.Dot(deltaSlope) <= TOLERANCE || aheadSlope.Dot(isNextToWall ? aheadDir : deltaSlope) >= 0.0f)
 			break;
+
+		// Get distance to crease, where both slopes are equally high.
+		float creaseDist = (relFloorHeight - (aheadSlope.Dot(aheadDir) * dist)) / deltaSlope.Dot(aheadDir);
+		creaseDist = std::clamp(creaseDist, 0.0f, dist);
 
 		// Get gentlest crease. NOTE: Both slopes drop equally along it.
 		auto creaseSlope = slope;
@@ -1765,8 +1769,10 @@ static Vector2 GetTrueSlideSlope(const ItemInfo& item, const CollisionInfo& coll
 		}
 
 		// Player is held if crease is level, blocked, or runs into other slope.
+		// NOTE: Probe from crease, as player may be beside it.
 		short creaseAngle = GetDownhillAngle(creaseSlope);
-		auto creasePointColl = GetPointCollision(item, creaseAngle, OFFSET_RADIUS(coll.Setup.Radius), -coll.Setup.Height / 2);
+		float creaseOffset = phd_sin(aheadAngle - creaseAngle) * creaseDist;
+		auto creasePointColl = GetPointCollision(item, creaseAngle, OFFSET_RADIUS(coll.Setup.Radius), -coll.Setup.Height / 2, creaseOffset);
 		bool isHeld = (creaseSlope.Length() < SLOPE_MIN ||
 					   creasePointColl.IsWall() || (creasePointColl.GetFloorHeight() - item.Pose.Position.y) < -STEPUP_HEIGHT ||
 					   (isNextToWall && GetTrueSlideAngle(item, coll, creaseAngle) != creaseAngle));
