@@ -1825,6 +1825,8 @@ static void SetLaraTrueSlideAnimation(ItemInfo* item, CollisionInfo* coll)
 			wallSlideAngle = GetTrueSlideAngle(*item, *coll, GetDownhillAngle(escapeDir));
 	}
 
+	bool isCaughtOnStatic = false;
+
 	ShiftItem(item, coll);
 
 	// Update floor height after push. NOTE: Higher drop must lead to fall, not snap.
@@ -1848,7 +1850,10 @@ static void SetLaraTrueSlideAnimation(ItemInfo* item, CollisionInfo* coll)
 			short wallAngle = GetQuadrant(coll->Setup.ForwardAngle) * ANGLE(90.0f);
 			short deltaAngle = Geometry::GetShortestAngle(wallAngle, downhillAngle);
 			if (wallSlideAngle == downhillAngle && abs(deltaAngle) >= TRUE_SLIDE_WALL_HOLD_ANGLE && abs(deltaAngle) < ANGLE(90.0f))
+			{
+				isCaughtOnStatic = coll->HitStatic;
 				wallSlideAngle = wallAngle + ((deltaAngle > 0) ? ANGLE(90.0f) : ANGLE(-90.0f));
+			}
 		}
 		// Pushed back to same place between two walls; stay there.
 		else if (slope != Vector2::Zero && !newWallSlideAngle.has_value() &&
@@ -1861,8 +1866,8 @@ static void SetLaraTrueSlideAnimation(ItemInfo* item, CollisionInfo* coll)
 
 	short slideAngle = wallSlideAngle.value_or(downhillAngle);
 
-	// Keep facing downhill at solid object, or body twitches.
-	short faceAngle = coll->HitStatic ? downhillAngle : slideAngle;
+	// Keep facing downhill at solid static, or body twitches.
+	short faceAngle = isCaughtOnStatic ? downhillAngle : slideAngle;
 
 	bool isAtBottom = (slope == Vector2::Zero || !wallSlideAngle.has_value());
 	if (isAtBottom && isSliding)
