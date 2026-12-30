@@ -1579,8 +1579,18 @@ static Vector2 GetFloorSlope(PointCollisionData& pointColl)
 
 static bool TestTrueSlideWall(const ItemInfo& item, const CollisionInfo& coll, short wallAngle)
 {
+	constexpr auto TOLERANCE = 2.0f;
+
 	bool isDiagonal = ((wallAngle % ANGLE(90.0f)) != 0);
 	float dist = OFFSET_RADIUS(coll.Setup.Radius);
+	auto wallDir = Vector2(phd_sin(wallAngle), phd_cos(wallAngle));
+
+	// Keep lower step as wall while player slides along it without push. NOTE: They would zigzag at it otherwise.
+	auto move = (item.Pose.Position - coll.Setup.PrevPosition).ToVector3();
+	auto moveDir = Vector2(move.x, move.z);
+	bool isAlongStep = (!isDiagonal && coll.CollisionType == CollisionType::None &&
+						moveDir != Vector2::Zero && abs(moveDir.Dot(wallDir)) <= TOLERANCE);
+	int stepHeight = isAlongStep ? (int)CLICK(1.0f) : STEPUP_HEIGHT;
 
 	auto isBlocked = [&](PointCollisionData& pointColl, bool isNear = false)
 	{
@@ -1590,12 +1600,9 @@ static bool TestTrueSlideWall(const ItemInfo& item, const CollisionInfo& coll, s
 		// Get height at collision box, as top of step may fall with slope. Near point is beside step.
 		float drop = 0.0f;
 		if (isDiagonal && !isNear)
-		{
-			auto wallDir = Vector2(phd_sin(wallAngle), phd_cos(wallAngle));
 			drop = std::max(0.0f, GetFloorSlope(pointColl).Dot(wallDir) * ((dist * 1.25f) - coll.Setup.Radius));
-		}
 
-		return ((pointColl.GetFloorHeight() - drop - item.Pose.Position.y) < -STEPUP_HEIGHT ||
+		return ((pointColl.GetFloorHeight() - drop - item.Pose.Position.y) < -stepHeight ||
 				pointColl.GetCeilingHeight() > (item.Pose.Position.y - coll.Setup.Height));
 	};
 
