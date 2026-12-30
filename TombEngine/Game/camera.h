@@ -112,7 +112,7 @@ void CalculateBounce(bool binocularMode);
 void RumbleScreen();
 bool TestBoundsCollideCamera(const GameBoundingBox& bounds, const Pose& pose, short radius);
 bool TestLockedCamera();
-void ItemPushCamera(GameBoundingBox* bounds, Pose* pos, short radius);
+bool ItemPushCamera(GameBoundingBox* bounds, Pose* pos, short radius);
 void ItemsCollideCamera();
 void RefreshFixedCamera(short camNumber);
 
