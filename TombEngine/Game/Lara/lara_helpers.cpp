@@ -1861,6 +1861,9 @@ static void SetLaraTrueSlideAnimation(ItemInfo* item, CollisionInfo* coll)
 
 	short slideAngle = wallSlideAngle.value_or(downhillAngle);
 
+	// Keep facing downhill at solid object, or body twitches.
+	short faceAngle = coll->HitStatic ? downhillAngle : slideAngle;
+
 	bool isAtBottom = (slope == Vector2::Zero || !wallSlideAngle.has_value());
 	if (isAtBottom && isSliding)
 	{
@@ -1883,7 +1886,7 @@ static void SetLaraTrueSlideAnimation(ItemInfo* item, CollisionInfo* coll)
 	}
 
 	// Swap forward and backward slide only well past 90 degrees.
-	int deltaAngle = abs(Geometry::GetShortestAngle(item->Pose.Orientation.y, slideAngle));
+	int deltaAngle = abs(Geometry::GetShortestAngle(item->Pose.Orientation.y, faceAngle));
 	if (isSliding)
 		deltaAngle += isSlidingForward ? -TOLERANCE_ANGLE : TOLERANCE_ANGLE;
 
@@ -1898,7 +1901,7 @@ static void SetLaraTrueSlideAnimation(ItemInfo* item, CollisionInfo* coll)
 	// Align at once on slide start, turn smoothly later.
 	short backAngle = isBack ? ANGLE(180.0f) : 0;
 	auto orient = item->Pose.Orientation;
-	orient.y = slideAngle + backAngle;
+	orient.y = faceAngle + backAngle;
 	item->Pose.Orientation.Lerp(orient, isSliding ? TURN_ALPHA : 1.0f);
 
 	// NOTE: Movement along wall can't wait for turn.
