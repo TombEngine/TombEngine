@@ -1673,8 +1673,9 @@ static short GetDownhillAngle(const Vector2& slope)
 
 static Vector2 GetTrueSlideEscapeDirection(const ItemInfo& item, const CollisionInfo& coll, float dist, int minDrop)
 {
-	constexpr auto SIDE_COUNT = 8;
-	constexpr auto SLOPE_MIN  = 0.01f;
+	constexpr auto SIDE_COUNT		= 8;
+	constexpr auto SLOPE_MIN		= 0.01f;
+	constexpr auto HEIGHT_TOLERANCE = 1; // NOTE: Floor heights are cut to whole units.
 
 	auto lowestDir = Vector2::Zero;
 	int floorHeight = GetPointCollision(item, 0, 0, -coll.Setup.Height / 2).GetFloorHeight();
@@ -1701,9 +1702,10 @@ static Vector2 GetTrueSlideEscapeDirection(const ItemInfo& item, const Collision
 		if (!slideAngle.has_value())
 			continue;
 
-		// Way starts uphill, or floor along wall is not lower.
-		int nearFloorHeight = GetPointCollision(item, *slideAngle, coll.Setup.Radius / 2, -coll.Setup.Height / 2).GetFloorHeight();
-		if (nearFloorHeight < floorHeight || (*slideAngle != angle && nearFloorHeight <= restFloorHeight))
+		// Way starts uphill, or floor along wall is not lower. NOTE: Probe where next frame leads.
+		float nearDist = std::max<float>(item.Animation.Velocity.z, coll.Setup.Radius / 2);
+		int nearFloorHeight = GetPointCollision(item, *slideAngle, nearDist, -coll.Setup.Height / 2).GetFloorHeight();
+		if (nearFloorHeight < (floorHeight - HEIGHT_TOLERANCE) || (*slideAngle != angle && nearFloorHeight <= restFloorHeight))
 			continue;
 
 		lowestDir = dir;
