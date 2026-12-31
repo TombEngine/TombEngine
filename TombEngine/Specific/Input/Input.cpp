@@ -7,17 +7,24 @@
 #include "Game/items.h"
 #include "Game/savegame.h"
 #include "Math/Math.h"
+#include "Renderer/Backend/SceneRenderer.h"
+#include "Renderer/UI/ImGuiIntegration.h"
 #include "Renderer/Renderer.h"
 #include "Renderer/RendererEnums.h"
 #include "Sound/sound.h"
 #include "Specific/clock.h"
+#include "Specific/configuration.h"
 #include "Specific/EngineMain.h"
+#include "Specific/Screenshot.h"
 #include "Specific/trutils.h"
+#include "Specific/WindowMode.h"
 
 using namespace TEN::Gui;
 using namespace TEN::Math;
 using namespace TEN::Utils;
 using TEN::Renderer::g_Renderer;
+using TEN::Renderer::ImGuiIsOverlayVisible;
+
 
 namespace TEN::Input
 {
@@ -240,16 +247,17 @@ namespace TEN::Input
 
 	void SetRelativeMouseMode(bool relative)
 	{
-#ifdef _DEBUG
-		return;
-#endif
-		relative = relative || g_Renderer.IsFullScreen();
+	 // The ImGui debug overlay needs the visible cursor, even in fullscreen.
+		if (ImGuiIsOverlayVisible())
+			relative = false;
+		else
+			relative = relative || !g_Configuration.EnableWindowedMode;
 
 		if (MouseRelativeMode == relative)
 			return;
 
 		if (SDL_SetWindowRelativeMouseMode(g_Platform->GetSDL3Window(), relative))
-			MouseRelativeMode = relative;
+			 MouseRelativeMode = relative;
 	}
 
 	GamepadType GetGamepadType()
@@ -652,7 +660,7 @@ namespace TEN::Input
 		static bool dbScreenshot = true;
 		bool screenshotKey = KeyMap[SDL_SCANCODE_PRINTSCREEN] || KeyMap[SDL_SCANCODE_F12];
 		if (screenshotKey && dbScreenshot)
-			g_Renderer.SaveScreenshot();
+			SaveScreenshot();
 		dbScreenshot = !screenshotKey;
 
 		// Toggle fullscreen.
@@ -660,27 +668,33 @@ namespace TEN::Input
 		bool altHeld = KeyMap[SDL_SCANCODE_LALT] || KeyMap[SDL_SCANCODE_RALT];
 		bool fullscreenKey = altHeld && KeyMap[SDL_SCANCODE_RETURN];
 		if (fullscreenKey && dbFullscreen)
-		{
-			g_Configuration.EnableWindowedMode = !g_Configuration.EnableWindowedMode;
-			SaveConfiguration();
-			g_Renderer.ToggleFullScreen();
-		}
+			TEN::Window::ToggleWindowMode();
+
 		dbFullscreen = !fullscreenKey;
 
 		if (!DebugMode)
 			return;
 
-		// Switch debug page.
+		// Switch debug page, or debug page group with Shift.
 		static bool dbDebugPage = true;
 		bool debugPageKey = KeyMap[SDL_SCANCODE_F10] || KeyMap[SDL_SCANCODE_F11];
 		if (debugPageKey && dbDebugPage)
-			g_Renderer.SwitchDebugPage(KeyMap[SDL_SCANCODE_F10] != 0.0f);
+		{
+			bool shiftHeld = KeyMap[SDL_SCANCODE_LSHIFT] || KeyMap[SDL_SCANCODE_RSHIFT];
+			g_Renderer.SwitchDebugPage(KeyMap[SDL_SCANCODE_F10] != 0.0f, shiftHeld);
+		}
 		dbDebugPage = !debugPageKey;
+
+		// Toggle performance overlay.
+		static bool dbPerformanceOverlay = true;
+		if (KeyMap[SDL_SCANCODE_F8] && dbPerformanceOverlay)
+			g_Renderer.TogglePerformanceOverlay();
+		dbPerformanceOverlay = !KeyMap[SDL_SCANCODE_F8];
 
 		// Cycle pathfinding display.
 		static bool dbPathfindingCycle = true;
 		if (KeyMap[SDL_SCANCODE_TAB] && dbPathfindingCycle &&
-			g_Renderer.GetDebugPage() == RendererDebugPage::PathfindingStats)
+			GetDebugPage() == RendererDebugPage::PathfindingStats)
 		{
 			CyclePathfindingDisplay();
 		}
@@ -689,7 +703,10 @@ namespace TEN::Input
 		// Reload shaders.
 		static bool dbReloadShaders = true;
 		if (KeyMap[SDL_SCANCODE_F9] && dbReloadShaders)
+		{
 			g_Renderer.ReloadShaders();
+		}
+
 		dbReloadShaders = !KeyMap[SDL_SCANCODE_F9];
 	}
 
@@ -817,7 +834,7 @@ namespace TEN::Input
 		float absX = 0.0f, absY = 0.0f;
 		SDL_GetMouseState(&absX, &absY);
 
-		auto screenRes = g_Renderer.GetScreenResolution();
+		auto screenRes = GetConfiguredScreenResolution();
 		auto areaRes = Vector2((float)screenRes.x, (float)screenRes.y);
 		auto areaPos = Vector2(absX, absY);
 		return (DISPLAY_SPACE_RES * (areaPos / areaRes));

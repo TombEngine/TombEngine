@@ -169,7 +169,7 @@ namespace TEN::Entities::Switches
 		if (!isDisabled)
 		{
 			auto offset = Vector3(0, switchItem->GetAabb().Extents.y, 0);
-			g_Hud.InteractionHighlighter.Test(*laraItem, *switchItem, InteractionMode::Activation, InteractionType::Use, offset);
+			g_Hud.InteractionHighlighter.Test(*laraItem, *switchItem, InteractionMode::Activation, InteractionIcon::Use, offset);
 		}
 
 		bool isUnderwater = (lara->Control.WaterStatus == WaterStatus::Underwater);

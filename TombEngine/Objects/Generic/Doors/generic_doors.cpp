@@ -388,7 +388,7 @@ namespace TEN::Entities::Doors
 				doorItem.ItemFlags[0]--;
 				doorItem.Pose.Position.y -= TEN::Entities::Switches::COG_DOOR_SPEED;
 				
-				int y = bounds.Y1 + doorItem.ItemFlags[2] - CLICK(1);
+				int y = doorItem.StartPose.Position.y + bounds.Y1 - CLICK(1);
 				if (doorItem.Pose.Position.y < y)
 				{
 					doorItem.Pose.Position.y = y;

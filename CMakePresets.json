@@ -1,0 +1,53 @@
+{
+    "version": 6,
+    "cmakeMinimumRequired": { "major": 3, "minor": 25, "patch": 0 },
+    "configurePresets": [
+        {
+            "name": "windows",
+            "displayName": "Windows x64 (MSVC, newest Visual Studio)",
+            "binaryDir": "${sourceDir}/Build/CMake/windows",
+            "architecture": { "value": "x64", "strategy": "set" },
+            "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" }
+        },
+        {
+            "name": "unix-base",
+            "hidden": true,
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/Build/CMake/${presetName}"
+        },
+        {
+            "name": "linux-debug",
+            "displayName": "Linux Debug (GCC, or the compiler set in CXX)",
+            "inherits": "unix-base",
+            "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" },
+            "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Linux" }
+        },
+        {
+            "name": "linux-release",
+            "displayName": "Linux Release (GCC, or the compiler set in CXX)",
+            "inherits": "linux-debug",
+            "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
+        },
+        {
+            "name": "macos-debug",
+            "displayName": "macOS Debug (Homebrew GCC for C++, Apple Clang for C and Objective-C)",
+            "inherits": "unix-base",
+            "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" },
+            "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Darwin" }
+        },
+        {
+            "name": "macos-release",
+            "displayName": "macOS Release (Homebrew GCC for C++, Apple Clang for C and Objective-C)",
+            "inherits": "macos-debug",
+            "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
+        }
+    ],
+    "buildPresets": [
+        { "name": "windows-debug", "configurePreset": "windows", "configuration": "Debug" },
+        { "name": "windows-release", "configurePreset": "windows", "configuration": "Release" },
+        { "name": "linux-debug", "configurePreset": "linux-debug" },
+        { "name": "linux-release", "configurePreset": "linux-release" },
+        { "name": "macos-debug", "configurePreset": "macos-debug" },
+        { "name": "macos-release", "configurePreset": "macos-release" }
+    ]
+}

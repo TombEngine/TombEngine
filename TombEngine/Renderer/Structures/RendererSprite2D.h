@@ -1,9 +1,10 @@
 #pragma once
-#include "Renderer/Structures/RendererSprite.h"
 #include "Renderer/RendererEnums.h"
+#include "Renderer/Structures/RendererSprite.h"
 
 namespace TEN::Renderer::Structures
 {
+	// 2D sprite drawn on top of the scene; Priority orders the sprites.
 	struct RendererDisplaySpriteToDraw
 	{
 		const RendererSprite* SpritePtr = nullptr;

@@ -180,7 +180,7 @@ namespace TEN::Scripting
 	void Static::SetSlot(int slotID)
 	{
 		_static.Slot = slotID;
-		_static.Dirty = true;
+		_static.Revision++;
 	}
 
 	/// Set this static's world position.
@@ -189,7 +189,7 @@ namespace TEN::Scripting
 	void Static::SetPosition(const Vec3& pos)
 	{
 		_static.Pose.Position = pos.ToVector3i();
-		_static.Dirty = true;
+		_static.Revision++;
 	}
 
 	/// Set this static's rotation.
@@ -198,7 +198,7 @@ namespace TEN::Scripting
 	void Static::SetRotation(const Rotation& rot)
 	{
 		_static.Pose.Orientation = rot.ToEulerAngles();
-		_static.Dirty = true;
+		_static.Revision++;
 	}
 
 	/// Set this static's world scale.
@@ -207,13 +207,13 @@ namespace TEN::Scripting
 	void Static::SetScale(const Vec3& scale)
 	{
 		_static.Pose.Scale = scale.ToVector3();
-		_static.Dirty = true;
+		_static.Revision++;
 	}
 
 	void Static::SetScale(float scale)
 	{
 		_static.Pose.Scale = Vector3(scale);
-		_static.Dirty = true;
+		_static.Revision++;
 	}
 
 	/// Set this static's color.
@@ -222,7 +222,7 @@ namespace TEN::Scripting
 	void Static::SetColor(ScriptColor const& col)
 	{
 		_static.Color = col;
-		_static.Dirty = true;
+		_static.Revision++;
 	}
 
 	/// Set this static's hit points. Used only with shatterable statics.

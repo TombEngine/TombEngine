@@ -1,6 +1,6 @@
 #include "framework.h"
+#include "Renderer/RendererUtils.h"
 
-#include "Renderer/Renderer.h"
 #include "Scripting/Include/Flow/ScriptInterfaceFlowHandler.h"
 
 namespace TEN::Renderer::Utils

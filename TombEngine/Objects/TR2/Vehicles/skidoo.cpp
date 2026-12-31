@@ -296,6 +296,8 @@ namespace TEN::Entities::Vehicles
 			ClearAction(In::Back);
 			ClearAction(In::Left);
 			ClearAction(In::Right);
+			ClearAction(In::Accelerate);
+			ClearAction(In::Brake);
 		}
 		else if (laraItem->Animation.ActiveState == SKIDOO_STATE_JUMP_OFF)
 		{

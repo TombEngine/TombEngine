@@ -4,8 +4,8 @@
 
 namespace TEN::Renderer::RHI
 {
-    // Loads a shader compiled offline by Shaders/CompileShaders.ps1. The bytecode format is chosen
-    // from the device backend, the resource counts come from the .meta file written by the compiler.
-    std::unique_ptr<IShader> LoadShader(IDevice& device, const std::string& binaryDirectory, const std::string& name, const std::string& entryPoint,
+    // Loads a shader from the cache folder of the device format, filled by the shader cache (ShaderCache.h). The
+    // stage, resource counts and thread group size are stored with the code.
+    std::unique_ptr<IShader> LoadShader(IDevice& device, const std::filesystem::path& cacheDirectory, const std::string& name, const std::string& entryPoint,
                                         const std::string& permutation = {});
 }

@@ -2,85 +2,188 @@
 
 #include "Renderer/Renderer.h"
 #include "Renderer/RendererEnums.h"
+#include "Specific/configuration.h"
 #include "Specific/trutils.h"
 
 using TEN::Renderer::g_Renderer;
 
 namespace TEN::Utils
 {
+	// UTF-8 conversion that does not depend on the C locale. wchar_t holds UTF-16 on Windows and UTF-32 elsewhere;
+	// invalid sequences become the replacement character, as with the Windows API.
+
+	constexpr auto REPLACEMENT_CHARACTER = 0xFFFDu;
+
+	static bool IsSurrogate(unsigned int codePoint)
+	{
+		return (codePoint >= 0xD800 && codePoint <= 0xDFFF);
+	}
+
+	static void AppendUtf8(std::string& string, unsigned int codePoint)
+	{
+		if (codePoint > 0x10FFFF || IsSurrogate(codePoint))
+			codePoint = REPLACEMENT_CHARACTER;
+
+		if (codePoint < 0x80)
+		{
+			string += (char)codePoint;
+		}
+		else if (codePoint < 0x800)
+		{
+			string += (char)(0xC0 | (codePoint >> 6));
+			string += (char)(0x80 | (codePoint & 0x3F));
+		}
+		else if (codePoint < 0x10000)
+		{
+			string += (char)(0xE0 | (codePoint >> 12));
+			string += (char)(0x80 | ((codePoint >> 6) & 0x3F));
+			string += (char)(0x80 | (codePoint & 0x3F));
+		}
+		else
+		{
+			string += (char)(0xF0 | (codePoint >> 18));
+			string += (char)(0x80 | ((codePoint >> 12) & 0x3F));
+			string += (char)(0x80 | ((codePoint >> 6) & 0x3F));
+			string += (char)(0x80 | (codePoint & 0x3F));
+		}
+	}
+
+	static void AppendWide(std::wstring& wString, unsigned int codePoint)
+	{
+		if (sizeof(wchar_t) == 2 && codePoint >= 0x10000)
+		{
+			codePoint -= 0x10000;
+			wString += (wchar_t)(0xD800 + (codePoint >> 10));
+			wString += (wchar_t)(0xDC00 + (codePoint & 0x3FF));
+			return;
+		}
+
+		wString += (wchar_t)codePoint;
+	}
+
+	// Decodes the code point at the index and moves the index past it.
+	static unsigned int DecodeUtf8(const std::string& string, int& index)
+	{
+		auto lead = (unsigned char)string[index++];
+		if (lead < 0x80)
+			return lead;
+
+		int continuationCount = 0;
+		unsigned int codePoint = 0;
+		unsigned int minCodePoint = 0;
+
+		if ((lead & 0xE0) == 0xC0)
+		{
+			continuationCount = 1;
+			codePoint = lead & 0x1F;
+			minCodePoint = 0x80;
+		}
+		else if ((lead & 0xF0) == 0xE0)
+		{
+			continuationCount = 2;
+			codePoint = lead & 0x0F;
+			minCodePoint = 0x800;
+		}
+		else if ((lead & 0xF8) == 0xF0)
+		{
+			continuationCount = 3;
+			codePoint = lead & 0x07;
+			minCodePoint = 0x10000;
+		}
+		else
+		{
+			return REPLACEMENT_CHARACTER;
+		}
+
+		for (int i = 0; i < continuationCount; i++)
+		{
+			if (index >= (int)string.size() || ((unsigned char)string[index] & 0xC0) != 0x80)
+				return REPLACEMENT_CHARACTER;
+
+			codePoint = (codePoint << 6) | ((unsigned char)string[index++] & 0x3F);
+		}
+
+		// Overlong encodings, surrogates and values past Unicode are invalid.
+		if (codePoint < minCodePoint || codePoint > 0x10FFFF || IsSurrogate(codePoint))
+			return REPLACEMENT_CHARACTER;
+
+		return codePoint;
+	}
+
 	float ToMegabytes(unsigned long long bytes)
 	{
 		return (float)bytes / (1024.0f * 1024.0f);
 	}
 
-	std::string ConstructAssetDirectory(std::string customDirectory)
+	std::string ToForwardSlashes(std::string path)
 	{
-		static const int searchDepth = 2;
-		static const std::string upDir = "../";
-		static const std::string testPath = "Scripts/Gameflow.lua";
+		std::replace(path.begin(), path.end(), '\\', '/');
+		return path;
+	}
 
+	// Looks for the folder holding Scripts/Gameflow.lua in the custom directory and then in the base directory itself,
+	// each also up to two levels above. An absolute custom directory is only looked at as given.
+	static std::optional<std::string> FindAssetDirectory(const std::string& baseDirectory, const std::string& customDirectory)
+	{
+		constexpr auto SEARCH_DEPTH = 2;
+		constexpr auto TEST_PATH = "Scripts/Gameflow.lua";
+
+		bool isCustomAbsolute = std::filesystem::path(customDirectory).is_absolute();
+		for (int useCustomDirectory = 1; useCustomDirectory >= 0; useCustomDirectory--)
+		{
+			if (useCustomDirectory && customDirectory.empty())
+				continue;
+
+			bool isAbsolute = (useCustomDirectory && isCustomAbsolute);
+			for (int depth = 0; depth <= (isAbsolute ? 0 : SEARCH_DEPTH); depth++)
+			{
+				auto result = isAbsolute ? std::string{} : baseDirectory;
+				for (int level = 0; level < depth; level++)
+					result += "../";
+
+				if (useCustomDirectory)
+					result += customDirectory;
+
+				if (std::filesystem::is_regular_file(result + TEST_PATH))
+					return result;
+			}
+		}
+
+		return std::nullopt;
+	}
+
+	// Searches from the working directory first, then from the folder of the executable, so the game also starts when
+	// it is launched from another folder.
+	std::string ConstructAssetDirectory(std::string customDirectory, std::string binaryDirectory)
+	{
 		if (!customDirectory.empty())
 		{
-			// Replace all backslashes with forward slashes.
-			std::replace(customDirectory.begin(), customDirectory.end(), '\\', '/');
-
-			// Add trailing slash if missing.
+			customDirectory = ToForwardSlashes(customDirectory);
 			if (customDirectory.back() != '/')
 				customDirectory += '/';
 		}
 
-		// Wrap directory depth searching into try-catch block to avoid crashes if we get too
-		// shallow directory level (e.g. if user have placed executable in a disk root folder).
+		if (!binaryDirectory.empty())
+		{
+			binaryDirectory = ToForwardSlashes(binaryDirectory);
+			if (binaryDirectory.back() != '/')
+				binaryDirectory += '/';
+		}
 
+		// Filesystem queries may throw on malformed or inaccessible paths.
 		try
 		{
-			// First, search custom directory, if exists, only then try own (empty) subdirectory.
+			auto result = FindAssetDirectory(std::string{}, customDirectory);
+			if (!result.has_value() && !binaryDirectory.empty())
+				result = FindAssetDirectory(binaryDirectory, customDirectory);
 
-			for (int useCustomSubdirectory = 1; useCustomSubdirectory >= 0; useCustomSubdirectory--)
-			{
-				// Quickly exit if no custom directory specified.
-
-				if (useCustomSubdirectory && customDirectory.empty())
-					continue;
-
-				for (int depth = 0; depth < searchDepth + 1; depth++)
-				{
-					auto result = useCustomSubdirectory ? customDirectory : std::string{};
-					bool isAbsolute = useCustomSubdirectory && std::filesystem::path(result).is_absolute();
-
-					if (isAbsolute)
-					{
-						// Custom directory may be specified as absolute. In such case, it makes no sense
-						// to search for assets on extra depth levels, since user never would expect that.
-
-						if (depth > 0)
-							break;
-					}
-					else
-					{
-						// Add upward directory levels, according to current depth.
-
-						for (int level = 0; level < depth; level++)
-							result = upDir + result;
-					}
-
-					// Look if provided test path / file exists in current folder. If it is,
-					// it means this is a valid asset folder.
-
-					auto testDir = result + (useCustomSubdirectory ? "/" : "") + testPath;
-					if (std::filesystem::is_regular_file(testDir))
-						return result;
-				}
-			}
+			// Use the working directory if no assets were found.
+			return result.value_or(std::string{});
 		}
-		catch (std::exception ex)
+		catch (const std::exception&)
 		{
-			// Use .EXE path if any error is encountered.
 			return std::string{};
 		}
-
-		// Use .EXE path if no any assets were found.
-		return std::string{};
 	}
 
 	std::string ToUpper(std::string string)
@@ -156,57 +259,54 @@ namespace TEN::Utils
 		return ToString(wString.c_str());
 	}
 
+	// Thread-safe conversion to local calendar time; the C library spells it differently on Windows.
+	std::tm GetLocalTime(std::time_t time)
+	{
+		auto result = std::tm{};
+
+#ifdef SDL_PLATFORM_WIN32
+		localtime_s(&result, &time);
+#else
+		localtime_r(&time, &result);
+#endif
+
+		return result;
+	}
+
 	std::string ToString(const wchar_t* wString)
 	{
-#ifdef SDL_PLATFORM_WIN32
-		if (!wString || !*wString)
+		if (wString == nullptr)
 			return {};
 
-		int len = WideCharToMultiByte(CP_UTF8, 0, wString, -1, nullptr, 0, nullptr, nullptr);
-		if (len <= 0)
-			return {};
+		auto result = std::string();
+		for (int i = 0; wString[i] != L'\0'; i++)
+		{
+			auto codePoint = (unsigned int)wString[i];
 
-		auto result = std::string(len - 1, '\0');
-		WideCharToMultiByte(CP_UTF8, 0, wString, -1, result.data(), len, nullptr, nullptr);
+			// UTF-16 surrogate pair, which only occurs where wchar_t is 16-bit.
+			auto nextUnit = (unsigned int)wString[i + 1];
+			if (codePoint >= 0xD800 && codePoint <= 0xDBFF && nextUnit >= 0xDC00 && nextUnit <= 0xDFFF)
+			{
+				codePoint = 0x10000 + ((codePoint - 0xD800) << 10) + (nextUnit - 0xDC00);
+				i++;
+			}
+
+			AppendUtf8(result, codePoint);
+		}
+
 		return result;
-#else
-		if (!wString || !*wString)
-			return {};
-
-		auto state = std::mbstate_t{};
-		auto len = std::wcsrtombs(nullptr, &wString, 0, &state);
-		if (len == static_cast<std::size_t>(-1))
-			return {};
-
-		auto result = std::string(len, '\0');
-		std::wcsrtombs(result.data(), &wString, len + 1, &state);
-		return result;
-#endif
 	}
 
 	std::wstring ToWString(const std::string& string)
 	{
-#ifdef SDL_PLATFORM_WIN32
-		auto cString = string.c_str();
-		int size = MultiByteToWideChar(CP_UTF8, 0, cString, (int)string.size(), nullptr, 0);
-		auto wString = std::wstring(size, 0);
-		MultiByteToWideChar(CP_UTF8, 0, cString, (int)string.size(), &wString[0], size);
-		return wString;
-#else
-		if (string.empty())
-			return {};
+		auto result = std::wstring();
+		result.reserve(string.size());
 
-		auto cString = string.c_str();
-		auto state = std::mbstate_t{};
-		auto len = std::mbsrtowcs(nullptr, &cString, 0, &state);
-		if (len == static_cast<std::size_t>(-1))
-			return {};
+		int index = 0;
+		while (index < (int)string.size())
+			AppendWide(result, DecodeUtf8(string, index));
 
-		auto wString = std::wstring(len, L'\0');
-		cString = string.c_str();
-		std::mbsrtowcs(wString.data(), &cString, len + 1, &state);
-		return wString;
-#endif
+		return result;
 	}
 
 	std::wstring ToWString(const char* cString)
@@ -273,7 +373,7 @@ namespace TEN::Utils
 
     Vector2 GetAspectCorrect2DPosition(const Vector2& pos)
     {
-        auto screenRes = g_Renderer.GetScreenResolution().ToVector2();
+        auto screenRes = GetConfiguredScreenResolution().ToVector2();
         float screenResAspect = screenRes.x / screenRes.y;
         float aspectDelta = screenResAspect - DISPLAY_SPACE_ASPECT;
 

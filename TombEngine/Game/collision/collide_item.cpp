@@ -19,6 +19,7 @@
 #include "Game/room.h"
 #include "Game/Setup.h"
 #include "Math/Math.h"
+#include "Physics/Physics.h"
 #include "Scripting/Include/ScriptInterfaceGame.h"
 #include "Sound/sound.h"
 
@@ -28,6 +29,7 @@ using namespace TEN::Collision::Point;
 using namespace TEN::Collision::Sphere;
 using namespace TEN::Effects::Splash;
 using namespace TEN::Math;
+using namespace TEN::Physics;
 
 constexpr auto ANIMATED_ALIGNMENT_FRAME_COUNT_THRESHOLD = 6;
 constexpr auto COLLIDABLE_BOUNDS_THRESHOLD = 4;
@@ -187,6 +189,10 @@ CollidedObjectData GetCollidedObjects(ItemInfo& collidingItem, bool onlyVisible,
 				if (!(staticObj.Flags & StaticMeshFlags::SM_VISIBLE))
 					continue;
 
+				// Discard non-collidable statics.
+				if (!(staticObj.Flags & StaticMeshFlags::SM_COLLISION))
+					continue;
+
 				// Test rough distance to discard statics beyond collision check threshold.
 				float dist = Vector3i::Distance(staticObj.Pose.Position, collidingItem.Pose.Position);
 				if (dist > COLLISION_CHECK_DISTANCE)
@@ -308,6 +314,83 @@ void TestForObjectOnLedge(ItemInfo* item, CollisionInfo* coll)
 			}
 		}
 	}
+}
+
+bool TestMovingTrapCollision(ItemInfo& item, bool shatterStatics, bool killEnemies)
+{
+	auto obb = item.GetObb();
+	obb.Extents = Vector3(obb.Extents) - Vector3(CLICK(0.25f));
+
+	// Test current room and neighboring rooms.
+	for (int neighborRoomNumber : g_Level.Rooms[item.RoomNumber].NeighborRoomNumbers)
+	{
+		auto& neighborRoom = g_Level.Rooms[neighborRoomNumber];
+		if (!neighborRoom.Active() || !neighborRoom.Aabb.Intersects(obb))
+			continue;
+
+		if (!neighborRoom.CollisionMesh.GetCollision(obb, true).empty())
+			return true;
+	}
+
+	auto collidedObjects = GetCollidedObjects(item, true, true, 0.0f, ObjectCollectionMode::All);
+
+	for (auto* staticObject : collidedObjects.Statics)
+	{
+		// Non-shatterable static collided.
+		if (!shatterStatics || Statics[staticObject->Slot].shatterType == ShatterType::None)
+			return true;
+
+		// Shatterable static collided.
+		staticObject->HitPoints = 0;
+		SoundEffect(GetShatterSound(staticObject->Slot), &staticObject->Pose);
+		ShatterObject(nullptr, staticObject, -128, staticObject->RoomNumber, 0);
+		TestTriggers(staticObject->Pose.Position.x, staticObject->Pose.Position.y, staticObject->Pose.Position.z, staticObject->RoomNumber, true);
+		continue;
+	}
+
+	for (auto* collidingItem : collidedObjects.Items)
+	{
+		// Ignore bridges (handled as part of room collision).
+		if (collidingItem->IsBridge())
+			continue;
+
+		// Check status.
+		if (collidingItem->Status == ITEM_DEACTIVATED)
+			continue;
+
+		// Pickups are also not processed.
+		const auto& object = Objects[collidingItem->ObjectNumber];
+		if (object.isPickup)
+			continue;
+
+		// If colliding object is not an enemy, return true immediately.
+		if (!object.intelligent)
+			return true;
+
+		// Don't try killing already dead or non-targetable enemies.
+		if (!killEnemies || collidingItem->HitPoints <= 0 || collidingItem->HitPoints == NOT_TARGETABLE)
+			continue;
+
+		switch (object.damageType)
+		{
+		case DamageMode::Any:
+			// Normal enemies are killed by the vehicle.
+			DoDamage(collidingItem, INT_MAX);
+			DoLotsOfBlood(collidingItem->Pose.Position.x, collidingItem->Pose.Position.y, collidingItem->Pose.Position.z,
+				4, collidingItem->Pose.Orientation.y, collidingItem->RoomNumber, 16);
+			break;
+
+		case DamageMode::Explosion:
+			// Enemies which can be only exploded shatter to pieces.
+			SoundEffect(SFX_TR4_LARA_THUD, &collidingItem->Pose);
+			CreatureDie(collidingItem->Index, true, BODY_DO_EXPLOSION | BODY_NO_FLAME | BODY_NO_SHATTER_EFFECT);
+			break;
+		}
+
+		continue;
+	}
+
+	return false;
 }
 
 bool TestLaraPosition(const ObjectCollisionBounds& bounds, ItemInfo* item, ItemInfo* laraItem)

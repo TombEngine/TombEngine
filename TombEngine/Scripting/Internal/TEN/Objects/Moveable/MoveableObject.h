@@ -136,13 +136,17 @@ public:
 	void UnswapSkinnedMesh();
 	void ClearSkinnedMesh();
 	void AttachObjCamera(short camMeshId, Moveable& mov, short targetMeshId);
+	void Attach(Moveable& parent);
+	void Detach();
+	bool IsAttached() const;
+	std::unique_ptr<Moveable> GetParent() const;
 	void AnimFromObject(GAME_OBJECT_ID objectID, int animNumber, int stateID);
 	void EnableItem(sol::optional<float> timer);
 	void DisableItem();
 	void MakeInvisible(); // Compatibility.
 	void Explode();
 	void Shatter();
-	void ShowInteractionHighlight(const TypeOrNil<InteractionType> interactionType);
+	void ShowInteractionHighlight(const TypeOrNil<InteractionIcon> interactionIcon);
 	void HideInteractionHighlight();
 
 	// Properties

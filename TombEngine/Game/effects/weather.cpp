@@ -405,7 +405,9 @@ namespace TEN::Effects::Environment
 					part.ClusterSize = parameters.Clustering ? (int)(parameters.Strength * WEATHER_PARTICLE_CLUSTER_MULT / 2) : 1;
 					part.Size = Random::GenerateFloat(SNOW_SIZE_MAX / 3, SNOW_SIZE_MAX);
 					part.Velocity.y = parameters.InitialVelocity.y + Random::GenerateFloat(SNOW_VELOCITY_MAX / 4, SNOW_VELOCITY_MAX) * (part.Size / SNOW_SIZE_MAX);
-					part.Life = parameters.Life + ((SNOW_VELOCITY_MAX / 3) + ((SNOW_VELOCITY_MAX / 2)));
+					// Extend the lifetime so the snowflake can fall from its spawn point to the floor, scaling
+				// with the room height so it does not fade out early in tall rooms.
+				part.Life = parameters.Life + std::min(std::max(SNOW_VELOCITY_MAX / 3.0f + SNOW_VELOCITY_MAX / 2.0f, std::max(0.0f, (float)pointColl.GetFloorHeight() - randPos.y) * 4.0f / std::max(part.Velocity.y, 1.0f)), 4096.0f);
 					break;
 
 				case WeatherType::Rain:
@@ -524,7 +526,7 @@ namespace TEN::Effects::Environment
 				// This avoids calls to GetPointCollision() for every particle.
 				
 				auto coeff = std::min(std::max(0.0f, (pointColl.GetFloorHeight() - part.Position.y)), std::max(0.0f, (part.Position.y - pointColl.GetCeilingHeight())));
-				part.CollisionCheckDelay = std::min(floor(coeff / std::max(std::numeric_limits<float>::denorm_min(), part.Velocity.y)), WEATHER_PARTICLE_COLL_CHECK_DELAY_MAX);
+				part.CollisionCheckDelay = std::min(std::floor(coeff / std::max(std::numeric_limits<float>::denorm_min(), part.Velocity.y)), WEATHER_PARTICLE_COLL_CHECK_DELAY_MAX);
 				collisionCalculated = true;
 			}
 			else
@@ -768,13 +770,27 @@ namespace TEN::Effects::Environment
 		params.Life = 1.0f;
 		params.Flags = WeatherFlags::None; // Don't ignore wind room for global weather.
 
-		// Shift spawn area upwind so particles drift across camera view instead of blowing off to one side.
-		// At full wind, center moves by 90% of spawn radius upwind.
+		// Spawn between the ceiling and the camera height, weighted by wind strength: with calm or light
+		// wind particles spawn near the ceiling and fall through the room; with strong wind they spawn closer
+		// to camera height (previous behaviour) because they are carried away sideways before reaching the floor.
 		auto spawnPos = Camera.pos.ToVector3();
 		float windMag = std::sqrt(BaseWindX * BaseWindX + BaseWindZ * BaseWindZ);
+		float windFrac = std::min(1.0f, windMag / MAX_BASE_WIND_STRENGTH);
+
+		// Interpolate the spawn height from the ceiling (calm wind) to the camera height (full wind).
+		auto ceilingHeight = GetPointCollision(Camera.pos.ToVector3i(), Camera.pos.RoomNumber).GetCeilingHeight();
+		if (ceilingHeight != NO_HEIGHT && ceilingHeight < Camera.pos.y)
+		{
+			// Quadratic so light wind keeps spawning near the ceiling.
+			float heightFrac = windFrac * windFrac;
+			float ceilingSpawnY = ceilingHeight + params.SpawnRange.y;
+			spawnPos.y = ceilingSpawnY + (Camera.pos.y - ceilingSpawnY) * heightFrac;
+		}
+
+		// Shift spawn area upwind so particles drift across camera view instead of blowing off to one side.
+		// At full wind, center moves by 90% of spawn radius upwind.
 		if (windMag > 0.0f)
 		{
-			float windFrac = std::min(1.0f, windMag / MAX_BASE_WIND_STRENGTH);
 			spawnPos.x -= (BaseWindX / windMag) * windFrac * params.SpawnRange.x * 0.9f;
 			spawnPos.z -= (BaseWindZ / windMag) * windFrac * params.SpawnRange.z * 0.9f;
 		}

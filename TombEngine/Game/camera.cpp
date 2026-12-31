@@ -2,11 +2,13 @@
 #include "Game/camera.h"
 
 #include "Game/Animation/Animation.h"
+#include "Game/CameraProjection.h"
 #include "Game/collision/collide_room.h"
 #include "Game/collision/Point.h"
 #include "Game/control/los.h"
 #include "Game/effects/debris.h"
 #include "Game/effects/effects.h"
+#include "Game/effects/ViewEffects.h"
 #include "Game/effects/weather.h"
 #include "Game/items.h"
 #include "Game/Lara/lara.h"
@@ -319,6 +321,7 @@ void InitializeCamera()
 	Camera.DisableInterpolation = true;
 
 	AlterFOV(ANGLE(DEFAULT_FOV));
+	AlterRoll(0);
 
 	UseForcedFixedCamera = false;
 	CalculateCamera(LaraCollision);
@@ -1454,7 +1457,7 @@ bool CheckItemCollideCamera(ItemInfo* item)
 {
 	bool isCloseEnough = Vector3i::Distance(item->Pose.Position, Camera.pos.ToVector3i()) <= COLL_CHECK_THRESHOLD;
 
-	if (!isCloseEnough || !item->Collidable || item->IsLara() || Objects[item->ObjectNumber].Hidden)
+	if (!isCloseEnough || !item->Collidable || item->Status == ITEM_INVISIBLE || item->IsLara() || Objects[item->ObjectNumber].Hidden)
 		return false;
 
 	// TODO: Find a better way to define objects which are collidable with camera.
@@ -1618,7 +1621,7 @@ void PrepareCamera()
 		UseSpotCam = false;
 		AlterFOV(LastFOV);
 		AlterRoll(0);
-		g_Renderer.RestoreDOF();
+		TEN::Effects::ViewEffects::RestoreDOF();
 	}
 }
 
@@ -1646,6 +1649,7 @@ void UpdateCamera()
 
 	// Update cameras matrices there, after having done all the possible camera logic.
 	g_Renderer.UpdateCameraMatrices(&Camera, BLOCK(g_GameFlow->GetLevel(CurrentLevel)->GetFarView()));
+	TEN::CameraView::UpdateCameraProjection(BLOCK(g_GameFlow->GetLevel(CurrentLevel)->GetFarView()));
 }
 
 void UpdateMikePos(const ItemInfo& item)

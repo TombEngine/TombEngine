@@ -7,6 +7,7 @@
 #include "Game/control/volume.h"
 #include "Game/collision/Point.h"
 #include "Game/effects/tomb4fx.h"
+#include "Game/effects/ViewEffects.h"
 #include "Game/items.h"
 #include "Game/Lara/lara.h"
 #include "Game/Lara/lara_helpers.h"
@@ -333,7 +334,7 @@ namespace TEN::SpotCam
 			// Smooth pan: blend from current camera position to first spotcam (indices 0-4).
 			Knots.Resize(SplineCameraKnots::BLEND_KNOT_COUNT);
 			SplineFromOffset = 1;
-			const auto& lastDOF = g_Renderer.GetDOF();
+			const auto& lastDOF = TEN::Effects::ViewEffects::GetDOF();
 	
 			// Knots [1] and [2] = current camera position (for smooth approach).
 			auto setInitialKnot = [&](int index)
@@ -369,7 +370,7 @@ namespace TEN::SpotCam
 		if (firstCam.Flags & SCF_HIDE_LARA)
 			SpotcamDontDrawLara = true;
 
-		g_Renderer.SetDOF({ firstCam.DOF.Mode, Knots.DofDistance[1], Knots.DofRange[1], Knots.DofStrength[1] }, false);
+		TEN::Effects::ViewEffects::SetDOF({ firstCam.DOF.Mode, Knots.DofDistance[1], Knots.DofRange[1], Knots.DofStrength[1] }, false);
 	}
 	
 	// Runs heavy triggers at the camera's current position.
@@ -507,7 +508,7 @@ namespace TEN::SpotCam
 		SpotcamDontDrawLara = false;
 		AlterFOV(LastFOV);
 		AlterRoll(0);
-		g_Renderer.RestoreDOF();
+		TEN::Effects::ViewEffects::RestoreDOF();
 	}
 	
 	// Fills 4 spline knots starting from the given camera index, wrapping or clamping as needed.
@@ -681,7 +682,7 @@ namespace TEN::SpotCam
 				Camera.speed = 1;
 				AlterFOV(LastFOV);
 				AlterRoll(0);
-				g_Renderer.RestoreDOF();
+				TEN::Effects::ViewEffects::RestoreDOF();
 				CalculateCamera(LaraCollision);
 				RunHeavyTriggers = false;
 			}
@@ -737,7 +738,7 @@ namespace TEN::SpotCam
 		}
 	
 		AlterFOV((short)interpFOV, false);
-		g_Renderer.SetDOF({ g_Level.SpotCams[CurrentCameraIndex].DOF.Mode, interpDofDistance, interpDofRange, interpDofStrength }, false);
+		TEN::Effects::ViewEffects::SetDOF({ g_Level.SpotCams[CurrentCameraIndex].DOF.Mode, interpDofDistance, interpDofRange, interpDofStrength }, false);
 		LookAt(&Camera, (short)interpRoll);
 		UpdateMikePos(*LaraItem);
 	
@@ -866,7 +867,7 @@ namespace TEN::SpotCam
 		SavedCameraPos    = Vector3i(Camera.pos.x, Camera.pos.y, Camera.pos.z);
 		SavedCameraTarget = Vector3i(Camera.target.x, Camera.target.y, Camera.target.z);
 
-		const auto& lastDOF = g_Renderer.GetDOF();
+		const auto& lastDOF = TEN::Effects::ViewEffects::GetDOF();
 	
 		Knots.PosX[3]    = (float)Camera.pos.x;
 		Knots.PosY[3]    = (float)Camera.pos.y;

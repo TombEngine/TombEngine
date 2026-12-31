@@ -65,8 +65,8 @@ namespace TEN::Hud
 		if (_life <= 0.0f)
 			return;
 
-		short pointerAngle = (short)Lerp(_prevPointerAngle, _pointerAngle, g_Renderer.GetInterpolationFactor());
-		auto color = Color(1.0f, 1.0f, 1.0f, Lerp(_prevOpacity, _opacity, g_Renderer.GetInterpolationFactor()));
+		short pointerAngle = (short)Lerp(_prevPointerAngle, _pointerAngle, g_FrameClock.GetInterpolationFactor());
+		auto color = Color(1.0f, 1.0f, 1.0f, Lerp(_prevOpacity, _opacity, g_FrameClock.GetInterpolationFactor()));
 
 		// Draw dial.
 		AddDisplaySprite(

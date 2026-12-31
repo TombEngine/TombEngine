@@ -50,7 +50,7 @@
   *
   * The shader has three passes, chained together as follows:
   *
-  *                           |input|------------------·
+  *                           |input|------------------+
   *                              v                     |
   *                    [ SMAA*EdgeDetection ]          |
   *                              v                     |
@@ -60,7 +60,7 @@
   *                              v                     |
   *                          |blendTex|                |
   *                              v                     |
-  *                [ SMAANeighborhoodBlending ] <------·
+  *                [ SMAANeighborhoodBlending ] <------+
   *                              v
   *                           |output|
   *
@@ -1260,11 +1260,11 @@ float4 SMAANeighborhoodBlendingPS(float2 texcoord,
     , SMAATexture2D(velocityTex)
 #endif
 ) {
-    // Fetch the blending weights for current pixel:
+    // Sample mip zero so the caller can skip the resolve in nonuniform control flow.
     float4 a;
-    a.x = SMAASample(blendTex, offset.xy).a; // Right
-    a.y = SMAASample(blendTex, offset.zw).g; // Top
-    a.wz = SMAASample(blendTex, texcoord).xz; // Bottom / Left
+    a.x = SMAASampleLevelZero(blendTex, offset.xy).a; // Right
+    a.y = SMAASampleLevelZero(blendTex, offset.zw).g; // Top
+    a.wz = SMAASampleLevelZero(blendTex, texcoord).xz; // Bottom / Left
 
     // Is there any blending weight with a value greater than 0.0?
     SMAA_BRANCH

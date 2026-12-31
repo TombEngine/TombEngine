@@ -639,7 +639,7 @@ void LogicHandler::SerializeScriptTable(const sol::table& tab, std::vector<Saved
 			{
 				bool validKey = true;
 				unsigned int keyIndex = 0;
-				std::variant<std::string, unsigned int> key{ unsigned int(0) };
+				std::variant<std::string, unsigned int> key{ (unsigned int)0 };
 
 				switch (first.get_type())
 				{
@@ -1126,6 +1126,8 @@ void LogicHandler::OnFreeze()
 	PerformCallbacks(CallbackPoint::PreFreeze);
 
 	PerformConsoleInput();
+
+	lua_gc(_handler.GetState()->lua_state(), LUA_GCCOLLECT, 0);
 	PerformLevelFuncCallback(LevelFuncCallbackPoint::Freeze);
 	PerformCallbacks(CallbackPoint::PostFreeze);
 	HandleAllGlobalEvents(EventType::Freeze, (Activator)short(LaraItem->Index));

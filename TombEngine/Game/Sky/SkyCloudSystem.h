@@ -28,7 +28,7 @@
 
 #include "Math/SimpleMath.h"
 
-#include "Renderer/VolumetricCloud/VolumetricCloud.h"
+#include "Renderer/Sky/VolumetricCloud.h"
 #include "Scripting/Internal/TEN/Flow/SkyLayer/SkyLayer.h"
 
 namespace TEN::Scripting
@@ -56,31 +56,9 @@ namespace TEN::Sky
 		UnderwaterSky               // Underwater water-surface effect (Layer A only, mutually exclusive with Aurora).
 	};
 
-	// ====================================================================
-	// Weather preset type
-	// ====================================================================
-
-	enum class WeatherPresetType
-	{
-		// Full weather presets (configure Layer B and optionally Layer A).
-		ClearSky,
-		CirrocumulusLots,      // Dense rippled mackerel-sky cirrocumulus.
-		CirrocumulusFew,       // Sparse patches of rippled cirrocumulus.
-		Cirrustratus,          // Thin translucent veil of cirrus covering the sky.
-		CloudsTransformation,
-		Overcast,
-		Altocumulus,
-		RainSnowOvercast,
-		StormBuildUp,
-		Thunderstorm,
-
-		// Layer A-specific presets (only configure Cloud Layer A).
-		Nothing,               // Layer A disabled — no aurora, no water surface.
-		Aurora,                // Aurora borealis effect on Layer A.
-		WaterSurface,          // Layer A: underwater water-surface effect with caustic waves and god-ray shafts.
-
-		Count
-	};
+	// Weather presets are identified by their Lua-defined name (see WeatherPresets.lua).
+	// Layer B (volumetric clouds) accepts any number of named presets, while Layer A
+	// stays limited to the built-in "Aurora", "Nothing" and "WaterSurface" presets.
 
 	// ====================================================================
 	// Easing curve for transitions
@@ -220,9 +198,9 @@ namespace TEN::Sky
 	struct LegacySkyLayerSnapshot
 	{
 		bool  Enabled    = false;
-		byte  R          = 0;
-		byte  G          = 0;
-		byte  B          = 0;
+		unsigned char R          = 0;
+		unsigned char G          = 0;
+		unsigned char B          = 0;
 		short CloudSpeed = 0;
 
 		static LegacySkyLayerSnapshot Lerp(
@@ -277,7 +255,6 @@ namespace TEN::Sky
 
 	struct WeatherPresetDefinition
 	{
-		WeatherPresetType Type          = WeatherPresetType::ClearSky;
 		std::string       Name          = "ClearSky";
 		bool              IsLayerAPreset = false; // If true, only configures Cloud Layer A.
 		SkyCloudSnapshot  TargetState  = {};
@@ -344,8 +321,8 @@ namespace TEN::Sky
 	struct WeatherTransitionState
 	{
 		bool  Active                = false;
-		WeatherPresetType Source    = WeatherPresetType::ClearSky;
-		WeatherPresetType Target   = WeatherPresetType::ClearSky;
+		std::string       Source    = "ClearSky";
+		std::string       Target   = "ClearSky";
 		SkyCloudSnapshot  SourceSnapshot = {};
 		SkyCloudSnapshot  TargetSnapshot = {};
 		float Duration              = 30.0f;   // Total transition time = max(DurationA, DurationB).
@@ -368,7 +345,7 @@ namespace TEN::Sky
 	struct LayerTransitionState
 	{
 		bool  Active   = false;
-		WeatherPresetType TargetPreset = WeatherPresetType::ClearSky;
+		std::string TargetPreset = "ClearSky";
 		VolumetricCloudLayerSnapshot Source = {};
 		VolumetricCloudLayerSnapshot Target = {};
 		float Duration = 30.0f;   // Total transition time in seconds.
@@ -419,11 +396,11 @@ namespace TEN::Sky
 		void Update(float deltaTime);
 
 		// --- Preset control ---
-		void SetPresetImmediate(WeatherPresetType preset);
-		void TransitionToPreset(WeatherPresetType preset, float durationSeconds,
-		                         EasingCurve curve = EasingCurve::SmoothStep);
+		void SetPresetImmediate(const std::string& preset);
+		void TransitionToPreset(const std::string& preset, float durationSeconds,
+		                        EasingCurve curve = EasingCurve::SmoothStep);
 		// Per-layer duration overload: CloudA and CloudB transition independently.
-		void TransitionToPreset(WeatherPresetType preset, float durationASeconds, float durationBSeconds,
+		void TransitionToPreset(const std::string& preset, float durationASeconds, float durationBSeconds,
 		                        EasingCurve curve = EasingCurve::SmoothStep);
 		void InterruptTransition();      // Stop mid-transition, keep current blended state.
 		void StopAllTransitions();       // Cancel ALL active transitions, dwell, and drift-out.
@@ -431,12 +408,12 @@ namespace TEN::Sky
 		// --- Independent per-layer preset control ---
 		// These target only the CloudA or CloudB snapshot of a preset, leaving
 		// the other layer completely unaffected. Each runs its own timer.
-		void TransitionLayerAToPreset(WeatherPresetType preset, float durationSeconds,
+		void TransitionLayerAToPreset(const std::string& preset, float durationSeconds,
 		                              EasingCurve curve = EasingCurve::SmoothStep);
-		void TransitionLayerBToPreset(WeatherPresetType preset, float durationSeconds,
+		void TransitionLayerBToPreset(const std::string& preset, float durationSeconds,
 		                              EasingCurve curve = EasingCurve::SmoothStep);
-		void SetLayerAPresetImmediate(WeatherPresetType preset);
-		void SetLayerBPresetImmediate(WeatherPresetType preset);
+		void SetLayerAPresetImmediate(const std::string& preset);
+		void SetLayerBPresetImmediate(const std::string& preset);
 		void InterruptLayerATransition();
 		void InterruptLayerBTransition();
 		void PauseLayerBDwell();
@@ -457,8 +434,8 @@ namespace TEN::Sky
 		void ClearManualOverrides();
 
 		// --- Queries ---
-		WeatherPresetType GetCurrentPreset() const;
-		WeatherPresetType GetTargetPreset() const;
+		std::string GetCurrentPreset() const;
+		std::string GetTargetPreset() const;
 		float             GetTransitionProgress() const;
 		bool              IsTransitioning() const;
 
@@ -514,21 +491,19 @@ namespace TEN::Sky
 		void  SetLayerTransmittance(int layerIndex, float transmittance);
 
 		// --- Preset registry ---
-		const WeatherPresetDefinition* GetPresetDefinition(WeatherPresetType type) const;
-		WeatherPresetDefinition*       GetMutablePresetDefinition(WeatherPresetType type);
-		std::vector<WeatherPresetType> GetAllPresetTypes() const;
-		std::vector<WeatherPresetType> GetLayerAPresetTypes() const;
-		std::vector<WeatherPresetType> GetLayerBPresetTypes() const;
-		void OverridePreset(WeatherPresetType type, const WeatherPresetDefinition& def);
+		const WeatherPresetDefinition* GetPresetDefinition(const std::string& name) const;
+		WeatherPresetDefinition*       GetMutablePresetDefinition(const std::string& name);
+		std::vector<std::string>       GetAllPresetNames() const;
+		std::vector<std::string>       GetLayerAPresetNames() const;
+		std::vector<std::string>       GetLayerBPresetNames() const;
+		void OverridePreset(const std::string& name, const WeatherPresetDefinition& def);
 		static CloudCategory CategoryFromString(const std::string& name);
-		static const char* PresetTypeToString(WeatherPresetType type);
-		static WeatherPresetType StringToPresetType(const std::string& name);
 
 		// --- Debug ---
 		struct DebugInfo
 		{
-			WeatherPresetType CurrentPreset   = WeatherPresetType::ClearSky;
-			WeatherPresetType TargetPreset    = WeatherPresetType::ClearSky;
+			std::string CurrentPreset   = "ClearSky";
+			std::string TargetPreset    = "ClearSky";
 			float TransitionProgress          = 0.0f;
 			std::string NextPreset            = "";   // Name of the chained preset (empty = none).
 
@@ -549,10 +524,10 @@ namespace TEN::Sky
 			float LayerBTransitionProgress    = 0.0f;
 
 			// Per-layer active and target preset.
-			WeatherPresetType LayerAPreset       = WeatherPresetType::ClearSky;
-			WeatherPresetType LayerBPreset       = WeatherPresetType::ClearSky;
-			WeatherPresetType LayerATargetPreset = WeatherPresetType::ClearSky;
-			WeatherPresetType LayerBTargetPreset = WeatherPresetType::ClearSky;
+			std::string LayerAPreset       = "ClearSky";
+			std::string LayerBPreset       = "ClearSky";
+			std::string LayerATargetPreset = "ClearSky";
+			std::string LayerBTargetPreset = "ClearSky";
 
 			// Dwell timer (how long until next-preset chain fires).
 			float DwellElapsed = 0.0f;
@@ -585,10 +560,10 @@ namespace TEN::Sky
 		void ApplyUnderwaterSkyOverride(const TEN::Scripting::LevelUnderwaterSky& uw);
 
 		// --- Data ---
-		std::unordered_map<WeatherPresetType, WeatherPresetDefinition> _presets;
-		std::unordered_map<WeatherPresetType, WeatherPresetDefinition> _basePresets;
+		std::unordered_map<std::string, WeatherPresetDefinition> _presets;
+		std::unordered_map<std::string, WeatherPresetDefinition> _basePresets;
 		SkyCloudSnapshot       _currentState;
-		WeatherPresetType      _currentPreset  = WeatherPresetType::ClearSky;
+		std::string            _currentPreset  = "ClearSky";
 		WeatherTransitionState _transition;
 
 		// Per-layer independent transition states.
@@ -602,8 +577,8 @@ namespace TEN::Sky
 		bool _manualOverrideLayer2  = false;
 
 		// Per-layer active preset (diverges from _currentPreset when layers transition independently).
-		WeatherPresetType _layerAPreset = WeatherPresetType::ClearSky;
-		WeatherPresetType _layerBPreset = WeatherPresetType::ClearSky;
+		std::string _layerAPreset = "ClearSky";
+		std::string _layerBPreset = "ClearSky";
 
 		// Lens flare occlusion from each volumetric layer.
 		float _cloudATransmittance = 1.0f;
@@ -642,8 +617,8 @@ namespace TEN::Sky
 		float ResolveNextPresetDwell(const WeatherPresetDefinition& def);
 		void  UpdatePresetDwell(float deltaTime);
 		void  StartNextPresetDwell(const WeatherPresetDefinition& def);
-		void  StartLayerDwell(WeatherPresetType preset, LayerDwellState& dwellState);
-		void  UpdateLayerDwell(float deltaTime, LayerDwellState& dwellState, WeatherPresetType preset);
+		void  StartLayerDwell(const std::string& preset, LayerDwellState& dwellState);
+		void  UpdateLayerDwell(float deltaTime, LayerDwellState& dwellState, const std::string& preset);
 		void  FireNextPresetChains(const WeatherPresetDefinition& def);
 		const NextPresetCandidate* PickNextPresetCandidate(const std::vector<NextPresetCandidate>& candidates);
 		void  StartDriftOut(DriftOutState& state, const VolumetricCloudLayerSnapshot& current);

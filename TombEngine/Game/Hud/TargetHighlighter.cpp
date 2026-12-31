@@ -2,6 +2,7 @@
 #include "Game/Hud/TargetHighlighter.h"
 
 #include "Game/camera.h"
+#include "Game/CameraProjection.h"
 #include "Game/effects/DisplaySprite.h"
 #include "Game/items.h"
 #include "Game/Lara/lara_fire.h"
@@ -10,6 +11,7 @@
 #include "Math/Math.h"
 #include "Renderer/Renderer.h"
 #include "Scripting/Include/Flow/ScriptInterfaceFlowHandler.h"
+#include "Specific/clock.h"
 #include "Specific/configuration.h"
 #include "Specific/trutils.h"
 
@@ -34,7 +36,7 @@ namespace TEN::Hud
 	float CrosshairData::GetRadius() const
 	{
 		// Get screen aspect ratio.
-		auto screenRes = g_Renderer.GetScreenResolution().ToVector2();
+		auto screenRes = GetConfiguredScreenResolution().ToVector2();
 		float screenResAspect = screenRes.x / screenRes.y;
 
 		return ((((DISPLAY_SPACE_RES.x * Scale) / 2) * (RadiusScale * PulseScale)) * screenResAspect);
@@ -84,7 +86,7 @@ namespace TEN::Hud
 		IsActive = isActive;
 
 		// Update position.
-		Position = g_Renderer.Get2DPosition(targetPos);
+		Position = TEN::CameraView::GetScreenPosition(targetPos);
 
 		// Update orientation.
 		if (IsPrimary)
@@ -143,10 +145,10 @@ namespace TEN::Hud
 		if (!Position.has_value())
 			return;
 
-		auto pos0 = Vector2::Lerp(PrevPosition, *Position, g_Renderer.GetInterpolationFactor());
-		short orient0 = PrevOrientation + Geometry::GetShortestAngle(PrevOrientation, Orientation) * g_Renderer.GetInterpolationFactor();
-		float scale = Lerp(PrevScale, Scale, g_Renderer.GetInterpolationFactor());
-		auto color = Color::Lerp(PrevColor, Color, g_Renderer.GetInterpolationFactor());
+		auto pos0 = Vector2::Lerp(PrevPosition, *Position, g_FrameClock.GetInterpolationFactor());
+		short orient0 = PrevOrientation + Geometry::GetShortestAngle(PrevOrientation, Orientation) * g_FrameClock.GetInterpolationFactor();
+		float scale = Lerp(PrevScale, Scale, g_FrameClock.GetInterpolationFactor());
+		auto color = Color::Lerp(PrevColor, Color, g_FrameClock.GetInterpolationFactor());
 
 		// Draw main static element.
 		AddDisplaySprite(
@@ -161,8 +163,8 @@ namespace TEN::Hud
 			const auto& segment = Segments[i];
 			const auto& prevSegment = PrevSegments[i];
 
-			auto pos1 = pos0 + Vector2::Lerp(prevSegment.PosOffset, segment.PosOffset, g_Renderer.GetInterpolationFactor());
-			short orient1 = orient0 + (prevSegment.OrientOffset + (Geometry::GetShortestAngle(prevSegment.OrientOffset, segment.OrientOffset) * g_Renderer.GetInterpolationFactor()));
+			auto pos1 = pos0 + Vector2::Lerp(prevSegment.PosOffset, segment.PosOffset, g_FrameClock.GetInterpolationFactor());
+			short orient1 = orient0 + (prevSegment.OrientOffset + (Geometry::GetShortestAngle(prevSegment.OrientOffset, segment.OrientOffset) * g_FrameClock.GetInterpolationFactor()));
 
 			AddDisplaySprite(
 				SPRITE_SEQUENCE_OBJECT_ID, SEGMENT_ELEMENT_SPRITE_ID,
@@ -330,7 +332,7 @@ namespace TEN::Hud
 		constexpr auto RADIUS_SCALE_START = 0.25f;
 		constexpr auto ANGLE_STEP		  = ANGLE(360.0f / CrosshairData::SEGMENT_COUNT);
 
-		auto pos = g_Renderer.Get2DPosition(targetPos);
+		auto pos = TEN::CameraView::GetScreenPosition(targetPos);
 		if (!pos.has_value())
 			return;
 

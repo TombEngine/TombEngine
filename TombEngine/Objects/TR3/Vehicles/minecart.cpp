@@ -555,12 +555,12 @@ namespace TEN::Entities::Vehicles
 			minecartItem->Pose.Translate(minecartItem->Pose.Orientation.y, minecartItem->Animation.Velocity.z);
 		}
 
-		minecart->FloorHeightMiddle = GetVehicleHeight(minecartItem, 0, 0, true, &Vector3i());
+		auto heightPos = Vector3i::Zero;		minecart->FloorHeightMiddle = GetVehicleHeight(minecartItem, 0, 0, true, &heightPos);
 
 		if (!minecart->VerticalVelocity)
 		{
 			minecartItem->Pose.Position.y = minecart->FloorHeightMiddle;
-			minecart->FloorHeightFront = GetVehicleHeight(minecartItem, CLICK(1), 0, false, &Vector3i());
+			minecart->FloorHeightFront = GetVehicleHeight(minecartItem, CLICK(1), 0, false, &heightPos);
 			minecart->Gradient = minecart->FloorHeightMiddle - minecart->FloorHeightFront;
 			
 			if (minecart->FallTime > MINECART_FALL_DAMAGE_DELAY_TIME)
@@ -596,6 +596,7 @@ namespace TEN::Entities::Vehicles
 		}
 
 		minecart->Velocity = DoVehicleWaterMovement(minecartItem, laraItem, minecart->Velocity, CLICK(1), &minecart->TurnRot, MINECART_WAKE_OFFSET);
+		minecart->WheelRotation += (short)std::clamp(minecart->Velocity, 0, (int)ANGLE(25.0f));
 		minecartItem->Pose.Orientation.x = minecart->Gradient * 32;
 
 		if (minecart->Flags & (MINECART_FLAG_TURNING_LEFT | MINECART_FLAG_TURNING_RIGHT))

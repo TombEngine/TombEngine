@@ -33,14 +33,24 @@ foreach ($file in $fbsFiles)
     }
 }
 
-# If any .fbs file is newer, run the generation process.
-if ($shouldGenerate) 
+# The bundled flatc.exe on Windows, the flatc of the PATH on Linux and macOS (same version as Libs/flatbuffers).
+$flatc = if ($IsWindows -ne $false) { Join-Path $PSScriptRoot "flatc.exe" } else { (Get-Command flatc -ErrorAction SilentlyContinue).Source }
+
+# The generated code is committed with the schema, and a fresh checkout can leave a schema newer than its code, so
+# without flatc the committed code is used.
+if ($shouldGenerate -and -not $flatc)
+{
+    Write-Host "flatc not found on the PATH: using the committed FlatBuffers code."
+    exit 0
+}
+
+if ($shouldGenerate)
 {
     Write-Host "Generating FlatBuffers code from schema..."
-    
+
     foreach ($file in $fbsFiles)
     {
-        & "$PSScriptRoot\flatc.exe" --cpp --strict-json --unknown-json --gen-object-api --force-empty --force-empty-vectors --cpp-std c++17 --scoped-enums -o $file.out $file.fbs
+        & $flatc --cpp --strict-json --unknown-json --gen-object-api --force-empty --force-empty-vectors --cpp-std c++17 --scoped-enums -o $file.out $file.fbs
 
         if ($LASTEXITCODE -ne 0)
         {

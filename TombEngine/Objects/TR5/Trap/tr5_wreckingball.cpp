@@ -79,8 +79,6 @@ namespace TEN::Entities::Traps
 	static const auto PropName_RoamDelay = GetHash("RoamDelay");
 	static const auto PropName_RoamPauseMin = GetHash("RoamPauseMin");
 	static const auto PropName_RoamPauseMax = GetHash("RoamPauseMax");
-	static const auto PropName_ShatterStatics = GetHash("ShatterStatics");
-	static const auto PropName_KillEnemies = GetHash("KillEnemies");
 	static const auto PropName_DropDelay = GetHash("DropDelay");
 	static const auto PropName_DropSpeed = GetHash("DropSpeed");
 

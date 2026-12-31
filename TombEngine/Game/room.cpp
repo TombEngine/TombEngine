@@ -660,6 +660,10 @@ void ResetRoomData()
 		}
 	}
 
+	// Clear room item lists. Items are re-added by InitializeItem() on partial reload.
+	for (auto& room : g_Level.Rooms)
+		room.itemNumbers.clear();
+
 	// Make sure no pathfinding boxes are blocked (either by doors or by other door-like objects).
 	for (int pathfindingBoxID = 0; pathfindingBoxID < g_Level.PathfindingBoxes.size(); pathfindingBoxID++)
 		g_Level.PathfindingBoxes[pathfindingBoxID].flags &= ~BLOCKED;

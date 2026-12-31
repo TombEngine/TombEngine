@@ -14,6 +14,27 @@ namespace TEN::Utils::Discord
     static constexpr auto FALLBACK_DETAILS = "TombEngine";
     static constexpr auto FALLBACK_STATE   = "In Game";
 
+#if defined(SDL_PLATFORM_WIN32)
+    static constexpr auto LIBRARY_NAME = "discord-rpc.dll";
+#elif defined(SDL_PLATFORM_APPLE)
+    static constexpr auto LIBRARY_NAME = "libdiscord-rpc.dylib";
+#else
+    static constexpr auto LIBRARY_NAME = "libdiscord-rpc.so";
+#endif
+
+    // discord-rpc is loaded at run time from the executable folder, so the engine builds and runs on platforms
+    // without the library, only without the Discord status.
+    struct DiscordLibrary
+    {
+        SDL_SharedObject*                 Handle         = nullptr;
+        decltype(&Discord_Initialize)     Initialize     = nullptr;
+        decltype(&Discord_Shutdown)       Shutdown       = nullptr;
+        decltype(&Discord_UpdatePresence) UpdatePresence = nullptr;
+        decltype(&Discord_ClearPresence)  ClearPresence  = nullptr;
+    };
+
+    static DiscordLibrary Library = {};
+
     static bool DiscordInitialized  = false;
     static long long StartTimestamp = 0;
 
@@ -50,15 +71,47 @@ namespace TEN::Utils::Discord
         return name ? std::string(name) : std::string();
     }
 
+    static bool LoadDiscordLibrary()
+    {
+        if (Library.Handle != nullptr)
+            return true;
+
+        const char* basePath = SDL_GetBasePath();
+        auto path = std::string((basePath != nullptr) ? basePath : "") + LIBRARY_NAME;
+
+        auto library = DiscordLibrary{};
+        library.Handle = SDL_LoadObject(path.c_str());
+        if (library.Handle == nullptr)
+        {
+            TENLog("Discord library " + path + " not available, Discord status disabled.", LogLevel::Warning);
+            return false;
+        }
+
+        library.Initialize     = (decltype(library.Initialize))SDL_LoadFunction(library.Handle, "Discord_Initialize");
+        library.Shutdown       = (decltype(library.Shutdown))SDL_LoadFunction(library.Handle, "Discord_Shutdown");
+        library.UpdatePresence = (decltype(library.UpdatePresence))SDL_LoadFunction(library.Handle, "Discord_UpdatePresence");
+        library.ClearPresence  = (decltype(library.ClearPresence))SDL_LoadFunction(library.Handle, "Discord_ClearPresence");
+        if (library.Initialize == nullptr || library.Shutdown == nullptr ||
+            library.UpdatePresence == nullptr || library.ClearPresence == nullptr)
+        {
+            TENLog("Discord library " + path + " is incomplete, Discord status disabled.", LogLevel::Warning);
+            SDL_UnloadObject(library.Handle);
+            return false;
+        }
+
+        Library = library;
+        return true;
+    }
+
     void InitializeDiscord()
     {
-        if (DiscordInitialized)
+        if (DiscordInitialized || !LoadDiscordLibrary())
             return;
 
         // Anchor the elapsed timer to the app session start so it never resets.
         StartTimestamp = (long long)time(nullptr);
 
-        Discord_Initialize(APPLICATION_ID, nullptr, 1, nullptr);
+        Library.Initialize(APPLICATION_ID, nullptr, 1, nullptr);
         DiscordInitialized = true;
     }
 
@@ -67,8 +120,10 @@ namespace TEN::Utils::Discord
         if (!DiscordInitialized)
             return;
 
-        Discord_ClearPresence();
-        Discord_Shutdown();
+        Library.ClearPresence();
+        Library.Shutdown();
+        SDL_UnloadObject(Library.Handle);
+        Library = {};
         DiscordInitialized = false;
         PresenceDetails.clear();
         PresenceState.clear();
@@ -76,7 +131,7 @@ namespace TEN::Utils::Discord
 
     void UpdateDiscordPresence(int levelIndex)
     {
-        if (DebugMode || !g_GameFlow->GetSettings()->System.DiscordIntegration)
+        if (!DiscordInitialized || DebugMode || !g_GameFlow->GetSettings()->System.DiscordIntegration)
             return;
 
         auto levelName = GetLevelName(levelIndex);
@@ -101,6 +156,6 @@ namespace TEN::Utils::Discord
         presence.startTimestamp = StartTimestamp;
 
         // The stable start timestamp keeps Discord's elapsed timer counting on its own between updates.
-        Discord_UpdatePresence(&presence);
+        Library.UpdatePresence(&presence);
     }
 }

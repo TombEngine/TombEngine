@@ -13,6 +13,8 @@
 #include <string>
 #include <vector>
 #include "Game/Sky/SkyCloudSystem.h"
+#include "Renderer/ConstantBuffers/GodRayBuffer.h"
+#include "Renderer/ConstantBuffers/VolumetricCloudBuffer.h"
 
 namespace TEN::Sky
 {
@@ -35,9 +37,19 @@ namespace TEN::Sky
 	// Public API
 	// ====================================================================
 
+	// Uniform values of the renderer shown by the window, passed in by the renderer that draws it.
+	struct SkyDebugRendererState
+	{
+		const TEN::Renderer::ConstantBuffers::CVolumetricCloudBuffer* CloudBuffer		 = nullptr;
+		const TEN::Renderer::ConstantBuffers::CGodRayBuffer*		  GodRayBuffer		 = nullptr;
+		int														  CloudFrameCounterA = 0;
+		int														  CloudFrameCounterB = 0;
+	};
+
 	/// Draw the unified sky debug window with "Clouds", "Sun/Moon/Horizon/Stars", "Atmospheric Sky", and "God Rays" tabs.
 	/// Call once per frame when the debug overlay is visible.
-	void DrawSkyDebugWindow();
+	void DrawSkyDebugContents(const SkyDebugRendererState& rendererState);
+	void DrawSkyDebugWindow(const SkyDebugRendererState& rendererState);
 
 	/// Plain-text summary (for legacy debug page compatibility).
 	std::string GetSkyCloudDebugText();

@@ -13,6 +13,7 @@
 #include <wrl/client.h>
 
 #include "Game/control/control.h"
+#include "Specific/Platform/PlatformUtils.h"
 #include "Specific/trutils.h"
 
 #include <imgui.h>
@@ -28,6 +29,21 @@ extern "C"
 
 namespace TEN::Platform
 {
+	// The first query of the GPU performance counters loads their provider, which takes about a third of a second.
+	// Querying them once at startup on a thread of its own keeps that wait out of the first frame that reads them.
+	static void WarmUpGpuCounters()
+	{
+		auto query = PDH_HQUERY{};
+		if (PdhOpenQueryW(nullptr, 0, &query) != ERROR_SUCCESS)
+			return;
+
+		auto counter = PDH_HCOUNTER{};
+		if (PdhAddEnglishCounterW(query, L"\\GPU Adapter Memory(*)\\Dedicated Usage", 0, &counter) == ERROR_SUCCESS)
+			PdhCollectQueryData(query);
+
+		PdhCloseQuery(query);
+	}
+
 	// Free function to show error via external crashmsg.exe.
 	// Must be a free function (not an instance method) because it is called
 	// from the static SEH handler where no object instance is available.
@@ -102,7 +118,21 @@ namespace TEN::Platform
 
 		// Try to resolve symbol name from address.
 		auto process = GetCurrentProcess();
+		SymSetOptions(SymGetOptions() | SYMOPT_LOAD_LINES);
 		SymInitialize(process, nullptr, TRUE);
+
+		// Source file and line, when debug symbols are available.
+		auto getSourceLocation = [&](DWORD64 codeAddress)
+		{
+			auto line = IMAGEHLP_LINE64{};
+			line.SizeOfStruct = sizeof(IMAGEHLP_LINE64);
+
+			DWORD displacement = 0;
+			if (!SymGetLineFromAddr64(process, codeAddress, &displacement, &line))
+				return std::string();
+
+			return " " + std::string(line.FileName) + ":" + std::to_string(line.LineNumber);
+		};
 
 		DWORD64 address = (DWORD64)exceptionInfo->ExceptionRecord->ExceptionAddress;
 		char symbolBuffer[sizeof(SYMBOL_INFO) + MAX_SYM_NAME];
@@ -114,7 +144,7 @@ namespace TEN::Platform
 		auto oss = std::ostringstream();
 		if (SymFromAddr(process, address, 0, symbol))
 		{
-			oss << "address " << symbol->Name << " (0x" << std::hex << address << ")";
+			oss << "address " << symbol->Name << " (0x" << std::hex << address << ")" << getSourceLocation(address);
 		}
 		else
 		{
@@ -164,7 +194,7 @@ namespace TEN::Platform
 					break;
 
 				if (SymFromAddr(process, stack.AddrPC.Offset, 0, symbol))
-					oss << "  [" << frame << "] " << symbol->Name << " (0x" << std::hex << stack.AddrPC.Offset << ")\n";
+					oss << "  [" << frame << "] " << symbol->Name << " (0x" << std::hex << stack.AddrPC.Offset << ")" << getSourceLocation(stack.AddrPC.Offset) << "\n";
 				else
 					oss << "  [" << frame << "] " << "0x" << std::hex << stack.AddrPC.Offset << "\n";
 			}
@@ -224,11 +254,12 @@ namespace TEN::Platform
 		}
 
 		CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+		std::thread(WarmUpGpuCounters).detach();
 	}
 
 	void WindowsSubsystem::CheckVcRedist()
 	{
-		// Registry path where the VC++ 2015�2022 runtime stores its version info.
+		// Registry path where the VC++ 2015-2022 runtime stores its version info.
 		const char* redistKey =
 #if PLATFORM_64BIT
 			R"(SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64)";
@@ -430,66 +461,6 @@ namespace TEN::Platform
 		return memory;
 	}
 
-	std::vector<unsigned short> WindowsSubsystem::GetProductOrFileVersion(bool productVersion)
-	{
-		auto fileNameUtf8 = GetBinaryPath(true);
-		auto fileName = ToWString(fileNameUtf8);
-
-		DWORD dummy = 0;
-		DWORD size = GetFileVersionInfoSizeW(fileName.data(), &dummy);
-
-		if (size == 0)
-		{
-			TENLog("GetFileVersionInfoSizeW failed.", LogLevel::Error);
-			return {};
-		}
-
-		auto buffer = std::unique_ptr<unsigned char[]>(new unsigned char[size]);
-
-		// Load version info.
-		if (!GetFileVersionInfoW(fileName.data(), 0, size, buffer.get()))
-		{
-			TENLog("GetFileVersionInfoW failed.", LogLevel::Error);
-			return {};
-		}
-
-		VS_FIXEDFILEINFO* info = nullptr;
-		unsigned int infoSize = 0;
-
-		if (!VerQueryValueW(buffer.get(), L"\\", (void**)&info, &infoSize))
-		{
-			TENLog("VerQueryValueW failed.", LogLevel::Error);
-			return {};
-		}
-
-		if (infoSize != sizeof(VS_FIXEDFILEINFO))
-		{
-			TENLog("VerQueryValueW returned wrong size for VS_FIXEDFILEINFO.", LogLevel::Error);
-			return {};
-		}
-
-		if (productVersion)
-		{
-			return
-			{
-				HIWORD(info->dwProductVersionMS),
-				LOWORD(info->dwProductVersionMS),
-				HIWORD(info->dwProductVersionLS),
-				LOWORD(info->dwProductVersionLS)
-			};
-		}
-		else
-		{
-			return
-			{
-				HIWORD(info->dwFileVersionMS),
-				LOWORD(info->dwFileVersionMS),
-				HIWORD(info->dwFileVersionLS),
-				LOWORD(info->dwFileVersionLS)
-			};
-		}
-	}
-
 	std::unique_ptr<ISubsystem> CreatePlatformSubsystem()
 	{
 		// On Windows, return concrete WindowsSubsystem.
@@ -557,30 +528,7 @@ namespace TEN::Platform
 		void* pData = LockResource(hGlobal);
 		DWORD dwSize = SizeofResource(nullptr, hResource);
 
-		// Write resource data to file.
-		try
-		{
-			auto dir = std::filesystem::path(levelPath).parent_path();
-			if (!dir.empty())
-				std::filesystem::create_directories(dir);
-
-			auto outFile = std::ofstream(std::filesystem::path{levelPath}, std::ios::binary);
-			if (!outFile)
-				throw std::ios_base::failure("Failed to create title level file.");
-
-			outFile.write(reinterpret_cast<const char*>(pData), dwSize);
-			if (!outFile)
-				throw std::ios_base::failure("Failed to write to title level file.");
-
-			outFile.close();
-		}
-		catch (const std::exception& ex)
-		{
-			TENLog("Error while generating title level file: " + std::string(ex.what()), LogLevel::Error);
-			return false;
-		}
-
-		return true;
+		return WriteTitleLevel(levelPath, pData, dwSize);
 	}
 }
 

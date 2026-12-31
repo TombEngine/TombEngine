@@ -28,20 +28,24 @@
 #include <filesystem>
 
 #include "Game/control/control.h"
-#include "Game/Effects/LensFlareDebug.h"
+#include "Game/effects/LensFlareDebug.h"
 #include "Game/effects/weather.h"
+#include "Game/Sky/SkySettings.h"
 #include "Renderer/Renderer.h"
-#include "Renderer/Aurora/AuroraSettings.h"
-#include "Renderer/GodRay/GodRaySettings.h"
+#include "Renderer/Sky/AuroraSettings.h"
+#include "Renderer/Sky/GodRaySettings.h"
 #include "Specific/configuration.h"
-#include "Renderer/Moon/MoonSettings.h"
-#include "Renderer/UnderwaterSky/UnderwaterSkySettings.h"
+#include "Renderer/Sky/MoonSettings.h"
+#include "Renderer/Sky/UnderwaterSkySettings.h"
 #include "Scripting/Include/Flow/ScriptInterfaceFlowHandler.h"
 #include "Scripting/Internal/TEN/Flow/Level/FlowLevel.h"
 #include "Specific/level.h"
 
 namespace TEN::Sky
 {
+	// Renderer values of the window being drawn, set by DrawSkyDebugContents.
+	static const SkyDebugRendererState* RendererState = nullptr;
+
 	// ====================================================================
 	// Helpers
 	// ====================================================================
@@ -86,9 +90,6 @@ namespace TEN::Sky
 		default:                      return "Unknown";
 		}
 	}
-
-	// Number of entries in WeatherPresetType (excluding Count).
-	static constexpr int REAL_PRESET_COUNT = static_cast<int>(WeatherPresetType::Count);
 
 	// ====================================================================
 	// Build parameter list from a VolumetricCloudLayerSnapshot.
@@ -409,7 +410,7 @@ namespace TEN::Sky
 	{
 		using namespace TEN::Renderer;
 		using namespace TEN::Renderer::Aurora;
-		auto& aurora = g_Renderer.GetAuroraSettings();
+		auto& aurora = GetAuroraSettings();
 
 		// Night-time visibility readout.
 		{
@@ -518,8 +519,8 @@ namespace TEN::Sky
 		if (ImGui::CollapsingHeader("Preset Fade##aurora", ImGuiTreeNodeFlags_DefaultOpen))
 		{
 			ImGui::Indent(8.0f);
-			ImGui::Text("Fade Progress: %.3f", g_Renderer.GetAuroraPresetFade());
-			ImGui::SliderFloat("Fade Duration (s)##aurora", &g_Renderer.GetAuroraPresetFadeDuration(),
+			ImGui::Text("Fade Progress: %.3f", GetSkyAnimationState().AuroraPresetFade);
+			ImGui::SliderFloat("Fade Duration (s)##aurora", &GetSkyAnimationState().AuroraPresetFadeDuration,
 			                   0.5f, 120.0f, "%.1f s");
 			ImGui::TextDisabled("  Duration for aurora to fade in/out when preset changes.");
 			ImGui::Unindent(8.0f);
@@ -897,7 +898,7 @@ namespace TEN::Sky
 		if (snap.Category == CloudCategory::Aurora)
 		{
 			using namespace TEN::Renderer::Aurora;
-			g_Renderer.GetAuroraSettings().Enabled = snap.Enabled;
+			GetAuroraSettings().Enabled = snap.Enabled;
 			ImGui::Separator();
 			DrawAuroraControls();
 			ImGui::PopID();
@@ -909,7 +910,7 @@ namespace TEN::Sky
 		// settings. Detailed controls live in the dedicated "Underwater Sky" tab.
 		if (snap.Category == CloudCategory::UnderwaterSky)
 		{
-			g_Renderer.GetUnderwaterSkySettings().Enabled = snap.Enabled;
+			GetUnderwaterSkySettings().Enabled = snap.Enabled;
 			ImGui::Separator();
 			ImGui::TextDisabled("(Underwater Sky parameters are configured in the 'Underwater Sky' tab.)");
 			ImGui::PopID();
@@ -1066,7 +1067,7 @@ namespace TEN::Sky
 			}
 
 			const auto& io  = ImGui::GetIO();
-			const auto& cb  = g_Renderer.GetVolumetricCloudCB();
+			const auto& cb  = *RendererState->CloudBuffer;
 
 			float fps = io.Framerate;
 			float ms  = io.DeltaTime * 1000.0f;
@@ -1082,8 +1083,8 @@ namespace TEN::Sky
 				g_SkyCloudSystem.IsCloudAActive() ? "YES" : "no",
 				g_SkyCloudSystem.IsCloudBActive() ? "YES" : "no");
 			ImGui::Text("FrameCounter A: %d   B: %d",
-				g_Renderer.GetCloudFrameCounterA(),
-				g_Renderer.GetCloudFrameCounterB());
+				RendererState->CloudFrameCounterA,
+				RendererState->CloudFrameCounterB);
 
 			ImGui::Separator();
 
@@ -1124,8 +1125,8 @@ namespace TEN::Sky
 		{
 			ImGui::Indent(8.0f);
 
-			ImGui::Text("Current Preset: %s", SkyCloudSystem::PresetTypeToString(info.CurrentPreset));
-			ImGui::Text("Target Preset:  %s", SkyCloudSystem::PresetTypeToString(info.TargetPreset));
+			ImGui::Text("Current Preset: %s", info.CurrentPreset.c_str());
+			ImGui::Text("Target Preset:  %s", info.TargetPreset.c_str());
 
 			if (g_SkyCloudSystem.IsTransitioning())
 			{
@@ -1166,25 +1167,25 @@ namespace TEN::Sky
 			// Cloud A — show active preset and transition target.
 			if (info.LayerATransitioning)
 				ImGui::Text("Cloud A: %s  -> %s  [%s]  (%.0f%%)",
-					SkyCloudSystem::PresetTypeToString(info.LayerAPreset),
-					SkyCloudSystem::PresetTypeToString(info.LayerATargetPreset),
+					info.LayerAPreset.c_str(),
+					info.LayerATargetPreset.c_str(),
 					CloudCategoryToString(info.CloudACategory),
 					info.LayerATransitionProgress * 100.0f);
 			else
 				ImGui::Text("Cloud A: %s  [%s]  %s",
-					SkyCloudSystem::PresetTypeToString(info.LayerAPreset),
+					info.LayerAPreset.c_str(),
 					CloudCategoryToString(info.CloudACategory),
 					info.CloudAEnabled ? "ON" : "OFF");
 			// Cloud B — show active preset and transition target.
 			if (info.LayerBTransitioning)
 				ImGui::Text("Cloud B: %s  -> %s  [%s]  (%.0f%%)",
-					SkyCloudSystem::PresetTypeToString(info.LayerBPreset),
-					SkyCloudSystem::PresetTypeToString(info.LayerBTargetPreset),
+					info.LayerBPreset.c_str(),
+					info.LayerBTargetPreset.c_str(),
 					CloudCategoryToString(info.CloudBCategory),
 					info.LayerBTransitionProgress * 100.0f);
 			else
 				ImGui::Text("Cloud B: %s  [%s]  %s",
-					SkyCloudSystem::PresetTypeToString(info.LayerBPreset),
+					info.LayerBPreset.c_str(),
 					CloudCategoryToString(info.CloudBCategory),
 					info.CloudBEnabled ? "ON" : "OFF");
 			if (info.LayerBDwellTarget >= 0.0f)
@@ -1202,23 +1203,23 @@ namespace TEN::Sky
 		// ----------------------------------------------------------------
 		// Per-Layer Preset Switcher (Layer A and Layer B independently)
 		// ----------------------------------------------------------------
-		if (ImGui::CollapsingHeader("Per-Layer Preset Switcher"))
+		if (ImGui::CollapsingHeader("Per-Layer Preset Switcher", ImGuiTreeNodeFlags_DefaultOpen))
 		{
 			ImGui::Indent(8.0f);
 			ImGui::TextDisabled("Select different presets for Layer A and Layer B independently.");
 			ImGui::Separator();
 
-			auto presetTypesL = g_SkyCloudSystem.GetLayerAPresetTypes();
-			std::vector<const char*> presetNamesL;
-			presetNamesL.reserve(presetTypesL.size());
-			for (auto t : presetTypesL)
-				presetNamesL.push_back(SkyCloudSystem::PresetTypeToString(t));
+			auto presetNamesL = g_SkyCloudSystem.GetLayerAPresetNames();
+			std::vector<const char*> presetLabelsL;
+			presetLabelsL.reserve(presetNamesL.size());
+			for (const auto& name : presetNamesL)
+				presetLabelsL.push_back(name.c_str());
 
-			auto presetTypesB = g_SkyCloudSystem.GetLayerBPresetTypes();
-			std::vector<const char*> presetNamesB;
-			presetNamesB.reserve(presetTypesB.size());
-			for (auto t : presetTypesB)
-				presetNamesB.push_back(SkyCloudSystem::PresetTypeToString(t));
+			auto presetNamesB = g_SkyCloudSystem.GetLayerBPresetNames();
+			std::vector<const char*> presetLabelsB;
+			presetLabelsB.reserve(presetNamesB.size());
+			for (const auto& name : presetNamesB)
+				presetLabelsB.push_back(name.c_str());
 
 			if (!presetNamesL.empty() && !presetNamesB.empty())
 			{
@@ -1229,17 +1230,17 @@ namespace TEN::Sky
 				static int layerAPresetIdx = 0;
 				if (layerAPresetIdx >= static_cast<int>(presetNamesL.size())) layerAPresetIdx = 0;
 				ImGui::SetNextItemWidth(160.0f);
-				ImGui::Combo("Preset##layerA", &layerAPresetIdx, presetNamesL.data(), static_cast<int>(presetNamesL.size()));
+				ImGui::Combo("Preset##layerA", &layerAPresetIdx, presetLabelsL.data(), static_cast<int>(presetLabelsL.size()));
 
 				static float layerADur = 30.0f;
 				ImGui::SameLine();
 				ImGui::SetNextItemWidth(80.0f);
 				ImGui::DragFloat("s##layerADur", &layerADur, 1.0f, 1.0f, 300.0f, "%.0f s");
 
-				WeatherPresetType typeA = presetTypesL[layerAPresetIdx];
+				std::string typeA = presetNamesL[layerAPresetIdx];
 				if (ImGui::Button("Apply Immediately##layerA"))
 				{
-					g_SkyCloudSystem.SetDynamicSkyAuroraForced(typeA == WeatherPresetType::Aurora);
+					g_SkyCloudSystem.SetDynamicSkyAuroraForced(typeA == "Aurora");
 					g_SkyCloudSystem.SetLayerAPresetImmediate(typeA);
 				}
 				if (g_SkyCloudSystem.IsLayerATransitioning())
@@ -1270,7 +1271,7 @@ namespace TEN::Sky
 
 				if (layerBPresetIdx >= static_cast<int>(presetNamesB.size())) layerBPresetIdx = 0;
 				ImGui::SetNextItemWidth(160.0f);
-				ImGui::Combo("Preset##layerB", &layerBPresetIdx, presetNamesB.data(), static_cast<int>(presetNamesB.size()));
+				ImGui::Combo("Preset##layerB", &layerBPresetIdx, presetLabelsB.data(), static_cast<int>(presetLabelsB.size()));
 
 				static float layerBDur = 30.0f;
 				ImGui::SameLine();
@@ -1283,18 +1284,18 @@ namespace TEN::Sky
 				ImGui::SameLine();
 				ImGui::TextDisabled("(level.dynamicSky.Clouds.windSpeed)");
 
-				WeatherPresetType typeB = presetTypesB[layerBPresetIdx];
+				std::string typeB = presetNamesB[layerBPresetIdx];
 				if (ImGui::Button("Apply Immediately##layerB"))
 				{
 					g_SkyCloudSystem.SetCloudWindSpeed(layerBCloudSpeed);
-					g_SkyCloudSystem.SetDynamicSkyAuroraForced(typeB == WeatherPresetType::Aurora);
+					g_SkyCloudSystem.SetDynamicSkyAuroraForced(typeB == "Aurora");
 					g_SkyCloudSystem.SetLayerBPresetImmediate(typeB);
 				}
 				ImGui::SameLine();
 				if (ImGui::Button("Transition##layerB"))
 				{
 					g_SkyCloudSystem.SetCloudWindSpeed(layerBCloudSpeed);
-					g_SkyCloudSystem.SetDynamicSkyAuroraForced(typeB == WeatherPresetType::Aurora);
+					g_SkyCloudSystem.SetDynamicSkyAuroraForced(typeB == "Aurora");
 					g_SkyCloudSystem.TransitionLayerBToPreset(typeB, layerBDur);
 				}
 				ImGui::SameLine();
@@ -1463,7 +1464,7 @@ namespace TEN::Sky
 	{
 		using namespace TEN::Renderer;
 		using namespace TEN::Renderer::Moon;
-		auto& moon = g_Renderer.GetMoonSettings();
+		auto& moon = GetMoonSettings();
 
 		ImGui::Separator();
 		ImGui::Spacing();
@@ -1494,7 +1495,7 @@ namespace TEN::Sky
 				float sunYawRad   = (float)levelPtr->GetLensFlareYaw() * (3.14159265f / 180.0f);
 				// Build sun direction for phase computation.
 				float sunElev = std::sin(sunPitchRad);
-				float moonVis = g_Renderer.ComputeMoonVisibility(sunElev);
+				float moonVis = ComputeMoonVisibility(sunElev);
 
 				TEN::Math::Library::Vector3 sunDir(
 					std::cos(sunPitchRad) * std::sin(sunYawRad),
@@ -1510,7 +1511,7 @@ namespace TEN::Sky
 					std::cos(moonPitchRad) * std::cos(moonYawRad));
 				moonDir.Normalize();
 
-				float phase = g_Renderer.ComputeMoonPhase(sunDir, moonDir);
+				float phase = ComputeMoonPhase(sunDir, moonDir);
 				float brightness = phase * phase * (3.0f - 2.0f * phase);
 
 				// Describe phase.
@@ -1686,14 +1687,14 @@ namespace TEN::Sky
 		ImGui::Separator();
 		ImGui::TextDisabled("Visibility (from Atmospheric Sky)");
 
-		auto& atmoSettings = g_Renderer.GetAtmosphericSkySettings();
+		auto& atmoSettings = GetAtmosphericSkySettings();
 		if (atmoSettings.Enabled && level->GetLensFlareEnabled())
 		{
 			constexpr float SHORT_TO_RAD = (3.14159265f * 2.0f / 65536.0f);
 			float sunPitchRad = (float)level->GetLensFlarePitch() * SHORT_TO_RAD;
 			float sunElev = std::sin(sunPitchRad);
-			float starVis = g_Renderer.ComputeStarfieldVisibility(sunElev);
-			float dayNight = g_Renderer.ComputeDayNightBlend(sunElev);
+			float starVis = ComputeStarfieldVisibility(sunElev);
+			float dayNight = ComputeDayNightBlend(sunElev);
 
 			ImGui::Text("  Star Visibility:   %.3f", starVis);
 			ImGui::Text("  Day/Night Blend:   %.3f", dayNight);
@@ -1721,7 +1722,7 @@ namespace TEN::Sky
 
 		ImGui::Indent(8.0f);
 
-		auto& atmoSettings = g_Renderer.GetAtmosphericSkySettings();
+		auto& atmoSettings = GetAtmosphericSkySettings();
 
 		ImGui::TextDisabled("Horizon 1");
 		{
@@ -1781,7 +1782,7 @@ namespace TEN::Sky
 	static void DrawAtmosphericSkyTabContent()
 	{
 		using namespace TEN::Renderer;
-		auto& settings = g_Renderer.GetAtmosphericSkySettings();
+		auto& settings = GetAtmosphericSkySettings();
 		auto* levelPtr = dynamic_cast<Level*>(g_GameFlow->GetLevel(CurrentLevel));
 
 		ImGui::Checkbox("Realistic Skydome (Atmospheric)", &settings.Enabled);
@@ -1809,8 +1810,8 @@ namespace TEN::Sky
 			ImGui::Text("  Sun Color: (%.2f, %.2f, %.2f)", col.x, col.y, col.z);
 
 			// Compute and display day/night state.
-			float dayNight = g_Renderer.ComputeDayNightBlend(elev);
-			float starVis  = g_Renderer.ComputeStarfieldVisibility(elev);
+			float dayNight = ComputeDayNightBlend(elev);
+			float starVis  = ComputeStarfieldVisibility(elev);
 			ImGui::Text("  Day/Night Blend: %.3f  Starfield: %.3f", dayNight, starVis);
 
 			// Compute and display sun horizon fade (matching sprite fade in renderer).
@@ -1983,7 +1984,7 @@ namespace TEN::Sky
 	static void DrawGodRayTabContent()
 	{
 		using namespace TEN::Renderer;
-		auto& settings = g_Renderer.GetGodRaySettings();
+		auto& settings = GetGodRaySettings();
 
 		ImGui::Checkbox("Enabled", &settings.Enabled);
 		ImGui::Separator();
@@ -2036,7 +2037,7 @@ namespace TEN::Sky
 		ImGui::Separator();
 		ImGui::Text("GPU CB (actual values sent to shader):");
 		{
-			const auto& cb = g_Renderer.GetGodRayBuffer();
+			const auto& cb = *RendererState->GodRayBuffer;
 			bool sunOnScreen = (cb.SunScreenPos.x > -0.5f);
 			ImGui::TextColored(
 				sunOnScreen ? ImVec4(0.4f, 1.0f, 0.4f, 1.0f) : ImVec4(1.0f, 0.3f, 0.3f, 1.0f),
@@ -2189,7 +2190,7 @@ namespace TEN::Sky
 	static void DrawUnderwaterSkyTabContent()
 	{
 		using namespace TEN::Renderer::UnderwaterSky;
-		auto& uw = g_Renderer.GetUnderwaterSkySettings();
+		auto& uw = GetUnderwaterSkySettings();
 
 		ImGui::Separator();
 		ImGui::Spacing();
@@ -2205,7 +2206,7 @@ namespace TEN::Sky
 
 		// Live status readout.
 		bool presetActive = g_SkyCloudSystem.IsUnderwaterSkyPresetActive();
-		float vis = g_Renderer.GetUnderwaterSkyPresetFade();
+		float vis = GetSkyAnimationState().UnderwaterPresetFade;
 		ImGui::Text("Preset Active: %s   |   Fade: %.3f", presetActive ? "yes" : "no", vis);
 
 		ImGui::Separator();
@@ -2449,7 +2450,7 @@ namespace TEN::Sky
 		ImGui::Separator();
 		ImGui::Spacing();
 
-		auto& dust = g_Renderer.GetDustStormSettings();
+		auto& dust = GetDustStormSettings();
 
 		if (ImGui::CollapsingHeader("Volumetric Dust Storm", ImGuiTreeNodeFlags_DefaultOpen))
 		{
@@ -2510,14 +2511,9 @@ namespace TEN::Sky
 
 	// ====================================================================
 
-	void DrawSkyDebugWindow()
+	void DrawSkyDebugContents(const SkyDebugRendererState& rendererState)
 	{
-		ImGui::SetNextWindowSize(ImVec2(520, 760), ImGuiCond_FirstUseEver);
-		if (!ImGui::Begin("Sky Debug", nullptr, ImGuiWindowFlags_NoCollapse))
-		{
-			ImGui::End();
-			return;
-		}
+		RendererState = &rendererState;
 
 		if (ImGui::BeginTabBar("##SkyDebugTabs"))
 		{
@@ -2581,7 +2577,18 @@ namespace TEN::Sky
 
 			ImGui::EndTabBar();
 		}
+	}
 
+	void DrawSkyDebugWindow(const SkyDebugRendererState& rendererState)
+	{
+		ImGui::SetNextWindowSize(ImVec2(520, 760), ImGuiCond_FirstUseEver);
+		if (!ImGui::Begin("Sky Debug", nullptr, ImGuiWindowFlags_NoCollapse))
+		{
+			ImGui::End();
+			return;
+		}
+
+		DrawSkyDebugContents(rendererState);
 		ImGui::End();
 	}
 
@@ -2596,8 +2603,8 @@ namespace TEN::Sky
 		ss << std::fixed << std::setprecision(2);
 
 		ss << "=== Sky/Cloud System ===\n";
-		ss << "Preset:     " << SkyCloudSystem::PresetTypeToString(info.CurrentPreset) << "\n";
-		ss << "Target:     " << SkyCloudSystem::PresetTypeToString(info.TargetPreset) << "\n";
+		ss << "Preset:     " << info.CurrentPreset << "\n";
+		ss << "Target:     " << info.TargetPreset << "\n";
 		ss << "Transition: " << (info.TransitionProgress * 100.0f) << "%\n\n";
 
 		ss << "--- Layers ---\n";
