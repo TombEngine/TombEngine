@@ -972,7 +972,6 @@ namespace TEN::Renderer::Backend
         std::unique_ptr<RHI::IShader>           _godRayCompositePixelShader            = nullptr;
         std::unique_ptr<RHI::IGraphicsPipeline> _godRayPipeline                        = nullptr;
         std::unique_ptr<RHI::IGraphicsPipeline> _godRayCompositePipeline               = nullptr;
-        RHI::ITexture*                          _horizonMaskTarget                     = nullptr; // Pooled, shared by the lens flares and the god rays.
         std::unique_ptr<RHI::IShader>           _dustStormVertexShader                 = nullptr;
         std::unique_ptr<RHI::IShader>           _dustStormPixelShader                  = nullptr;
         std::unique_ptr<RHI::IGraphicsPipeline> _dustStormPipeline                     = nullptr;
@@ -1199,7 +1198,6 @@ namespace TEN::Renderer::Backend
         RHI::ITexture* GetHorizonMask(RHI::ICommandBuffer& commandBuffer);
         bool HasVisibleHorizon() const;
         void DrawGodRays(RHI::ICommandBuffer& commandBuffer);
-        void DrawHorizonMask(RHI::ICommandBuffer& commandBuffer);
         bool CreateDustStormResources();
         void DrawDustStorm(RHI::ICommandBuffer& commandBuffer, RHI::IRenderPass& renderPass);
         RHI::IRenderPass* BeginSceneTargetPass(RHI::ICommandBuffer& commandBuffer, RHI::LoadOp load, RHI::StoreOp depthStore);

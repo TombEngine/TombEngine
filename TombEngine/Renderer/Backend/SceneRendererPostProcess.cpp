@@ -209,35 +209,21 @@ namespace TEN::Renderer::Backend
         renderPass->BindPipeline(useSimplePostProcess ? _simplePostProcessPipeline.get() : _postProcessPipeline.get());
 
         // The depth target is never sampled: occlusion tests of the distortion and lens flares read the prepass copy.
-        TextureSamplerBinding bindings[8] =
+        TextureSamplerBinding bindings[7] =
         {
             { _sceneTarget.get(), _linearClampSampler.get() },
             { _distortionTarget.get(), _linearClampSampler.get() },
             { _sceneDepthCopy.get(), _pointClampSampler.get() },
             { _glowTarget.get(), _linearClampSampler.get() },
-            { (_dofTargets[0] != nullptr) ? _dofTargets[0].get() : _blackTexture.get(), _linearClampSampler.get() },
-            { (_dofTargets[1] != nullptr) ? _dofTargets[1].get() : _blackTexture.get(), _linearClampSampler.get() },
-            { _isBloomActive ? _bloomTarget : _blackTexture.get(), _linearClampSampler.get() },
-            { (_horizonMaskTarget != nullptr) ? _horizonMaskTarget : _blackTexture.get(), _linearClampSampler.get() }
+            { _dofTargets[0].get(), _linearClampSampler.get() },
+            { _dofTargets[1].get(), _linearClampSampler.get() },
+            { (horizonMask != nullptr) ? horizonMask : _blackTexture.get(), _linearClampSampler.get() }
         };
-        renderPass->BindPixelSamplers(0, bindings, useSimplePostProcess ? 1 : 8);
+        renderPass->BindPixelSamplers(0, bindings, useSimplePostProcess ? 1 : 7);
 
         CountDraw(DrawCategory::Fullscreen, 1);
         renderPass->Draw(3, 1, 0, 0);
         commandBuffer.EndRenderPass();
-
-        if (_isBloomActive)
-        {
-            _targetPool.Release(_bloomTarget);
-            _bloomTarget = nullptr;
-        }
-
-        // The sky pass holds the horizon mask only for this pass and the god rays; release it once the flares read it.
-        if (_horizonMaskTarget != nullptr)
-        {
-            _targetPool.Release(_horizonMaskTarget);
-            _horizonMaskTarget = nullptr;
-        }
 
         if (isAntialiased)
             RenderAntialiasing(commandBuffer, environment.AntialiasingMode, _antialiasingSource.get(), outputTarget, isSmaaDeferred);

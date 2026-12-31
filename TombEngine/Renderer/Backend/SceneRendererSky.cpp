@@ -7,8 +7,10 @@
 #include "framework.h"
 #include "Renderer/Backend/SceneRenderer.h"
 
-#include "Renderer/Scene/RenderView.h"
+#include <glm/gtc/packing.hpp>
+
 #include "Renderer/RHI/ShaderLibrary.h"
+#include "Renderer/Scene/RenderView.h"
 
 using namespace TEN::Renderer::RHI;
 
@@ -26,31 +28,46 @@ namespace TEN::Renderer::Backend
     bool SceneRenderer::CreateCloudResources()
     {
         _cloudVertexShader = LoadShader(*_device, _shaderDirectory, "VolumetricClouds", "VS");
-        _cloudRaymarchPixelShader = LoadShader(*_device, _shaderDirectory, "VolumetricClouds", "PS");
         _cloudCompositePixelShader = LoadShader(*_device, _shaderDirectory, "VolumetricClouds", "PSCloudComposite");
         _cloudOcclusionPixelShader = LoadShader(*_device, _shaderDirectory, "VolumetricClouds", "PSCloudOcclusion");
-        if (_cloudVertexShader == nullptr || _cloudRaymarchPixelShader == nullptr || _cloudCompositePixelShader == nullptr ||
-            _cloudOcclusionPixelShader == nullptr)
-        {
+        if (_cloudVertexShader == nullptr || _cloudCompositePixelShader == nullptr || _cloudOcclusionPixelShader == nullptr)
             return false;
-        }
 
         // Both passes are opaque fullscreen triangles: the composite shader blends with its copy of the scene.
         auto desc = GraphicsPipelineDesc{};
         desc.VertexShader = _cloudVertexShader.get();
-        desc.PixelShader = _cloudRaymarchPixelShader.get();
         desc.Rasterizer.Cull = RHI::CullMode::None;
         desc.DepthStencil.EnableDepthTest = false;
         desc.DepthStencil.EnableDepthWrite = false;
         desc.NumColorTargets = 1;
         desc.ColorTargets[0].Format = PixelFormat::RGBA16Float;
         desc.Name = "Clouds.Raymarch";
-        _cloudRaymarchPipeline = _device->CreateGraphicsPipeline(desc);
+
+        // Same order as the options of the raymarch TEN_SHADER line, which name the compiled variants.
+        constexpr const char* RAYMARCH_OPTION_NAMES[] = { "CLOUD_LOW_QUALITY", "CLOUD_NO_LIGHTNING", "CLOUD_NO_MORPH" };
+        for (int variant = 0; variant < CLOUD_RAYMARCH_VARIANT_COUNT; variant++)
+        {
+            auto name = std::string();
+            for (int option = 0; option < (int)std::size(RAYMARCH_OPTION_NAMES); option++)
+            {
+                if (variant & (1 << option))
+                    name += (name.empty() ? "" : ".") + std::string(RAYMARCH_OPTION_NAMES[option]);
+            }
+
+            _cloudRaymarchPixelShaders[variant] = LoadShader(*_device, _shaderDirectory, "VolumetricClouds", "PS", name);
+            if (_cloudRaymarchPixelShaders[variant] == nullptr)
+                return false;
+
+            desc.PixelShader = _cloudRaymarchPixelShaders[variant].get();
+            _cloudRaymarchPipelines[variant] = _device->CreateGraphicsPipeline(desc);
+            if (_cloudRaymarchPipelines[variant] == nullptr)
+                return false;
+        }
 
         desc.PixelShader = _cloudCompositePixelShader.get();
-        desc.ColorTargets[0].Format = GetSceneColorFormat();
+        desc.ColorTargets[0].Format = SCENE_COLOR_FORMAT;
         desc.Name = "Clouds.Composite";
-        CreateSceneColorPipeline(_cloudCompositePipeline, desc);
+        _cloudCompositePipeline = _device->CreateGraphicsPipeline(desc);
 
         desc.PixelShader = _cloudOcclusionPixelShader.get();
         desc.ColorTargets[0].Format = PixelFormat::R32Float;
@@ -75,38 +92,81 @@ namespace TEN::Renderer::Backend
         samplerDesc.Name = "LinearWrap";
         _linearWrapSampler = _device->CreateSampler(samplerDesc);
 
-        return (_cloudRaymarchPipeline != nullptr && _cloudCompositePipeline != nullptr && _cloudOcclusionPipeline != nullptr &&
-                _linearWrapSampler != nullptr);
+        return (_cloudCompositePipeline != nullptr && _cloudOcclusionPipeline != nullptr && _linearWrapSampler != nullptr);
     }
 
-    // The noise is generated once by the frontend; it is uploaded on the first frame that provides it.
+    // Square or cubic noise texture of the given size, uploaded from data.
+    std::unique_ptr<ITexture> SceneRenderer::CreateCloudNoiseTexture(const char* name, TextureType type, PixelFormat format, int size,
+                                                                     const unsigned char* data, int byteSize)
+    {
+        auto desc = TextureDesc{};
+        desc.Type = type;
+        desc.Width = desc.Height = size;
+        desc.DepthOrLayers = (type == TextureType::Texture3D) ? size : 1;
+        desc.Format = format;
+        desc.Name = name;
+
+        auto texture = _device->CreateTexture(desc);
+        if (texture != nullptr)
+            UploadTexture(texture.get(), data, byteSize);
+
+        return texture;
+    }
+
+    // Fixed height clouds sample the 3D noise at wrapped Y=0, where linear sampling blends the first and last Y slices
+    // equally. The plane stores their byte sums, which half floats represent exactly, for bilinear sampling in XZ.
+    static std::vector<unsigned int> BuildCloudNoisePlane(const CloudNoiseData& noise)
+    {
+        int size = noise.Noise3DSize;
+        auto plane = std::vector<unsigned int>(size * size * 2);
+        for (int z = 0; z < size; z++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                const auto* first = noise.Noise3D + ((z * size) * size + x) * 4;
+                const auto* last = first + (size - 1) * size * 4;
+                int index = (z * size + x) * 2;
+                plane[index] = glm::packHalf2x16(glm::vec2(first[0] + last[0], first[1] + last[1]));
+                plane[index + 1] = glm::packHalf2x16(glm::vec2(first[2] + last[2], first[3] + last[3]));
+            }
+        }
+
+        return plane;
+    }
+
+    // Uploads the frontend cloud noise once: the two used channels of the 3D noise as separate R8 volumes, the Y=0
+    // plane and the 2D Worley noise.
     void SceneRenderer::EnsureCloudNoise(const CloudNoiseData& noise)
     {
-        if (_cloudNoise3D != nullptr || noise.Noise3D == nullptr || noise.Worley2D == nullptr)
+        if (_device == nullptr || _cloudNoisePerlin != nullptr || noise.Noise3D == nullptr || noise.Worley2D == nullptr)
             return;
 
-        auto desc = TextureDesc{};
-        desc.Type = TextureType::Texture3D;
-        desc.Width = desc.Height = desc.DepthOrLayers = noise.Noise3DSize;
-        desc.Format = PixelFormat::RGBA8Unorm;
-        desc.Name = "Clouds.Noise3D";
-        auto noise3D = _device->CreateTexture(desc);
+        int size = noise.Noise3DSize;
+        int texelCount = size * size * size;
+        auto perlin = std::vector<unsigned char>(texelCount);
+        auto value = std::vector<unsigned char>(texelCount);
+        for (int i = 0; i < texelCount; i++)
+        {
+            perlin[i] = noise.Noise3D[i * 4 + 0];
+            value[i] = noise.Noise3D[i * 4 + 1];
+        }
 
-        desc.Type = TextureType::Texture2D;
-        desc.Width = desc.Height = noise.Worley2DSize;
-        desc.DepthOrLayers = 1;
-        desc.Format = PixelFormat::RG8Unorm;
-        desc.Name = "Clouds.Worley2D";
-        auto worley2D = _device->CreateTexture(desc);
+        _cloudNoisePerlin = CreateCloudNoiseTexture("Clouds.NoisePerlin", TextureType::Texture3D, PixelFormat::R8Unorm, size, perlin.data(), texelCount);
+        _cloudNoiseValue = CreateCloudNoiseTexture("Clouds.NoiseValue", TextureType::Texture3D, PixelFormat::R8Unorm, size, value.data(), texelCount);
+        auto plane = BuildCloudNoisePlane(noise);
+        _cloudNoisePlane = CreateCloudNoiseTexture("Clouds.NoisePlane", TextureType::Texture2D, PixelFormat::RGBA16Float, size,
+                                                   (const unsigned char*)plane.data(), size * size * 8);
+        _cloudWorley2D = CreateCloudNoiseTexture("Clouds.Worley2D", TextureType::Texture2D, PixelFormat::RG8Unorm, noise.Worley2DSize,
+                                                 noise.Worley2D, noise.Worley2DSize * noise.Worley2DSize * 2);
 
-        if (noise3D == nullptr || worley2D == nullptr)
-            return;
-
-        int noise3DSize = noise.Noise3DSize;
-        UploadTexture(noise3D.get(), noise.Noise3D, noise3DSize * noise3DSize * noise3DSize * 4);
-        UploadTexture(worley2D.get(), noise.Worley2D, noise.Worley2DSize * noise.Worley2DSize * 2);
-        _cloudNoise3D = std::move(noise3D);
-        _cloudWorley2D = std::move(worley2D);
+        // The cloud passes need every texture; a partial set is released so the next frame tries again.
+        if (_cloudNoisePerlin == nullptr || _cloudNoiseValue == nullptr || _cloudNoisePlane == nullptr || _cloudWorley2D == nullptr)
+        {
+            _cloudNoisePerlin = nullptr;
+            _cloudNoiseValue = nullptr;
+            _cloudNoisePlane = nullptr;
+            _cloudWorley2D = nullptr;
+        }
     }
 
     // Cloud layer targets and their histories, at the cloud resolution of the frontend uniforms. New targets are
@@ -132,6 +192,7 @@ namespace TEN::Renderer::Backend
 
             ClearColorTarget(commandBuffer, _cloudTargets[layer].get());
             ClearColorTarget(commandBuffer, _cloudHistoryTargets[layer].get());
+            _isCloudTargetEmpty[layer] = true;
         }
 
         return true;
@@ -151,7 +212,7 @@ namespace TEN::Renderer::Backend
     bool SceneRenderer::HasCloudDraws(bool isAfterHorizons) const
     {
         const auto* draws = _frameEnvironment->CloudDraws;
-        if (draws == nullptr || _cloudNoise3D == nullptr)
+        if (draws == nullptr || _cloudNoisePerlin == nullptr)
             return false;
 
         for (const auto& draw : *draws)
@@ -161,6 +222,40 @@ namespace TEN::Renderer::Backend
         }
 
         return false;
+    }
+
+    // True when the raymarch of a layer would produce nothing: no density, lightning or debug view. A transparent ray
+    // result can still inherit opacity from reprojected clouds, so the history must be empty too.
+    bool SceneRenderer::SkipCloudLayer(const CloudLayerDraw& draw) const
+    {
+        const auto& uniforms = draw.Uniforms;
+        bool isHistoryEmpty = uniforms.TemporalEnabled != 2 || (draw.IsHistoryUsed && _isCloudTargetEmpty[draw.Layer]);
+        return draw.IsRaymarched && uniforms.IsDensityEmpty != 0 &&
+               uniforms.LightningEnabled == 0 && uniforms.DebugView == 0 && isHistoryEmpty;
+    }
+
+    // True when the sky can be drawn at the start of the scene pass instead of in a pass of its own, which is possible
+    // when nothing reads the sky as a texture: no cloud composite, discs, aurora or god rays. Cloud target clears and
+    // occlusion queries can still run before it, as they do not read the scene color.
+    bool SceneRenderer::CanDrawSkyWithScene(const RenderView& view) const
+    {
+        if (!IsSkyVisible(view))
+            return true;
+
+        if (HasSkyDiscsOrAurora() || _frameEnvironment->GodRays.IsDrawn)
+            return false;
+
+        const auto* draws = _frameEnvironment->CloudDraws;
+        if (draws == nullptr || _cloudNoisePerlin == nullptr)
+            return true;
+
+        for (const auto& draw : *draws)
+        {
+            if (draw.Layer >= 0 && draw.Layer < CLOUD_LAYER_COUNT && !draw.IsCleared && !SkipCloudLayer(draw))
+                return false;
+        }
+
+        return true;
     }
 
     // Replays the frontend cloud draws before or after the horizon meshes, outside of the sky render pass.
@@ -178,8 +273,11 @@ namespace TEN::Renderer::Backend
             // Cleared layers carry no uniforms; their targets only exist once a layer was drawn.
             if (draw.IsCleared)
             {
-                if (_cloudTargets[draw.Layer] != nullptr)
+                if (_cloudTargets[draw.Layer] != nullptr && !_isCloudTargetEmpty[draw.Layer])
+                {
                     ClearColorTarget(commandBuffer, _cloudTargets[draw.Layer].get());
+                    _isCloudTargetEmpty[draw.Layer] = true;
+                }
 
                 continue;
             }
@@ -192,43 +290,82 @@ namespace TEN::Renderer::Backend
             commandBuffer.PushUniforms(RHI::ShaderStage::Pixel, 2, &draw.Uniforms, sizeof(draw.Uniforms));
             commandBuffer.PushUniforms(RHI::ShaderStage::Pixel, 3, &cameraUniforms, sizeof(cameraUniforms));
 
+            // Per layer order: optional history reset, raymarch, optional sun occlusion query, then composite over the
+            // scene.
             if (draw.IsHistoryReset)
                 ClearColorTarget(commandBuffer, _cloudHistoryTargets[draw.Layer].get());
 
-            if (draw.IsRaymarched)
+            bool& isTargetEmpty = _isCloudTargetEmpty[draw.Layer];
+            bool isLayerSkipped = SkipCloudLayer(draw);
+            if (isLayerSkipped)
+            {
+                if (!isTargetEmpty)
+                    ClearColorTarget(commandBuffer, _cloudTargets[draw.Layer].get());
+
+                isTargetEmpty = true;
+            }
+            else if (draw.IsRaymarched)
+            {
                 RaymarchCloudLayer(commandBuffer, draw);
+                isTargetEmpty = false;
+            }
 
             if (draw.IsOcclusionQueried)
                 QueryCloudOcclusion(commandBuffer, draw);
 
-            CompositeCloudLayer(commandBuffer, draw.Layer);
+            if (!isLayerSkipped)
+                CompositeCloudLayer(commandBuffer, draw.Layer);
         }
 
         commandBuffer.PopDebugGroup();
     }
 
+    // Raymarch shader variant of a layer: features its uniforms switch off are compiled out (see
+    // VolumetricCloudsCore.hlsli).
+    static int GetCloudRaymarchVariant(const ConstantBuffers::CVolumetricCloudBuffer& uniforms)
+    {
+        constexpr auto VARIANT_LOW_QUALITY  = 1 << 0;
+        constexpr auto VARIANT_NO_LIGHTNING = 1 << 1;
+        constexpr auto VARIANT_NO_MORPH     = 1 << 2;
+
+        int variant = 0;
+        if (uniforms.QualityLevel < 0.5f)
+            variant |= VARIANT_LOW_QUALITY;
+
+        if (uniforms.LightningEnabled == 0)
+            variant |= VARIANT_NO_LIGHTNING;
+
+        if (uniforms.MorphActive <= 0.5f)
+            variant |= VARIANT_NO_MORPH;
+
+        return variant;
+    }
+
     // Pass 1: the current target becomes the history of the temporal reprojection, then the layer is raymarched.
     void SceneRenderer::RaymarchCloudLayer(ICommandBuffer& commandBuffer, const CloudLayerDraw& draw)
     {
+        if (draw.IsHistoryUsed)
+            _cloudTargets[draw.Layer].swap(_cloudHistoryTargets[draw.Layer]);
+
         auto* target = _cloudTargets[draw.Layer].get();
         auto* history = _cloudHistoryTargets[draw.Layer].get();
-        if (draw.IsHistoryUsed)
-            commandBuffer.BlitTexture(target, history);
 
         auto colorTarget = ColorTargetInfo{};
         colorTarget.Texture = target;
         colorTarget.Load = LoadOp::Clear;
 
         auto* renderPass = commandBuffer.BeginRenderPass(&colorTarget, 1, nullptr);
-        renderPass->BindPipeline(_cloudRaymarchPipeline.get());
+        renderPass->BindPipeline(_cloudRaymarchPipelines[GetCloudRaymarchVariant(draw.Uniforms)].get());
 
-        TextureSamplerBinding bindings[3] =
+        TextureSamplerBinding bindings[5] =
         {
             { history, _linearClampSampler.get() },
-            { _cloudNoise3D.get(), _linearWrapSampler.get() },
-            { _cloudWorley2D.get(), _linearWrapSampler.get() }
+            { _cloudNoisePerlin.get(), _linearWrapSampler.get() },
+            { _cloudWorley2D.get(), _linearWrapSampler.get() },
+            { _cloudNoiseValue.get(), _linearWrapSampler.get() },
+            { _cloudNoisePlane.get(), _linearWrapSampler.get() }
         };
-        renderPass->BindPixelSamplers(0, bindings, 3);
+        renderPass->BindPixelSamplers(0, bindings, 5);
 
         CountDraw(DrawCategory::Sky, 1);
         renderPass->Draw(3, 1, 0, 0);
@@ -248,13 +385,15 @@ namespace TEN::Renderer::Backend
         auto* renderPass = commandBuffer.BeginRenderPass(&colorTarget, 1, nullptr);
         renderPass->BindPipeline(_cloudOcclusionPipeline.get());
 
-        TextureSamplerBinding bindings[3] =
+        TextureSamplerBinding bindings[5] =
         {
             { _cloudTargets[draw.Layer].get(), _linearClampSampler.get() },
-            { _cloudNoise3D.get(), _linearWrapSampler.get() },
-            { _cloudWorley2D.get(), _linearWrapSampler.get() }
+            { _cloudNoisePerlin.get(), _linearWrapSampler.get() },
+            { _cloudWorley2D.get(), _linearWrapSampler.get() },
+            { _cloudNoiseValue.get(), _linearWrapSampler.get() },
+            { _cloudNoisePlane.get(), _linearWrapSampler.get() }
         };
-        renderPass->BindPixelSamplers(0, bindings, 3);
+        renderPass->BindPixelSamplers(0, bindings, 5);
 
         CountDraw(DrawCategory::Sky, 1);
         renderPass->Draw(3, 1, 0, 0);
@@ -280,18 +419,16 @@ namespace TEN::Renderer::Backend
         return true;
     }
 
-    // Pass 2: the composite shader blends the layer with a copy of the scene and writes the coverage to alpha.
+    // Pass 2: read the old scene color and promote the full-screen composite to the new scene color.
     void SceneRenderer::CompositeCloudLayer(ICommandBuffer& commandBuffer, int layer)
     {
-        auto* sceneCopy = _targetPool.Acquire(_sceneTarget->GetDesc());
-        if (sceneCopy == nullptr)
+        auto* compositeTarget = _targetPool.Acquire(_sceneTarget->GetDesc());
+        if (compositeTarget == nullptr)
             return;
 
-        commandBuffer.BlitTexture(_sceneTarget.get(), sceneCopy);
-
         auto colorTarget = ColorTargetInfo{};
-        colorTarget.Texture = _sceneTarget.get();
-        colorTarget.Load = LoadOp::Load;
+        colorTarget.Texture = compositeTarget;
+        colorTarget.Load = LoadOp::DontCare;
 
         auto* renderPass = commandBuffer.BeginRenderPass(&colorTarget, 1, nullptr);
         renderPass->BindPipeline(_cloudCompositePipeline.get());
@@ -299,14 +436,14 @@ namespace TEN::Renderer::Backend
         TextureSamplerBinding bindings[2] =
         {
             { _cloudTargets[layer].get(), _linearClampSampler.get() },
-            { sceneCopy, _linearClampSampler.get() }
+            { _sceneTarget.get(), _linearClampSampler.get() }
         };
         renderPass->BindPixelSamplers(0, bindings, 2);
 
         CountDraw(DrawCategory::Sky, 1);
         renderPass->Draw(3, 1, 0, 0);
         commandBuffer.EndRenderPass();
-        _targetPool.Release(sceneCopy);
+        _targetPool.Exchange(compositeTarget, _sceneTarget);
     }
 
     // Half resolution radial blur pipeline and the additive composite pipeline of the god rays.
@@ -330,40 +467,39 @@ namespace TEN::Renderer::Backend
         _godRayPipeline = _device->CreateGraphicsPipeline(desc);
 
         desc.PixelShader = _godRayCompositePixelShader.get();
-        desc.ColorTargets[0].Format = GetSceneColorFormat();
+        desc.ColorTargets[0].Format = SCENE_COLOR_FORMAT;
         desc.ColorTargets[0].Blend = GetBlendState(BlendMode::Additive);
         desc.Name = "GodRays.Composite";
-        CreateSceneColorPipeline(_godRayCompositePipeline, desc);
+        _godRayCompositePipeline = _device->CreateGraphicsPipeline(desc);
 
         return (_godRayPipeline != nullptr && _godRayCompositePipeline != nullptr);
     }
 
-    // Renders the horizon silhouette into a shared half resolution mask, cleared where no horizon covers the sun. Both
-    // the lens flares and the god rays sample it to hide the sun the scene depth can't, as the horizon draws at the far plane.
-    void SceneRenderer::DrawHorizonMask(ICommandBuffer& commandBuffer)
+    // Horizon silhouette at half resolution, drawn once per frame for the god rays and the lens flares, which test
+    // it because the sky pass draws the horizon meshes without depth. The frame releases it after the post-process.
+    ITexture* SceneRenderer::GetHorizonMask(ICommandBuffer& commandBuffer)
     {
-        if (!_frameEnvironment->HorizonLayers[0].IsDrawn && !_frameEnvironment->HorizonLayers[1].IsDrawn)
-        {
-            _horizonMaskTarget = nullptr;
-            return;
-        }
+        if (_horizonMask != nullptr)
+            return _horizonMask;
 
         const auto& sceneDesc = _sceneTarget->GetDesc();
+
         auto desc = TextureDesc{};
         desc.Width = std::max(sceneDesc.Width / 2, 1);
         desc.Height = std::max(sceneDesc.Height / 2, 1);
         desc.Format = PixelFormat::R11G11B10Float;
         desc.Usage = TextureUsage::ColorTarget | TextureUsage::Sampler;
         desc.Name = "Sky.HorizonMask";
-        _horizonMaskTarget = _targetPool.Acquire(desc);
-        if (_horizonMaskTarget == nullptr)
-            return;
+        _horizonMask = _targetPool.Acquire(desc);
+        if (_horizonMask == nullptr)
+            return nullptr;
 
         auto colorTarget = ColorTargetInfo{};
-        colorTarget.Texture = _horizonMaskTarget;
+        colorTarget.Texture = _horizonMask;
         auto* renderPass = commandBuffer.BeginRenderPass(&colorTarget, 1, nullptr);
         DrawHorizonMeshes(commandBuffer, *renderPass, *_frameView, _frameEnvironment->InterpolationFactor, 0, true);
         commandBuffer.EndRenderPass();
+        return _horizonMask;
     }
 
     // God rays: a horizon silhouette and a radial blur at half resolution, then an additive composite. The blur
@@ -385,14 +521,13 @@ namespace TEN::Renderer::Backend
         desc.Format = PixelFormat::R11G11B10Float;
         desc.Usage = TextureUsage::ColorTarget | TextureUsage::Sampler;
         desc.Name = "Sky.GodRays";
+        auto* maskTarget = GetHorizonMask(commandBuffer);
         auto* rayTarget = _targetPool.Acquire(desc);
-        auto* sceneCopy = _targetPool.Acquire(sceneDesc);
-        if (rayTarget != nullptr && sceneCopy != nullptr)
+        if (maskTarget != nullptr && rayTarget != nullptr)
         {
             commandBuffer.PushDebugGroup("God rays");
-            commandBuffer.BlitTexture(_sceneTarget.get(), sceneCopy);
 
-            // Radial blur. The shared horizon silhouette, drawn by the sky pass, occludes the sun the scene depth can't.
+            // Radial blur.
             commandBuffer.PushUniforms(RHI::ShaderStage::Pixel, 2, &godRays.Uniforms, sizeof(godRays.Uniforms));
             auto colorTarget = ColorTargetInfo{};
             colorTarget.Texture = rayTarget;
@@ -403,8 +538,8 @@ namespace TEN::Renderer::Backend
             {
                 { _cloudTargets[0].get(), _linearClampSampler.get() },
                 { _cloudTargets[1].get(), _linearClampSampler.get() },
-                { (_horizonMaskTarget != nullptr) ? _horizonMaskTarget : _blackTexture.get(), _linearClampSampler.get() },
-                { sceneCopy, _linearClampSampler.get() }
+                { maskTarget, _linearClampSampler.get() },
+                { _sceneTarget.get(), _linearClampSampler.get() }
             };
             renderPass->BindPixelSamplers(0, bindings, 4);
             CountDraw(DrawCategory::Sky, 1);
@@ -421,9 +556,9 @@ namespace TEN::Renderer::Backend
         }
 
         _targetPool.Release(rayTarget);
-        _targetPool.Release(sceneCopy);
     }
 
+    // Alpha blended fullscreen pipeline of the dust storm, compatible with the scene pass depth format.
     bool SceneRenderer::CreateDustStormResources()
     {
         _dustStormVertexShader = LoadShader(*_device, _shaderDirectory, "DustStorm", "VS");
@@ -440,10 +575,10 @@ namespace TEN::Renderer::Backend
         desc.DepthStencil.EnableDepthWrite = false;
         desc.DepthFormat = PixelFormat::D32Float;
         desc.NumColorTargets = 1;
-        desc.ColorTargets[0].Format = GetSceneColorFormat();
+        desc.ColorTargets[0].Format = SCENE_COLOR_FORMAT;
         desc.ColorTargets[0].Blend = GetBlendState(BlendMode::AlphaBlend);
         desc.Name = "DustStorm";
-        CreateSceneColorPipeline(_dustStormPipeline, desc);
+        _dustStormPipeline = _device->CreateGraphicsPipeline(desc);
         return (_dustStormPipeline != nullptr);
     }
 
@@ -475,7 +610,7 @@ namespace TEN::Renderer::Backend
 
     // Scene target with the depth of the prepass, which the sky pipelines test but never write, so the sky covers only
     // the texels left empty by the scene geometry.
-    IRenderPass* SceneRenderer::BeginSkyRenderPass(ICommandBuffer& commandBuffer, LoadOp load)
+    IRenderPass* SceneRenderer::BeginSceneTargetPass(ICommandBuffer& commandBuffer, LoadOp load, StoreOp depthStore)
     {
         const auto& fogColor = _frameEnvironment->FogColor;
 
@@ -490,6 +625,7 @@ namespace TEN::Renderer::Backend
         auto depthTarget = DepthTargetInfo{};
         depthTarget.Texture = _depthTarget.get();
         depthTarget.Load = LoadOp::Load;
+        depthTarget.Store = depthStore;
 
         return commandBuffer.BeginRenderPass(&colorTarget, 1, &depthTarget);
     }
@@ -501,7 +637,22 @@ namespace TEN::Renderer::Backend
     {
         const auto& view = *_frameView;
 
-        auto* renderPass = BeginSkyRenderPass(commandBuffer, LoadOp::Clear);
+        _isSkyDrawnWithScene = CanDrawSkyWithScene(view);
+        if (_isSkyDrawnWithScene)
+        {
+            if (IsSkyVisible(view))
+            {
+                if (HasCloudDraws(false))
+                    DrawCloudLayers(commandBuffer, false);
+
+                if (HasCloudDraws(true))
+                    DrawCloudLayers(commandBuffer, true);
+            }
+
+            return;
+        }
+
+        auto* renderPass = BeginSceneTargetPass(commandBuffer, LoadOp::Clear, StoreOp::Store);
         if (!IsSkyVisible(view))
         {
             commandBuffer.EndRenderPass();
@@ -519,15 +670,11 @@ namespace TEN::Renderer::Backend
                 DrawCloudLayers(commandBuffer, false);
 
             DrawSkyDiscsAndAurora(commandBuffer);
-            renderPass = BeginSkyRenderPass(commandBuffer, LoadOp::Load);
+            renderPass = BeginSceneTargetPass(commandBuffer, LoadOp::Load, StoreOp::Store);
         }
 
         DrawSkyHorizons(commandBuffer, *renderPass, view, _frameEnvironment->InterpolationFactor, 0);
         commandBuffer.EndRenderPass();
-
-        // The horizon silhouette the lens flares and the god rays sample to hide the sun; the horizon draws at the far
-        // plane, so the scene depth reads it as sky and can't occlude the starburst on its own.
-        DrawHorizonMask(commandBuffer);
 
         if (HasCloudDraws(true))
             DrawCloudLayers(commandBuffer, true);

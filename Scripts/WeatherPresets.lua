@@ -447,31 +447,6 @@ Flow.DefineWeatherPreset("CirrocumulusFew", {
     }
 })
 
-Flow.DefineWeatherPreset("TESTESTClearSky", 
-{
-    cloudB = {
-    enabled        = true,
-	category             = "AltocumulusMid",
-	coverage		= 1.0,
-    altoCloudAmount                 = 0.0,
-	altoFbmGain                     = 0.0,
-	distanceFade                    = 0.0000,
-    horizonMeshBleed                = 0.0000,
-	altoAbsorption                  = 0.0030,
-	blendThresholdHigh              = 0.0000,
-    blendThresholdHighWidth         = 0.4000,
-    blendThresholdLow               = 0.0000,
-	    -- Technical tuning
-    altoFbmScale                    = 0.6480,
-    jitterStrength                  = 0.0000,
-    altoJitterAbsCap                = 0.1000,
-    upsampleSpatialSigma2           = 0.5000,
-    temporalAlphaLow                = 0.0500,
-    }
-})
-
--- The next entry must not be deleted; otherwise, the transition will no longer work.
-
 Flow.DefineWeatherPreset("CloudsTransformation", {
     cloudB = {
 	enabled        = true,
@@ -479,8 +454,9 @@ Flow.DefineWeatherPreset("CloudsTransformation", {
     }
 })
 
--- LAYER A settings
--- Underwater water-surface (Layer A). default settings. Change values with per level LUA entries in Gameflow.lua
+-- Underwater water-surface preset (Layer A). All values below the cloudA table
+-- map directly to UnderwaterSkySettings. The godray* fields affect ONLY the
+-- underwater god rays and are independent from the regular atmospheric godrays.
 Flow.DefineWeatherPreset("WaterSurface", {
     cloudA = {
 intensity = 0.758,
@@ -506,7 +482,6 @@ godraySampleCount = 128,
     }
 })
 
---Aurora default settings. Change values with per level LUA entries in Gameflow.lua
 Flow.DefineWeatherPreset("Aurora", {
     cloudA = {
         category                        = "Aurora",
@@ -515,9 +490,9 @@ Flow.DefineWeatherPreset("Aurora", {
         brightness                      = 1.5000,
         height                          = 0.4500,
         spread                          = 0.6000,
-        speed                           = 0.1250,
+        speed                           = 0.6790,
         -- Color
-        colorPreset                     = "GreenPurple",
+        colorPreset                     = "GreenClassic",
         colorIntensity                  = 1.0000,
         saturation                      = 1.0000,
         -- Shape
