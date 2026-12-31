@@ -9,7 +9,7 @@ TombEngine releases are located in this repository (alongside with Tomb Editor):
 
 * Added a parenting system for moveables that allows to parent a moveable to another.
 * Added LADDER_ONE_SIDED and LADDER_DOUBLE_SIDED objects.
-* Added parenting for LADDER, LADDER_DOUBLE_SIDED, HORIZONTAL_BAR and POLEROPE objects.
+* Added parenting for LADDER_ONE_SIDED, LADDER_DOUBLE_SIDED, HORIZONTAL_BAR and POLEROPE objects.
 
 ### Bug fixes
 

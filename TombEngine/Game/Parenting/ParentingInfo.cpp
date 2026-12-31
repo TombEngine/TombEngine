@@ -128,6 +128,9 @@ void ParentingInfo::Attach(ItemInfo& parent)
 
 void ParentingInfo::Detach()
 {
+    if (!IsAttached())
+        return;
+
     ParentObject = NO_VALUE;
 
     TEN::Parenting::MarkDirty();
