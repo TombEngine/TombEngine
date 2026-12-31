@@ -162,6 +162,10 @@ void ParentingInfo::Update(ItemInfo& item)
     if (PrevPose == parent->Pose)
         return;
 
+    // A snapping parent and an interpolated child would separate for a tick.
+    if (parent->DisableInterpolation)
+        item.DisableInterpolation = true;
+
     auto deltaOrient = parent->Pose.Orientation - PrevPose.Orientation;
 
     // Compute the parent's relative rigid motion between frames in world space.
