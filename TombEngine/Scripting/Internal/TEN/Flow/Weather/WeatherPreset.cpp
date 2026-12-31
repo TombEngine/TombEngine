@@ -7,6 +7,7 @@
 
 #include <sol/sol.hpp>
 #include "Game/Sky/SkyCloudSystem.h"
+#include "Game/Sky/SkySettings.h"
 #include "Renderer/Sky/AuroraSettings.h"
 #include "Renderer/Renderer.h"
 #include "Scripting/Internal/ScriptAssert.h"
@@ -138,7 +139,8 @@ namespace TEN::Scripting
 		parent.set_function("SetWeatherPreset",
 			[](const std::string& presetName)
 			{
-				g_SkyCloudSystem.SetPresetImmediate(presetName);
+				auto type = SkyCloudSystem::StringToPresetType(presetName);
+				g_SkyCloudSystem.SetPresetImmediate(type);
 			});
 
 		// Transition smoothly to a weather preset over the specified duration.
@@ -151,11 +153,12 @@ namespace TEN::Scripting
 			[](const std::string& presetName, float duration,
 			   sol::optional<std::string> easingOpt)
 			{
+				auto type = SkyCloudSystem::StringToPresetType(presetName);
 				EasingCurve curve = EasingCurve::SmoothStep;
 				if (easingOpt.has_value())
 					curve = ParseEasingString(easingOpt.value());
 
-				g_SkyCloudSystem.TransitionToPreset(presetName, duration, curve);
+				g_SkyCloudSystem.TransitionToPreset(type, duration, curve);
 			});
 
 		// Stop an in-progress weather transition, keeping current blended state.
@@ -172,7 +175,8 @@ namespace TEN::Scripting
 		parent.set_function("GetCurrentWeatherPreset",
 			[]() -> std::string
 			{
-				return g_SkyCloudSystem.GetCurrentPreset();
+				return SkyCloudSystem::PresetTypeToString(
+					g_SkyCloudSystem.GetCurrentPreset());
 			});
 
 		// Get the target weather preset name (during transitions).
@@ -181,7 +185,8 @@ namespace TEN::Scripting
 		parent.set_function("GetTargetWeatherPreset",
 			[]() -> std::string
 			{
-				return g_SkyCloudSystem.GetTargetPreset();
+				return SkyCloudSystem::PresetTypeToString(
+					g_SkyCloudSystem.GetTargetPreset());
 			});
 
 		// Get the current weather transition progress.
@@ -257,12 +262,15 @@ namespace TEN::Scripting
 		parent.set_function("DefineWeatherPreset",
 			[](const std::string& presetName, sol::table definition)
 			{
+				auto type = SkyCloudSystem::StringToPresetType(presetName);
+
 				// Start from existing definition (keep defaults for omitted fields).
-				const auto* existing = g_SkyCloudSystem.GetPresetDefinition(presetName);
+				const auto* existing = g_SkyCloudSystem.GetPresetDefinition(type);
 				WeatherPresetDefinition def;
 				if (existing)
 					def = *existing;
 
+				def.Type = type;
 				def.Name = presetName;
 
 				auto tf = [&](sol::table& tbl, const char* key, double fallback) -> float
@@ -400,9 +408,9 @@ namespace TEN::Scripting
 
 				// WaterSurface preset: parse underwater-sky-specific fields from cloudA
 				// and write them directly into the live UnderwaterSkySettings as defaults.
-				if (presetName == "WaterSurface" && cloudATbl.has_value())
+				if (type == WeatherPresetType::WaterSurface && cloudATbl.has_value())
 				{
-					auto& uw = g_Renderer.GetUnderwaterSkySettings();
+					auto& uw = TEN::Sky::GetUnderwaterSkySettings();
 					sol::table ca = cloudATbl.value();
 					auto f = [&](const char* key, float fallback)
 					{
@@ -435,7 +443,7 @@ namespace TEN::Scripting
 
 				// Aurora preset: parse aurora visual settings from cloudA and write
 				// them into the live AuroraSettings as defaults.
-				if (presetName == "Aurora" && cloudATbl.has_value())
+				if (type == WeatherPresetType::Aurora && cloudATbl.has_value())
 				{
 					static const std::pair<const char*, AuroraColorPreset> COLOR_NAMES[] =
 					{
@@ -447,7 +455,7 @@ namespace TEN::Scripting
 						{ "TurquoiseBluePurple", AuroraColorPreset::TurquoiseBluePurple }
 					};
 
-					auto& aurora = g_Renderer.GetAuroraSettings();
+					auto& aurora = TEN::Sky::GetAuroraSettings();
 					sol::table ca = cloudATbl.value();
 					auto f = [&](const char* key, float fallback)
 					{
@@ -491,7 +499,7 @@ namespace TEN::Scripting
 					}
 				}
 
-				g_SkyCloudSystem.OverridePreset(presetName, def);
+				g_SkyCloudSystem.OverridePreset(type, def);
 			});
 
 		// Set atmospheric sky gradient curve parameters.
@@ -509,7 +517,7 @@ namespace TEN::Scripting
 		parent.set_function("SetAtmosphericSkySettings",
 			[](sol::table settings)
 			{
-				auto& s = g_Renderer.GetAtmosphericSkySettings();
+				auto& s = TEN::Sky::GetAtmosphericSkySettings();
 				if (auto v = settings.get<sol::optional<float>>("sunElevationRampSpeed"); v.has_value()) s.SunElevationRampSpeed = *v;
 				if (auto v = settings.get<sol::optional<float>>("sunWarmInfluence");       v.has_value()) s.SunWarmInfluence       = *v;
 				if (auto v = settings.get<sol::optional<float>>("horizonColorR");          v.has_value()) s.HorizonColorR          = std::clamp(*v, 0.0f, 1.0f);
@@ -525,7 +533,7 @@ namespace TEN::Scripting
 		parent.set_function("SetAuroraFadeDuration",
 			[](float seconds)
 			{
-				g_Renderer.GetAuroraPresetFadeDuration() = std::clamp(seconds, 0.5f, 120.0f);
+				TEN::Sky::GetSkyAnimationState().AuroraPresetFadeDuration = std::clamp(seconds, 0.5f, 120.0f);
 			});
 
 		// Get the current aurora fade-in/fade-out duration in seconds.
@@ -534,7 +542,7 @@ namespace TEN::Scripting
 		parent.set_function("GetAuroraFadeDuration",
 			[]() -> float
 			{
-				return g_Renderer.GetAuroraPresetFadeDuration();
+				return TEN::Sky::GetSkyAnimationState().AuroraPresetFadeDuration;
 			});
 
 		// Set a global wind direction and speed for all volumetric cloud layers.

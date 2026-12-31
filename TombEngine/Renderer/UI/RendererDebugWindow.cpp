@@ -310,7 +310,7 @@ namespace TEN::Renderer
 		for (const auto& draw : _cloudDraws)
 			cloudRaymarches += (draw.IsRaymarched && !draw.IsCleared) ? 1 : 0;
 
-		AddStatRow("Weather preset", "%s", TEN::Sky::g_SkyCloudSystem.GetCurrentPreset().c_str());
+		AddStatRow("Weather preset", "%s", TEN::Sky::SkyCloudSystem::PresetTypeToString(TEN::Sky::g_SkyCloudSystem.GetCurrentPreset()));
 		AddStatRow("Atmospheric dome", YesNo(_skyEffects.IsDomeDrawn));
 		AddStatRow("Sun and moon discs", YesNo(_skyEffects.IsSunMoonDiscDrawn));
 		AddStatRow("Aurora", _skyEffects.IsAuroraDrawn ? (_skyEffects.IsAuroraHalfResolution ? "half resolution" : "full resolution") : "no");

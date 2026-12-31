@@ -91,6 +91,9 @@ namespace TEN::Sky
 		}
 	}
 
+	// Number of entries in WeatherPresetType (excluding Count).
+	static constexpr int REAL_PRESET_COUNT = static_cast<int>(WeatherPresetType::Count);
+
 	// ====================================================================
 	// Build parameter list from a VolumetricCloudLayerSnapshot.
 	//
@@ -1125,8 +1128,8 @@ namespace TEN::Sky
 		{
 			ImGui::Indent(8.0f);
 
-			ImGui::Text("Current Preset: %s", info.CurrentPreset.c_str());
-			ImGui::Text("Target Preset:  %s", info.TargetPreset.c_str());
+			ImGui::Text("Current Preset: %s", SkyCloudSystem::PresetTypeToString(info.CurrentPreset));
+			ImGui::Text("Target Preset:  %s", SkyCloudSystem::PresetTypeToString(info.TargetPreset));
 
 			if (g_SkyCloudSystem.IsTransitioning())
 			{
@@ -1167,25 +1170,25 @@ namespace TEN::Sky
 			// Cloud A — show active preset and transition target.
 			if (info.LayerATransitioning)
 				ImGui::Text("Cloud A: %s  -> %s  [%s]  (%.0f%%)",
-					info.LayerAPreset.c_str(),
-					info.LayerATargetPreset.c_str(),
+					SkyCloudSystem::PresetTypeToString(info.LayerAPreset),
+					SkyCloudSystem::PresetTypeToString(info.LayerATargetPreset),
 					CloudCategoryToString(info.CloudACategory),
 					info.LayerATransitionProgress * 100.0f);
 			else
 				ImGui::Text("Cloud A: %s  [%s]  %s",
-					info.LayerAPreset.c_str(),
+					SkyCloudSystem::PresetTypeToString(info.LayerAPreset),
 					CloudCategoryToString(info.CloudACategory),
 					info.CloudAEnabled ? "ON" : "OFF");
 			// Cloud B — show active preset and transition target.
 			if (info.LayerBTransitioning)
 				ImGui::Text("Cloud B: %s  -> %s  [%s]  (%.0f%%)",
-					info.LayerBPreset.c_str(),
-					info.LayerBTargetPreset.c_str(),
+					SkyCloudSystem::PresetTypeToString(info.LayerBPreset),
+					SkyCloudSystem::PresetTypeToString(info.LayerBTargetPreset),
 					CloudCategoryToString(info.CloudBCategory),
 					info.LayerBTransitionProgress * 100.0f);
 			else
 				ImGui::Text("Cloud B: %s  [%s]  %s",
-					info.LayerBPreset.c_str(),
+					SkyCloudSystem::PresetTypeToString(info.LayerBPreset),
 					CloudCategoryToString(info.CloudBCategory),
 					info.CloudBEnabled ? "ON" : "OFF");
 			if (info.LayerBDwellTarget >= 0.0f)
@@ -1209,17 +1212,17 @@ namespace TEN::Sky
 			ImGui::TextDisabled("Select different presets for Layer A and Layer B independently.");
 			ImGui::Separator();
 
-			auto presetNamesL = g_SkyCloudSystem.GetLayerAPresetNames();
-			std::vector<const char*> presetLabelsL;
-			presetLabelsL.reserve(presetNamesL.size());
-			for (const auto& name : presetNamesL)
-				presetLabelsL.push_back(name.c_str());
+			auto presetTypesL = g_SkyCloudSystem.GetLayerAPresetTypes();
+			std::vector<const char*> presetNamesL;
+			presetNamesL.reserve(presetTypesL.size());
+			for (auto t : presetTypesL)
+				presetNamesL.push_back(SkyCloudSystem::PresetTypeToString(t));
 
-			auto presetNamesB = g_SkyCloudSystem.GetLayerBPresetNames();
-			std::vector<const char*> presetLabelsB;
-			presetLabelsB.reserve(presetNamesB.size());
-			for (const auto& name : presetNamesB)
-				presetLabelsB.push_back(name.c_str());
+			auto presetTypesB = g_SkyCloudSystem.GetLayerBPresetTypes();
+			std::vector<const char*> presetNamesB;
+			presetNamesB.reserve(presetTypesB.size());
+			for (auto t : presetTypesB)
+				presetNamesB.push_back(SkyCloudSystem::PresetTypeToString(t));
 
 			if (!presetNamesL.empty() && !presetNamesB.empty())
 			{
@@ -1230,17 +1233,17 @@ namespace TEN::Sky
 				static int layerAPresetIdx = 0;
 				if (layerAPresetIdx >= static_cast<int>(presetNamesL.size())) layerAPresetIdx = 0;
 				ImGui::SetNextItemWidth(160.0f);
-				ImGui::Combo("Preset##layerA", &layerAPresetIdx, presetLabelsL.data(), static_cast<int>(presetLabelsL.size()));
+				ImGui::Combo("Preset##layerA", &layerAPresetIdx, presetNamesL.data(), static_cast<int>(presetNamesL.size()));
 
 				static float layerADur = 30.0f;
 				ImGui::SameLine();
 				ImGui::SetNextItemWidth(80.0f);
 				ImGui::DragFloat("s##layerADur", &layerADur, 1.0f, 1.0f, 300.0f, "%.0f s");
 
-				std::string typeA = presetNamesL[layerAPresetIdx];
+				WeatherPresetType typeA = presetTypesL[layerAPresetIdx];
 				if (ImGui::Button("Apply Immediately##layerA"))
 				{
-					g_SkyCloudSystem.SetDynamicSkyAuroraForced(typeA == "Aurora");
+					g_SkyCloudSystem.SetDynamicSkyAuroraForced(typeA == WeatherPresetType::Aurora);
 					g_SkyCloudSystem.SetLayerAPresetImmediate(typeA);
 				}
 				if (g_SkyCloudSystem.IsLayerATransitioning())
@@ -1271,7 +1274,7 @@ namespace TEN::Sky
 
 				if (layerBPresetIdx >= static_cast<int>(presetNamesB.size())) layerBPresetIdx = 0;
 				ImGui::SetNextItemWidth(160.0f);
-				ImGui::Combo("Preset##layerB", &layerBPresetIdx, presetLabelsB.data(), static_cast<int>(presetLabelsB.size()));
+				ImGui::Combo("Preset##layerB", &layerBPresetIdx, presetNamesB.data(), static_cast<int>(presetNamesB.size()));
 
 				static float layerBDur = 30.0f;
 				ImGui::SameLine();
@@ -1284,18 +1287,18 @@ namespace TEN::Sky
 				ImGui::SameLine();
 				ImGui::TextDisabled("(level.dynamicSky.Clouds.windSpeed)");
 
-				std::string typeB = presetNamesB[layerBPresetIdx];
+				WeatherPresetType typeB = presetTypesB[layerBPresetIdx];
 				if (ImGui::Button("Apply Immediately##layerB"))
 				{
 					g_SkyCloudSystem.SetCloudWindSpeed(layerBCloudSpeed);
-					g_SkyCloudSystem.SetDynamicSkyAuroraForced(typeB == "Aurora");
+					g_SkyCloudSystem.SetDynamicSkyAuroraForced(typeB == WeatherPresetType::Aurora);
 					g_SkyCloudSystem.SetLayerBPresetImmediate(typeB);
 				}
 				ImGui::SameLine();
 				if (ImGui::Button("Transition##layerB"))
 				{
 					g_SkyCloudSystem.SetCloudWindSpeed(layerBCloudSpeed);
-					g_SkyCloudSystem.SetDynamicSkyAuroraForced(typeB == "Aurora");
+					g_SkyCloudSystem.SetDynamicSkyAuroraForced(typeB == WeatherPresetType::Aurora);
 					g_SkyCloudSystem.TransitionLayerBToPreset(typeB, layerBDur);
 				}
 				ImGui::SameLine();
@@ -2603,8 +2606,8 @@ namespace TEN::Sky
 		ss << std::fixed << std::setprecision(2);
 
 		ss << "=== Sky/Cloud System ===\n";
-		ss << "Preset:     " << info.CurrentPreset << "\n";
-		ss << "Target:     " << info.TargetPreset << "\n";
+		ss << "Preset:     " << SkyCloudSystem::PresetTypeToString(info.CurrentPreset) << "\n";
+		ss << "Target:     " << SkyCloudSystem::PresetTypeToString(info.TargetPreset) << "\n";
 		ss << "Transition: " << (info.TransitionProgress * 100.0f) << "%\n\n";
 
 		ss << "--- Layers ---\n";
