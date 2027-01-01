@@ -66,5 +66,5 @@ void SmashObject(short itemNumber)
 
 void SmashObjectControl(short itemNumber)
 {
-	SmashObject(itemNumber * 65536);
+	SmashObject(itemNumber);
 }

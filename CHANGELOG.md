@@ -17,6 +17,7 @@ TombEngine releases are located in this repository (alongside with Tomb Editor):
 * Fixed COG_SWITCH not working properly.
 * Fixed LASERHEAD not working properly at world coordinates above or below 32 sectors.
 * Fixed SPIKY_CEILING and TUNNEL_BORER objects detecting only room collision in origin sector.
+* Fixed SMASH_OBJECT breaking the wrong moveable when activated by a trigger.
 * Fixed several types of vehicles still being controlled after player's death.
 * Fixed buoyant pushables not rising after the room above them is flooded.
 * Fixed incorrect ledge detection when shimmying along climbable walls beneath slanted ceilings.
