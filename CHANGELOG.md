@@ -14,6 +14,7 @@ TombEngine releases are located in this repository (alongside with Tomb Editor):
 ### Bug fixes
 
 * Fixed AHMET burning corpse effect spawning unintended flame sprites on other moveables.
+* Fixed ENEMY_JEEP steering, terrain handling, AI_X1 route following, AI_X2 actions and rear grenade launches.
 * Fixed COG_SWITCH not working properly.
 * Fixed LASERHEAD not working properly at world coordinates above or below 32 sectors.
 * Fixed SPIKY_CEILING and TUNNEL_BORER objects detecting only room collision in origin sector.

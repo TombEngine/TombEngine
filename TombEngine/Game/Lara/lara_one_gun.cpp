@@ -907,7 +907,11 @@ void GrenadeControl(short itemNumber)
 		grenadeItem.Pose.Orientation.y = sYOrient;
 	}
 
-	HandleProjectile(grenadeItem, *LaraItem, prevPos, (ProjectileType)grenadeItem.ItemFlags[0], Weapons[(int)LaraWeaponType::GrenadeLauncher].Damage);
+    // Flag 4 stores the emitter index plus one. Zero retains the default player emitter.
+    int source = grenadeItem.ItemFlags[4] - 1;
+    auto& emitter = (source >= 0 && source < g_Level.Items.size()) ? g_Level.Items[source] : *LaraItem;
+    int damage = Weapons[(int)LaraWeaponType::GrenadeLauncher].Damage;
+    HandleProjectile(grenadeItem, emitter, prevPos, (ProjectileType)grenadeItem.ItemFlags[0], damage);
 }
 
 bool FireRocket(ItemInfo& laraItem)
@@ -1468,6 +1472,7 @@ bool EmitFromProjectile(ItemInfo& projectile, ProjectileType type)
 
 		grenadeItem.Status = ITEM_INVISIBLE;
 		grenadeItem.ItemFlags[3] = 1;
+        grenadeItem.ItemFlags[4] = projectile.ItemFlags[4];
 		grenadeItem.HitPoints = 3000;
 		grenadeItem.ItemFlags[0] = (short)ProjectileType::Explosive;
 
