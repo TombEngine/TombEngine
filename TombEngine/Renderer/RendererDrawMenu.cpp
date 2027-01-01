@@ -1514,6 +1514,7 @@ namespace TEN::Renderer
 	void Renderer::RenderFreezeMode(float interpFactor, bool staticBackground)
 	{
 		_interpolationFactor = interpFactor;
+		_graphicsDevice->BindSamplers(g_GameFlow->IsPointFilterEnabled());
 
 		if (staticBackground)
 		{
@@ -1565,7 +1566,7 @@ namespace TEN::Renderer
 
 		ClearScene();
 
-		_graphicsDevice->ClearState();
+		ClearGraphicsState();
 		_graphicsDevice->Present();
 	}
 
@@ -1602,7 +1603,7 @@ namespace TEN::Renderer
 				DrawLoadingBar(percentage);
 
 			_graphicsDevice->Present();
-			_graphicsDevice->ClearState();
+			ClearGraphicsState();
 
 			Synchronize();
 			UpdateFadeScreenAndCinematicBars();
