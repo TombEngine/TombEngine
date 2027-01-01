@@ -77,36 +77,29 @@ namespace TEN::Entities::Generic
 			player.Control.HandStatus == HandStatus::Free ||
 			(player.Control.IsMoving && player.Context.InteractedItem == itemNumber))
 		{
-			// Temporarily reorient pole.
-			short yOrient = poleItem.Pose.Orientation.y;
-			poleItem.Pose.Orientation.y = laraItem->Pose.Orientation.y;
+            // Restore the pole's real yaw before capturing the attachment pose.
+            short yOrient = poleItem.Pose.Orientation.y;
+            poleItem.Pose.Orientation.y = laraItem->Pose.Orientation.y;
+            bool inBounds = TestLaraPosition(VPoleBounds, &poleItem, laraItem);
+            bool aligned = inBounds && MoveLaraPosition(VPolePos, &poleItem, laraItem);
+            poleItem.Pose.Orientation.y = yOrient;
 
-			if (TestLaraPosition(VPoleBounds, &poleItem, laraItem))
-			{
-				if (MoveLaraPosition(VPolePos, &poleItem, laraItem))
-				{
-					SetAnimation(laraItem, LA_STAND_TO_POLE);
-					player.Control.IsMoving = false;
-					player.Control.HandStatus = HandStatus::Busy;
-					laraItem->Parenting.Attach(poleItem);
-				}
-				else
-				{
-					player.Context.InteractedItem = itemNumber;
-				}
-
-				poleItem.Pose.Orientation.y = yOrient;
-			}
-			else
-			{
-				if (player.Control.IsMoving && player.Context.InteractedItem == itemNumber)
-				{
-					player.Control.IsMoving = false;
-					player.Control.HandStatus = HandStatus::Free;
-				}
-
-				poleItem.Pose.Orientation.y = yOrient;
-			}
+            if (aligned)
+            {
+                SetAnimation(laraItem, LA_STAND_TO_POLE);
+                player.Control.IsMoving = false;
+                player.Control.HandStatus = HandStatus::Busy;
+                laraItem->Parenting.Attach(poleItem);
+            }
+            else if (inBounds)
+            {
+                player.Context.InteractedItem = itemNumber;
+            }
+            else if (player.Control.IsMoving && player.Context.InteractedItem == itemNumber)
+            {
+                player.Control.IsMoving = false;
+                player.Control.HandStatus = HandStatus::Free;
+            }
 
 			return;
 		}

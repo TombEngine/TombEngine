@@ -192,7 +192,10 @@ GameStatus GamePhase(bool insideMenu)
 	// Item update should happen before camera update, so potential flyby/track camera triggers
 	// are processed correctly.
 	UpdateAllItems();
-	UpdateLara(LaraItem, isTitle);
+
+    // Carry Lara before collision and animation, then propagate her own movement to children.
+    TEN::Parenting::Update();
+    UpdateLara(LaraItem, isTitle);
 	TEN::Parenting::Update();
 	g_GameScriptEntities->TestCollidingObjects();
 
@@ -267,17 +270,12 @@ GameStatus GamePhase(bool insideMenu)
 			gameStatus = HandleGlobalInputEvents(isTitle);
 	}
 
-	if (gameStatus != GameStatus::Normal)
-	{
-		// Call post-loop callbacks last time and end level.
-		g_GameScript->OnLoop(DELTA_TIME, true);
-		g_GameScript->OnEnd(gameStatus);
-	}
-	else
-	{
-		// Post-loop script and event handling.
-		g_GameScript->OnLoop(DELTA_TIME, true);
-	}
+    // Timers and other post-loop callbacks can move parents after item control.
+    g_GameScript->OnLoop(DELTA_TIME, true);
+    TEN::Parenting::Update();
+
+    if (gameStatus != GameStatus::Normal)
+        g_GameScript->OnEnd(gameStatus);
 
 	UpdateCamera();
 
@@ -333,7 +331,10 @@ GameStatus FreezePhase()
 	if (g_GameFlow->LastFreezeMode != FreezeMode::Full)
 	{
 		if (g_GameFlow->LastFreezeMode == FreezeMode::Player)
-			UpdateLara(LaraItem, false);
+        {
+            TEN::Parenting::Update();
+            UpdateLara(LaraItem, false);
+        }
 
 		UpdateAllItems();
 		TEN::Parenting::Update();
