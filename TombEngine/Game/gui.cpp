@@ -3108,7 +3108,6 @@ namespace TEN::Gui
 						}
 						else
 						{
-							// Puzzle, key, pickup and examine items and their combinable parts have consecutive object IDs.
 							numItems = GetInventoryCount((GAME_OBJECT_ID)invObject.ObjectNumber);
 							if (numItems <= 1)
 							{
