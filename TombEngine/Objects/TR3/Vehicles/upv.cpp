@@ -909,8 +909,8 @@ namespace TEN::Entities::Vehicles
 			// Modern controls fix: without it, holding W pitches the UPV down until it hits the floor. -- divezzi, 02.11.26
 			if (laraItem->Animation.ActiveState == UPV_STATE_MOVE || laraItem->Animation.ActiveState == UPV_STATE_IDLE)
 			{
-				ModernControls::HandleUnderwaterVehicleHeading(*UPVItem, *lara, UPV->TurnRate, EulerAngles(UPV_X_TURN_RATE_MAX, UPV_Y_TURN_RATE_MAX, 0),
-													   (UPV->Flags & UPV_FLAG_SURFACE) != 0);
+				ModernControls::HandleUnderwaterVehicleHeading(*UPVItem, *lara, UPV->TurnRate,
+					EulerAngles(UPV_X_TURN_RATE_MAX, UPV_Y_TURN_RATE_MAX, 0), (UPV->Flags & UPV_FLAG_SURFACE) != 0);
 			}
 
 			UPVItem->Animation.Velocity.z = UPV->Velocity / VEHICLE_VELOCITY_SCALE;

@@ -503,8 +503,8 @@ void HandlePlayerLookAround(ItemInfo& item, bool invertXAxis)
 	bool isSlow = IsHeld(In::Walk);
 	auto axisCoeff = Vector2::Zero;
 
-	// Modern controls: look-around reads the keys as pressed, before the movement rewrite. -- divezzi, 10.10.26
 	// Determine X axis coefficient.
+	// Modern controls: look-around reads the keys as pressed, before the movement rewrite. -- divezzi, 10.10.26
 	if ((ModernControls::IsRawActionHeld(In::Forward) || ModernControls::IsRawActionHeld(In::Back)) &&
 		(player.Control.Look.Mode == LookMode::Free || player.Control.Look.Mode == LookMode::Vertical))
 	{

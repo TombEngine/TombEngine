@@ -621,8 +621,7 @@ void HandleWeapon(ItemInfo& laraItem)
 		if (IsHeld(In::Draw))
 		{
 			// Modern controls fix: without this, a weapon chosen while Draw is held is dropped and the last weapon is drawn again. -- divezzi, 12.10.26
-			bool isSelectionPending = (g_Configuration.IsUsingModernControls() &&
-									   player.Control.Weapon.RequestGunType != player.Control.Weapon.GunType);
+			bool isSelectionPending = (g_Configuration.IsUsingModernControls() && player.Control.Weapon.RequestGunType != player.Control.Weapon.GunType);
 
 			// No weapon; no actions.
 			if (player.Control.Weapon.LastGunType != LaraWeaponType::None && !isSelectionPending)
@@ -702,8 +701,7 @@ void HandleWeapon(ItemInfo& laraItem)
 	else if (player.Control.HandStatus == HandStatus::WeaponReady)
 	{
 		// Modern controls: weapons stay drawn while Draw is held and are holstered on release. -- divezzi, 12.10.26
-		if (ModernControls::IsHolsterRequested(player) ||
-			player.Control.Weapon.RequestGunType != player.Control.Weapon.GunType)
+		if (ModernControls::IsHolsterRequested(player) || player.Control.Weapon.RequestGunType != player.Control.Weapon.GunType)
 		{
 			player.Control.HandStatus = HandStatus::WeaponUndraw;
 		}

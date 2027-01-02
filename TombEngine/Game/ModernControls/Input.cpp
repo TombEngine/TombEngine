@@ -28,6 +28,7 @@ namespace TEN::Input::ModernControls
 		{ In::Draw, &PlayerInput::Draw },
 		{ In::Look, &PlayerInput::Look }
 	};
+
 	static_assert((int)std::size(PLAYER_INPUT_ACTIONS) == (int)In::Accelerate, "General action group size changed.");
 	static_assert(sizeof(PlayerInput) == (sizeof(bool) * std::size(PLAYER_INPUT_ACTIONS)), "PlayerInput field missing from PLAYER_INPUT_ACTIONS.");
 

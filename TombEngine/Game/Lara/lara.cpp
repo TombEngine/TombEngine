@@ -635,10 +635,10 @@ void LaraAboveWater(ItemInfo* item, CollisionInfo* coll)
 	coll->Setup.PrevFrameNumber = item->Animation.FrameNumber;
 	coll->Setup.PrevState = item->Animation.ActiveState;
 
-	// Modern controls fix: without it, Toggle Look works as Hold in vehicles. -- divezzi, 02.11.26
 	// Handle look-around.
+	// Modern controls fix: without it, Toggle Look works as Hold in vehicles. -- divezzi, 02.11.26
 	if (((ModernControls::IsLookAroundHeld(player) && CanPlayerLookAround(*item)) ||
-			(player.Control.Look.IsUsingBinoculars || player.Control.Look.IsUsingLasersight)) &&
+		(player.Control.Look.IsUsingBinoculars || player.Control.Look.IsUsingLasersight)) &&
 		player.ExtraAnim == NO_VALUE)
 	{
 		HandlePlayerLookAround(*item);
@@ -659,9 +659,10 @@ void LaraAboveWater(ItemInfo* item, CollisionInfo* coll)
 		return;
 	}
 
-	HandlePlayerExtraAnim(*item);
 	// Modern controls: turns the player toward the stick direction before her state runs. -- divezzi, 10.10.26
 	ModernControls::HandleHeading(*item);
+
+	HandlePlayerExtraAnim(*item);
 	HandlePlayerBehaviorState(*item, *coll, PlayerBehaviorStateRoutineType::Control);
 	HandleLaraMovementParameters(item, coll);
 	AnimateItem(item);
@@ -724,9 +725,6 @@ void LaraWaterSurface(ItemInfo* item, CollisionInfo* coll)
 
 	HandlePlayerBehaviorState(*item, *coll, PlayerBehaviorStateRoutineType::Control);
 
-	const auto& level = *g_GameFlow->GetLevel(CurrentLevel);
-	bool hasDivesuit = (level.GetLaraType() == LaraType::Divesuit);
-
 	// Modern controls: the player turns toward the stick direction instead of using the turn rate. -- divezzi, 12.10.26
 	ModernControls::HandleWaterHeading(*item);
 
@@ -735,6 +733,9 @@ void LaraWaterSurface(ItemInfo* item, CollisionInfo* coll)
 	item->Pose.Orientation.y += player.Control.TurnRate;
 	if (!(IsHeld(In::Left) || IsHeld(In::Right)))
 		player.Control.TurnRate = 0;
+
+	const auto& level = *g_GameFlow->GetLevel(CurrentLevel);
+	bool hasDivesuit = (level.GetLaraType() == LaraType::Divesuit);
 
 	if (hasDivesuit)
 		UpdateLaraSubsuitAngles(item);
@@ -801,9 +802,6 @@ void LaraUnderwater(ItemInfo* item, CollisionInfo* coll)
 
 	HandlePlayerBehaviorState(*item, *coll, PlayerBehaviorStateRoutineType::Control);
 
-	const auto& level = *g_GameFlow->GetLevel(CurrentLevel);
-	bool hasDivesuit = (level.GetLaraType() == LaraType::Divesuit);
-
 	// Modern controls: the player turns toward the stick and pitches toward the camera instead of using the turn rate. -- divezzi, 12.10.26
 	ModernControls::HandleWaterHeading(*item);
 
@@ -812,6 +810,9 @@ void LaraUnderwater(ItemInfo* item, CollisionInfo* coll)
 	item->Pose.Orientation.y += player.Control.TurnRate;
 	if (!(IsHeld(In::Left) || IsHeld(In::Right)))
 		player.Control.TurnRate = 0;
+
+	const auto& level = *g_GameFlow->GetLevel(CurrentLevel);
+	bool hasDivesuit = (level.GetLaraType() == LaraType::Divesuit);
 
 	if (hasDivesuit)
 		UpdateLaraSubsuitAngles(item);

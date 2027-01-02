@@ -916,8 +916,7 @@ void lara_as_turn_slow(ItemInfo* item, CollisionInfo* coll)
 
 	if (IsHeld(In::Left) && item->Animation.ActiveState == LS_TURN_LEFT_SLOW)
 	{
-		if (isArmedFastTurn ||
-			(player.Control.TurnRate/*.y*/ < -LARA_SLOW_MED_TURN_RATE_MAX && !isWading))
+		if (isArmedFastTurn || (player.Control.TurnRate < -LARA_SLOW_MED_TURN_RATE_MAX && !isWading))
 		{
 			item->Animation.TargetState = LS_TURN_LEFT_FAST;
 		}
@@ -930,8 +929,7 @@ void lara_as_turn_slow(ItemInfo* item, CollisionInfo* coll)
 	}
 	else if (IsHeld(In::Right) && item->Animation.ActiveState == LS_TURN_RIGHT_SLOW)
 	{
-		if (isArmedFastTurn ||
-			(player.Control.TurnRate/*.y*/ > LARA_SLOW_MED_TURN_RATE_MAX && !isWading))
+		if (isArmedFastTurn || (player.Control.TurnRate > LARA_SLOW_MED_TURN_RATE_MAX && !isWading))
 		{
 			item->Animation.TargetState = LS_TURN_RIGHT_FAST;
 		}
@@ -1725,9 +1723,9 @@ void lara_as_sprint(ItemInfo* item, CollisionInfo* coll)
 	if (IsHeld(In::Left) || IsHeld(In::Right))
 	{
 		ModulateLaraTurnRateY(item, LARA_TURN_RATE_ACCEL, 0, LARA_SLOW_TURN_RATE_MAX);
+
 		// Modern controls: the sprint lean limit is larger under Modern controls. -- divezzi, 10.10.26
-		HandlePlayerLean(item, coll, LARA_LEAN_RATE,
-						 g_Configuration.IsUsingModernControls() ? ModernControls::SPRINT_LEAN_CLAMP : LARA_LEAN_MAX);
+		HandlePlayerLean(item, coll, LARA_LEAN_RATE, g_Configuration.IsUsingModernControls() ? ModernControls::SPRINT_LEAN_CLAMP : LARA_LEAN_MAX);
 	}
 
 	if (IsHeld(In::Jump) || player.Control.IsRunJumpQueued)
