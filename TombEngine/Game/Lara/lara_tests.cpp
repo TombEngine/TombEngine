@@ -305,8 +305,7 @@ bool TestLaraHangJump(ItemInfo* item, CollisionInfo* coll)
 	if (!edgeCatch)
 		return false;
 
-	// HACK: Check for the front slope to prevent grabbing the ledge 256 units higher than necessary.
-	bool ladder = !coll->Front.FloorSlope && TestLaraHangOnClimbableWall(item, coll);
+	bool ladder = TestLaraHangOnClimbableWall(item, coll);
 	if (!(ladder && edgeCatch) &&
 		!(TestValidLedge(item, coll, true, true) && edgeCatch > 0))
 	{

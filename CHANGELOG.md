@@ -8,25 +8,30 @@ TombEngine releases are located in this repository (alongside with Tomb Editor):
 ### New features
 
 * Added a parenting system for moveables that allows to parent a moveable to another.
-* Added LADDER and LADDER_DOUBLE_SIDED objects.
+* Added LADDER_ONE_SIDED and LADDER_DOUBLE_SIDED objects.
 * Added parenting for LADDER, LADDER_DOUBLE_SIDED, HORIZONTAL_BAR and POLEROPE objects.
 
 ### Bug fixes
 
+* Fixed AHMET burning corpse effect spawning unintended flame sprites on other moveables.
 * Fixed COG_SWITCH not working properly.
-* Fixed SPIKY_CEILING and TUNNEL_BORER objects detecting only room collision in origin sector.
 * Fixed LASERHEAD not working properly at world coordinates above or below 32 sectors.
+* Fixed SPIKY_CEILING and TUNNEL_BORER objects detecting only room collision in origin sector.
+* Fixed SMASH_OBJECT breaking the wrong moveable when activated by a trigger.
 * Fixed several types of vehicles still being controlled after player's death.
 * Fixed buoyant pushables not rising after the room above them is flooded.
-* Fixed ledge detection height on slopes adjacent to climbable walls.
 * Fixed incorrect ledge detection when shimmying along climbable walls beneath slanted ceilings.
 * Fixed flyby camera roll persisting after the player dies or leaves the level during a flyby.
 * Fixed the camera colliding with objects marked as invisible.
 * Fixed crashes related to carried pickups when loading a savegame of the same level.
 * Fixed diagonal steps not being recognized if their halves cross at the center of the sector.
+* Fixed missing quantity of key, pickup and examine items in the linear inventory.
+* Fixed display sprites not taking point filter into account in freeze modes.
+* Fixed display sprites with OPAQUE and ALPHA_TEST blend modes not visible in freeze modes.
 
 ### Lua API changes
 
+* Added `Sound.AudioTrack` class to manage multiple custom music tracks with dynamic volume control.
 * Added `Moveable:Attach`, `Moveable:Detach`, `Moveable:IsAttached` and `Moveable:GetParent` to manage parenting via scripting.
 * Added optional `type` argument and `Objects.InteractionType` enum to allow setting interaction type in `Lara:Interact`.
 * Added wireframe visual for photo mode light.
@@ -184,7 +189,6 @@ TombEngine releases are located in this repository (alongside with Tomb Editor):
 * Fixed `TURN_SWITCH` not rotating the `OBELISK` correctly.
 
 ### Lua API changes
-
 * Added ring inventory module.
 * Added photo mode module.
 * Added `Effects.ParticleGroup` class for managing particles via lua.
