@@ -1201,28 +1201,12 @@ JumpDirection GetPlayerJumpDirection(const ItemInfo& item, const CollisionInfo& 
 
 static short GetLegacySlideHeadingAngle(const Vector3& floorNormal)
 {
-	auto tilt = GetSurfaceTilt(floorNormal, true);
+	// NOTE: Player slides down steeper axis. If both are equally steep, X axis is used, as in original engines.
+	// Exact normal is used, because rounded tilt can be same for different slopes.
+	if (floorNormal.x != 0.0f && abs(floorNormal.x) >= (abs(floorNormal.z) - EPSILON))
+		return ((floorNormal.x > 0.0f) ? ANGLE(90.0f) : ANGLE(-90.0f));
 
-	short headingAngle = ANGLE(0.0f);
-	if (tilt.x > 2)
-	{
-		headingAngle = ANGLE(-90.0f);
-	}
-	else if (tilt.x < -2)
-	{
-		headingAngle = ANGLE(90.0f);
-	}
-
-	if (tilt.y > 2 && tilt.y > abs(tilt.x))
-	{
-		headingAngle = ANGLE(180.0f);
-	}
-	else if (tilt.y < -2 && -tilt.y > abs(tilt.x))
-	{
-		headingAngle = ANGLE(0.0f);
-	}
-
-	return headingAngle;
+	return ((floorNormal.z < 0.0f) ? ANGLE(180.0f) : ANGLE(0.0f));
 }
 
 short GetPlayerSlideHeadingAngle(ItemInfo* item, CollisionInfo* coll)

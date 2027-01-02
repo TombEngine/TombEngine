@@ -23,6 +23,7 @@ TombEngine releases are located in this repository (alongside with Tomb Editor):
 * Fixed incorrect ledge detection when shimmying along climbable walls beneath slanted ceilings.
 * Fixed flyby camera roll persisting after the player dies or leaves the level during a flyby.
 * Fixed the camera colliding with objects marked as invisible.
+* Fixed incorrect slide directions on slopes tilted along both axes.
 * Fixed crashes related to carried pickups when loading a savegame of the same level.
 * Fixed missing quantity of key, pickup and examine items in the linear inventory.
 * Fixed display sprites not taking point filter into account in freeze modes.
