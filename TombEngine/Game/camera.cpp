@@ -74,6 +74,7 @@ OLD_CAMERA OldCam;
 
 int CameraSnaps = 0;
 int TargetSnaps = 0;
+int CameraDetourDirection = 0; // 1 or -1 on detour, otherwise 0.
 
 CameraType BinocularOldCamera;
 
@@ -1376,7 +1377,9 @@ bool TestBoundsCollideCamera(const GameBoundingBox& bounds, const Pose& pose, sh
 	auto camSphere = BoundingSphere(Camera.pos.ToVector3(), radius);
 	auto boundsSphere = BoundingSphere(pose.Position.ToVector3(), bounds.GetExtents().Length());
 
-	if (!camSphere.Intersects(boundsSphere))
+	// NOTE: Sphere misses top of tall objects. Detour needs contact.
+	bool isOnDetour = (CameraDetourDirection != 0 && Camera.type == CameraType::Chase);
+	if (!isOnDetour && !camSphere.Intersects(boundsSphere))
 		return false;
 
 	return camSphere.Intersects(bounds.ToBoundingOrientedBox(pose));
@@ -1408,7 +1411,7 @@ float GetParticleDistanceFade(const Vector3i& pos)
 	return std::clamp(1.0f - ((dist - PARTICLE_FADE_THRESHOLD) / COLL_CHECK_THRESHOLD), 0.0f, 1.0f);
 }
 
-void ItemPushCamera(GameBoundingBox* bounds, Pose* pos, short radius)
+bool ItemPushCamera(GameBoundingBox* bounds, Pose* pos, short radius)
 {
 	int dx = Camera.pos.x - pos->Position.x;
 	int dz = Camera.pos.z - pos->Position.z;
@@ -1423,7 +1426,7 @@ void ItemPushCamera(GameBoundingBox* bounds, Pose* pos, short radius)
 	int zMax = bounds->Z2 + radius;
 
 	if (x <= xMin || x >= xMax || z <= zMin || z >= zMax)
-		return;
+		return false;
 
 	auto left = x - xMin;
 	auto right = xMax - x;
@@ -1449,6 +1452,159 @@ void ItemPushCamera(GameBoundingBox* bounds, Pose* pos, short radius)
 	auto pointColl = GetPointCollision(Camera.pos.ToVector3i(), Camera.pos.RoomNumber);
 	if (pointColl.GetFloorHeight() == NO_HEIGHT || Camera.pos.y > pointColl.GetFloorHeight() || Camera.pos.y < pointColl.GetCeilingHeight())
 		Camera.pos = GameVector(LastPosition.ToVector3i(), pointColl.GetRoomNumber());
+
+	return true;
+}
+
+struct CameraObstacle
+{
+	GameBoundingBox Bounds	   = {};
+	Pose			Pose	   = {};
+	bool			IsBlocking = false;
+};
+
+// Leads stuck chase camera around object.
+static void MoveCameraAroundObstacle(const std::vector<CameraObstacle>& obstacles, int radius)
+{
+	constexpr auto STUCK_THRESHOLD	 = 0.2f; // Part of normal step.
+	constexpr auto RELEASE_THRESHOLD = 0.5f; // Higher to avoid flipping between movements.
+	constexpr auto AGAINST_THRESHOLD = 0.5f; // Part of player movement.
+	constexpr auto TOLERANCE		 = 2.0f; // Rounding of positions.
+	constexpr auto PLAYER_MOVE_MAX	 = CLICK(1); // Some animations move farther at end.
+
+	static auto lastPlayerPos = GameVector::Zero;
+
+	auto getDistance = [](const GameVector& pos0, const GameVector& pos1)
+	{
+		return Vector2::Distance(Vector2(pos0.x, pos0.z), Vector2(pos1.x, pos1.z));
+	};
+
+	// Shaking moves target, so test player position.
+	auto playerPos = GameVector(LaraItem->Pose.Position);
+	auto prevPlayerPos = lastPlayerPos;
+	lastPlayerPos = playerPos;
+
+	float moveDist = getDistance(playerPos, prevPlayerPos);
+	float leaveDist = getDistance(playerPos, LastPosition) - getDistance(prevPlayerPos, LastPosition);
+
+	// Camera closer than ideal position isn't stuck.
+	bool isLeftBehind = (CameraDetourDirection == 0) ?
+		(leaveDist > TOLERANCE && getDistance(Camera.target, LastPosition) > getDistance(Camera.target, LastIdeal)) :
+		(leaveDist > 0.0f);
+
+	// Get blocking object. Ignore if player is inside.
+	const CameraObstacle* blocker = nullptr;
+	for (const auto& obstacle : obstacles)
+	{
+		if (obstacle.IsBlocking && !obstacle.Bounds.ToBoundingOrientedBox(obstacle.Pose).Contains(Camera.target.ToVector3()))
+			blocker = &obstacle;
+	}
+
+	bool isChasing = (Camera.type == CameraType::Chase && Camera.speed != 1);
+	if (blocker == nullptr || !isChasing || !isLeftBehind || moveDist > PLAYER_MOVE_MAX)
+	{
+		CameraDetourDirection = 0;
+		return;
+	}
+
+	float idealDist = getDistance(LastPosition, LastIdeal);
+	float step = idealDist / Camera.speed;
+
+	// Barely moving is stuck. Own progress ends detour.
+	bool isStuck = (CameraDetourDirection == 0) ?
+		(getDistance(LastPosition, Camera.pos) < (step * STUCK_THRESHOLD)) :
+		((idealDist - getDistance(Camera.pos, LastIdeal)) < (step * RELEASE_THRESHOLD));
+
+	if (!isStuck)
+	{
+		CameraDetourDirection = 0;
+		return;
+	}
+
+	const auto& bounds = blocker->Bounds;
+	const auto& pose = blocker->Pose;
+	auto center = Vector3((bounds.X1 + bounds.X2) / 2.0f, 0.0f, (bounds.Z1 + bounds.Z2) / 2.0f);
+	auto rotMatrix = Matrix::CreateRotationY(TO_RAD(pose.Orientation.y));
+
+	auto getLocalPos = [&](const GameVector& pos)
+	{
+		auto offset = Vector3(pos.x - pose.Position.x, 0.0f, pos.z - pose.Position.z);
+		return Vector3::Transform(offset, rotMatrix.Transpose()) - center;
+	};
+
+	auto prevPos = getLocalPos(LastPosition);
+	auto idealPos = getLocalPos(LastIdeal);
+	float extentX = ((bounds.X2 - bounds.X1) / 2.0f) + radius;
+	float extentZ = ((bounds.Z2 - bounds.Z1) / 2.0f) + radius;
+
+	// Get camera side and positions along it.
+	bool  isSideX	   = ((abs(prevPos.x) - extentX) > (abs(prevPos.z) - extentZ));
+	float sideSign	   = ((isSideX ? prevPos.x : prevPos.z) >= 0.0f) ? 1.0f : -1.0f;
+	float sideDist	   = isSideX ? extentX : extentZ;
+	float sideExtent   = isSideX ? extentZ : extentX;
+	float sidePos	   = std::clamp(isSideX ? prevPos.z : prevPos.x, -sideExtent, sideExtent);
+	float idealSidePos = isSideX ? idealPos.z : idealPos.x;
+	float idealAwayPos = (isSideX ? idealPos.x : idealPos.z) * sideSign;
+
+	auto getWorldPos = [&](float along, float away)
+	{
+		away *= sideSign;
+		auto pos = Vector3::Transform((isSideX ? Vector3(away, 0.0f, along) : Vector3(along, 0.0f, away)) + center, rotMatrix);
+		return Vector3i(pose.Position.x + (int)round(pos.x), Camera.pos.y, pose.Position.z + (int)round(pos.z));
+	};
+
+	auto testPos = [&](const Vector3i& pos)
+	{
+		auto pointColl = GetPointCollision(pos, Camera.pos.RoomNumber);
+		if (pointColl.GetFloorHeight() == NO_HEIGHT || pos.y > pointColl.GetFloorHeight() || pos.y < pointColl.GetCeilingHeight())
+			return false;
+
+		auto sphere = BoundingSphere(pos.ToVector3(), radius - TOLERANCE);
+		for (const auto& obstacle : obstacles)
+		{
+			auto box = obstacle.Bounds.ToBoundingOrientedBox(obstacle.Pose);
+			if (&obstacle != blocker && sphere.Intersects(box) && !box.Contains(Camera.target.ToVector3()))
+				return false;
+		}
+
+		return true;
+	};
+
+	float turnSign = isSideX ? -sideSign : sideSign;
+	float sign = CameraDetourDirection * turnSign;
+
+	// Take shorter way.
+	if (CameraDetourDirection == 0)
+	{
+		sign = ((sidePos + std::clamp(idealSidePos, -sideExtent, sideExtent)) >= 0.0f) ? 1.0f : -1.0f;
+
+		// Camera slides back if corner is too far.
+		if (abs((sideExtent * sign) - idealSidePos) > (sideDist - idealAwayPos))
+			return;
+
+		// Wait while player moves the other way.
+		auto playerMove = getLocalPos(playerPos) - getLocalPos(prevPlayerPos);
+		if (((isSideX ? playerMove.z : playerMove.x) * sign) < (moveDist * -AGAINST_THRESHOLD))
+			return;
+	}
+
+	// Test next corner and space behind it.
+	// NOTE: Side can lie on block border, so test deeper.
+	if (!testPos(getWorldPos(sideExtent * sign, sideDist)) ||
+		!testPos(getWorldPos(sideExtent * sign, sideDist - (radius * 1.5f))))
+	{
+		return;
+	}
+
+	// Do normal step along side and around corner.
+	float cornerDist = sideExtent - (sidePos * sign);
+	auto newPos = getWorldPos((sideExtent - std::max(cornerDist - step, 0.0f)) * sign, sideDist - std::max(step - cornerDist, 0.0f));
+	if (!testPos(newPos))
+		return;
+
+	Camera.pos.x = newPos.x;
+	Camera.pos.z = newPos.z;
+	CameraDetourDirection = (int)(sign * turnSign);
 }
 
 bool CheckItemCollideCamera(ItemInfo* item)
@@ -1556,6 +1712,7 @@ void ItemsCollideCamera()
 
 	constexpr auto RADIUS = CLICK(0.5f);
 
+	auto obstacles = std::vector<CameraObstacle>{};
 	auto itemList = FillCollideableItemList();
 
 	// Collide with items in the items list.
@@ -1565,14 +1722,15 @@ void ItemsCollideCamera()
 		if (!item)
 			return;
 
+		auto bounds = GameBoundingBox(item);
+		auto& obstacle = obstacles.emplace_back(CameraObstacle{ bounds, item->Pose });
+
 		// Break off if camera is stuck behind an object and the player runs off.
 		auto distance = Vector3i::Distance(item->Pose.Position, LaraItem->Pose.Position);
 		if (distance > COLL_CANCEL_THRESHOLD)
 			continue;
 
-		auto bounds = GameBoundingBox(item);
-		if (TestBoundsCollideCamera(bounds, item->Pose, CAMERA_RADIUS))
-			ItemPushCamera(&bounds, &item->Pose, RADIUS);
+		obstacle.IsBlocking = (TestBoundsCollideCamera(bounds, item->Pose, CAMERA_RADIUS) && ItemPushCamera(&bounds, &item->Pose, RADIUS));
 
 		if (DebugMode)
 		{
@@ -1592,13 +1750,14 @@ void ItemsCollideCamera()
 		if (!mesh)
 			return;
 
+		auto bounds = GetBoundsAccurate(*mesh, false);
+		auto& obstacle = obstacles.emplace_back(CameraObstacle{ bounds, mesh->Pose });
+
 		auto distance = Vector3i::Distance(mesh->Pose.Position, LaraItem->Pose.Position);
 		if (distance > COLL_CANCEL_THRESHOLD)
 			continue;
 
-		auto bounds = GetBoundsAccurate(*mesh, false);
-		if (TestBoundsCollideCamera(bounds, mesh->Pose, CAMERA_RADIUS))
-			ItemPushCamera(&bounds, &mesh->Pose, RADIUS);
+		obstacle.IsBlocking = (TestBoundsCollideCamera(bounds, mesh->Pose, CAMERA_RADIUS) && ItemPushCamera(&bounds, &mesh->Pose, RADIUS));
 
 		if (DebugMode)
 		{
@@ -1610,6 +1769,8 @@ void ItemsCollideCamera()
 
 	// Done.
 	staticList.clear();
+
+	MoveCameraAroundObstacle(obstacles, RADIUS);
 }
 
 void PrepareCamera()
