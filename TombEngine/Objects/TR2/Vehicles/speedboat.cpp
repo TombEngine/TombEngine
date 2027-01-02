@@ -10,13 +10,14 @@
 #include "Game/items.h"
 #include "Game/Lara/lara.h"
 #include "Game/Lara/lara_helpers.h"
+#include "Game/ModernControls/Controls.h"
 #include "Game/Setup.h"
 #include "Objects/TR2/Vehicles/speedboat_info.h"
 #include "Objects/Utils/VehicleHelpers.h"
-#include "Sound/sound.h"
 #include "Scripting/Include/Flow/ScriptInterfaceFlowHandler.h"
 #include "Scripting/Internal/TEN/Properties/PropertyHandler.h"
 #include "Scripting/Internal/TEN/Properties/PropertyNames.h"
+#include "Sound/sound.h"
 #include "Specific/trutils.h"
 #include "Specific/Input/Input.h"
 #include "Specific/level.h"
@@ -622,7 +623,8 @@ namespace TEN::Entities::Vehicles
 
 		if (speedboatItem->Pose.Position.y >= speedboat->Water - CLICK(0.5f) && speedboat->Water != NO_HEIGHT)
 		{
-			if ((!IsHeld(In::Brake) && !IsHeld(In::Look)) || speedboatItem->Animation.Velocity.z)
+			// Modern controls fix: without it, Toggle Look works as Hold on the boat. -- divezzi, 02.11.26
+			if ((!IsHeld(In::Brake) && !ModernControls::IsLookAroundHeld(*lara)) || speedboatItem->Animation.Velocity.z)
 			{
 				if ((IsHeld(In::Left) && !IsHeld(In::Reverse)) || (IsHeld(In::Right) && IsHeld(In::Reverse)))
 				{

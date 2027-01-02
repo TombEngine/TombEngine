@@ -51,6 +51,7 @@ namespace TEN::Scripting
 		GraphicsSettings::Register(parent);
 		HairSettings::Register(parent);
 		HudSettings::Register(parent);
+		InputSettings::Register(parent);
 		PathfindingSettings::Register(parent);
 		PhysicsSettings::Register(parent);
 		SystemSettings::Register(parent);
@@ -69,6 +70,7 @@ namespace TEN::Scripting
 			ScriptReserved_GraphicsSettings, &Settings::Graphics,
 			ScriptReserved_HairSettings, &Settings::Hair,
 			ScriptReserved_HudSettings, &Settings::Hud,
+			ScriptReserved_InputSettings, &Settings::Input,
 			ScriptReserved_PFSettings, &Settings::Pathfinding,
 			ScriptReserved_PhysicsSettings, &Settings::Physics,
 			ScriptReserved_SystemSettings, &Settings::System,
@@ -352,7 +354,7 @@ namespace TEN::Scripting
 			sol::meta_function::new_index, NewIndexErrorMaker(GraphicsSettings, ScriptReserved_GraphicsSettings),
 
 		/// Enable ambient occlusion.
-		// @tfield[opt=true] bool ambientOcclusion If disabled, ambient occlusion setting will be forced to off, and corresponding menu entry in the Display Settings dialog will be grayed out.
+		// @tfield[opt=true] bool ambientOcclusion If disabled, ambient occlusion setting will be forced to off, and corresponding menu entry in the Display dialog will be grayed out.
 		"ambientOcclusion", &GraphicsSettings::AmbientOcclusion,
 
 		/// Enable flame heat haze overlays for fire particles and sparks.
@@ -444,6 +446,39 @@ namespace TEN::Scripting
 		/// Toggle target highlighter visibility.
 		// @tfield[opt=true] bool targetHighlighter If disabled, target highlighter won't be drawn and the corresponding menu entry is grayed out.
 		"targetHighlighter", &HudSettings::TargetHighlighter);
+	}
+
+	/// Input
+	// @section Input
+	// These settings determine how the game handles player input.
+	// @usage
+	// -- Example of forcing Modern control mode and translating input for scripts written for tank controls
+	// -- In Settings.lua
+	// settings.Input.controlMode = TEN.Flow.ControlMode.MODERN
+	// settings.Input.translateModernToTankControlsForScripts = true
+	//
+	// -- In the level's lua file
+	// local settings = TEN.Flow.GetSettings()
+	// settings.Input.translateModernToTankControlsForScripts = true
+	// TEN.Flow.SetSettings(settings)
+
+	void InputSettings::Register(sol::table& parent)
+	{
+		parent.create().new_usertype<InputSettings>(ScriptReserved_InputSettings, sol::constructors<InputSettings()>(),
+			sol::call_constructor, sol::constructors<InputSettings()>(),
+			sol::meta_function::new_index, NewIndexErrorMaker(InputSettings, ScriptReserved_InputSettings),
+
+		/// Set the control mode for the whole game.
+		// If set to a mode, every level is played in it and the Control Mode menu entry is locked.
+		// A level's own `controlMode` and @{Flow.SetControlMode} take priority.
+		// @tfield[opt=Flow.ControlMode.DEFAULT] Flow.ControlMode controlMode Control mode to use. `Flow.ControlMode.DEFAULT` leaves the choice to the player.
+		"controlMode", &InputSettings::ForcedControlMode,
+
+		/// Let scripts written for tank controls run in Modern control mode.
+		// If true, input functions report @{Input.ActionID.JUMP} as held while swimming underwater and @{Input.ActionID.ACTION} as held while grabbing,
+		// as Classic controls would. If false, they report the keys as pressed. Has no effect in Classic control mode.
+		// @tfield[opt=false] bool translateModernToTankControlsForScripts If true, Jump and Action are reported as in Classic controls.
+		"translateModernToTankControlsForScripts", &InputSettings::TranslateModernToTankControlsForScripts);
 	}
 
 	/// Pathfinding

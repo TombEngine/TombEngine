@@ -10,7 +10,6 @@
 #include "Game/control/flipeffect.h"
 #include "Game/control/lot.h"
 #include "Game/control/volume.h"
-#include "Objects/Effects/Fireflies.h"
 #include "Game/effects/item_fx.h"
 #include "Game/effects/effects.h"
 #include "Game/effects/hair.h"
@@ -20,11 +19,13 @@
 #include "Game/Lara/lara.h"
 #include "Game/Lara/lara_initialise.h"
 #include "Game/misc.h"
+#include "Game/ModernControls/Controls.h"
 #include "Game/Sink.h"
 #include "Game/spotcam.h"
 #include "Game/room.h"
 #include "Game/Setup.h"
 #include "Game/StaticMesh.h"
+#include "Objects/Effects/Fireflies.h"
 #include "Objects/Generic/Doors/generic_doors.h"
 #include "Objects/Generic/Object/Ladder.h"
 #include "Objects/Generic/Object/rope.h"
@@ -65,6 +66,7 @@ using namespace TEN::Entities::Switches;
 using namespace TEN::Entities::TR3;
 using namespace TEN::Entities::TR4;
 using namespace TEN::Gui;
+using namespace TEN::Input;
 using namespace TEN::Renderer;
 using namespace TEN::Scripting::Properties;
 using namespace TEN::Serialization;
@@ -1799,6 +1801,9 @@ const std::vector<unsigned char> SaveGame::Build()
 	sgb.add_moveable_type_properties(moveableTypePropsOffset);
 	sgb.add_static_type_properties(staticTypePropsOffset);
 
+	// Modern controls: saves the control mode set by a running script. -- divezzi, 02.11.26
+	sgb.add_script_control_mode(ModernControls::GetScriptControlModeID());
+
 	auto sg = sgb.Finish();
 	fbb.Finish(sg);
 
@@ -3214,6 +3219,9 @@ void SaveGame::Parse(const std::vector<unsigned char>& buffer, bool hubMode)
 
 	ParseEffects(s);
 	ParsePlayer(s);
+
+	// Modern controls: restores the control mode set by a running script, outside hub loads. -- divezzi, 02.11.26
+	ModernControls::SetScriptControlModeID(s->script_control_mode());
 }
 
 bool SaveGame::LoadHeader(int slot, SaveGameHeader* header)

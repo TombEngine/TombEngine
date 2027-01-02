@@ -37,6 +37,7 @@ static constexpr char ScriptReserved_AnimSettings[]		= "Animations";
 static constexpr char ScriptReserved_GraphicsSettings[]	= "Graphics";
 static constexpr char ScriptReserved_HairSettings[]		= "Hair";
 static constexpr char ScriptReserved_HudSettings[]		= "Hud";
+static constexpr char ScriptReserved_InputSettings[]	= "Input";
 static constexpr char ScriptReserved_PFSettings[]		= "Pathfinding";
 static constexpr char ScriptReserved_PhysicsSettings[]	= "Physics";
 static constexpr char ScriptReserved_WeaponSettings[]	= "Weapons";
@@ -304,6 +305,8 @@ static constexpr char ScriptReserved_EndLevel[]					= "EndLevel";
 static constexpr char ScriptReserved_GetGameStatus[]			= "GetGameStatus";
 static constexpr char ScriptReserved_SetFreezeMode[]			= "SetFreezeMode";
 static constexpr char ScriptReserved_GetFreezeMode[]			= "GetFreezeMode";
+static constexpr char ScriptReserved_SetControlMode[]			= "SetControlMode";
+static constexpr char ScriptReserved_GetControlMode[]			= "GetControlMode";
 static constexpr char ScriptReserved_SaveGame[]					= "SaveGame";
 static constexpr char ScriptReserved_LoadGame[]					= "LoadGame";
 static constexpr char ScriptReserved_DeleteSaveGame[]			= "DeleteSaveGame";
@@ -367,6 +370,7 @@ static constexpr char ScriptReserved_HandStatus[]			= "HandStatus";
 static constexpr char ScriptReserved_WaterStatus[]			= "WaterStatus";
 static constexpr char ScriptReserved_GameStatus[]			= "GameStatus";
 static constexpr char ScriptReserved_FreezeMode[]			= "FreezeMode";
+static constexpr char ScriptReserved_ControlMode[]			= "ControlMode";
 static constexpr char ScriptReserved_PathfindingMode[]		= "PathfindingMode";
 
 // Functions

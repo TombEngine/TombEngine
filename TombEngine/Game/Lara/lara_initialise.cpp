@@ -1,6 +1,7 @@
 #include "framework.h"
 #include "Game/Lara/lara_initialise.h"
 
+#include "Game/camera.h"
 #include "Game/collision/Point.h"
 #include "Game/Hud/Hud.h"
 #include "Game/items.h"
@@ -12,6 +13,7 @@
 #include "Game/Lara/lara_tests.h"
 #include "Game/Lara/lara_two_guns.h"
 #include "Game/Lara/PlayerStateMachine.h"
+#include "Game/ModernControls/Camera.h"
 #include "Game/Setup.h"
 #include "Objects/TR2/Vehicles/skidoo.h"
 #include "Objects/TR2/Vehicles/speedboat.h"
@@ -28,6 +30,7 @@
 using namespace TEN::Collision::Point;
 using namespace TEN::Entities::Player;
 using namespace TEN::Hud;
+using namespace TEN::Input;
 using namespace TEN::Utils;
 
 // Globals
@@ -114,6 +117,14 @@ void InitializeLara(bool restore)
 
 	// Player anim init should happen after leveljump init.
 	InitializeLaraAnims(LaraItem);
+
+	// Modern controls: seeds the movement frame from Lara's start facing. -- divezzi, 09.10.26
+	Lara.Control.RefCameraOrient = EulerAngles(0, LaraItem->Pose.Orientation.y, 0);
+	Lara.Control.RefMoveAxis = Vector2::Zero;
+	Lara.Control.LockRefCameraOrient = false;
+
+	// Modern controls: starts the camera behind Lara. -- divezzi, 08.10.26
+	ModernControls::ResetCameraOrient(*LaraItem);
 
 	g_Hud.StatusBars.Initialize(*LaraItem);
 }
