@@ -320,19 +320,24 @@ bool TestLaraHangJump(ItemInfo* item, CollisionInfo* coll)
 	else
 		SetAnimation(item, LA_REACH_TO_HANG);
 
-	auto bounds = GameBoundingBox(item);
-	if (edgeCatch <= 0)
-	{
-		item->Pose.Position.y = edge - bounds.Y1 - 20;
-		item->Pose.Orientation.y = coll->NearestLedgeAngle;
-	}
-	else
-		item->Pose.Position.y += coll->Front.Floor - bounds.Y1 - 20;
+    auto bounds = GameBoundingBox(item);
+    if (edgeCatch > 0)
+        edge = item->Pose.Position.y + coll->Front.Floor;
 
-	if (ladder)
-		SnapItemToGrid(item, coll); // HACK: until fragile ladder code is refactored, we must exactly snap to grid.
-	else
-		SnapItemToLedge(item, coll, 0.2f);
+    if (ladder)
+        SnapItemToGrid(item, coll);
+    else
+        SnapItemToLedge(item, coll, 0.2f);
+
+    // A running jump can probe well uphill. Use the height at the hanging radius after snapping.
+    if (!ladder && coll->Front.FloorSlope)
+    {
+        int height = GetPointCollision(*item, item->Pose.Orientation.y, LARA_RADIUS, -coll->Setup.Height).GetFloorHeight();
+        if (height != NO_HEIGHT && abs(height - edge) <= CLICK(0.5f))
+            edge = height;
+    }
+
+    item->Pose.Position.y = edge - bounds.Y1 - 20;
 
 	ResetPlayerFlex(item);
 	item->Animation.IsAirborne = true;
