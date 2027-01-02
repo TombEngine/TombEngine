@@ -106,27 +106,38 @@ bool FloorInfo::IsSurfaceSplit(bool isFloor) const
 
 bool FloorInfo::IsSurfaceDiagonalStep(bool isFloor) const
 {
+	constexpr auto HEIGHT_TOLERANCE = 1.0f;
+
 	// 1) Test if surface is split.
 	if (!IsSurfaceSplit(isFloor))
 		return false;
 
 	const auto& surface = isFloor ? FloorSurface : CeilingSurface;
-	
-	// 2) Test if plane distances are equal.
-	// TODO: This check will fail if distances are equal but planes criss-cross. Update this for improved TE geometry building in future.
-	float dist0 = surface.Triangles[0].Plane.D();
-	float dist1 = surface.Triangles[1].Plane.D();
-	if (dist0 == dist1)
-		return false;
 
-	// 3) Test if split angle is aligned diagonal. NOTE: Non-split surfaces default to 0 degrees.
+	// 2) Test if split angle is aligned diagonal. NOTE: Non-split surfaces default to 0 degrees.
 	if (surface.SplitAngle != SectorSurfaceData::SPLIT_ANGLE_0 &&
 		surface.SplitAngle != SectorSurfaceData::SPLIT_ANGLE_1)
 	{
 		return false;
 	}
 
-	return true;
+	// 3) Test if plane distances aren't equal.
+	const auto& plane0 = surface.Triangles[0].Plane;
+	const auto& plane1 = surface.Triangles[1].Plane;
+	if (plane0.D() != plane1.D())
+		return true;
+
+	// 4) Test if planes criss-cross at sector center.
+	// NOTE: Distances are equal, so checking one end of split line is enough. Height difference is mirrored at opposite end.
+	float endX = BLOCK(0.5f);
+	float endZ = (surface.SplitAngle == SectorSurfaceData::SPLIT_ANGLE_0) ? BLOCK(0.5f) : -BLOCK(0.5f);
+
+	auto normal0 = plane0.Normal();
+	auto normal1 = plane1.Normal();
+	float relHeight0 = -((normal0.x * endX) + (normal0.z * endZ)) / normal0.y;
+	float relHeight1 = -((normal1.x * endX) + (normal1.z * endZ)) / normal1.y;
+
+	return (std::abs(relHeight0 - relHeight1) >= HEIGHT_TOLERANCE);
 }
 
 bool FloorInfo::IsSurfaceSplitPortal(bool isFloor) const
