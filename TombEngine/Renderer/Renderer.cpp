@@ -296,7 +296,7 @@ namespace TEN::Renderer
 			_stPerDraw.MaterialTypeAndFlags = materialTypeAndFlags;
 			_stPerDraw.MaterialProperties   = materialProperties;
 
-			UpdateConstantBuffer(&_stPerDraw, _cbPerDraw.get());
+            InvalidatePerDrawBuffer();
 
 			_lastMaterialIndex = materialIndex;
 
@@ -309,6 +309,18 @@ namespace TEN::Renderer
 			BindTexture(TextureRegister::SkyboxEnvironmentReflections, _skyboxRenderTarget->GetRenderTarget(), SamplerStateRegister::AnisotropicClamp);
 	}
 
+	void Renderer::ClearGraphicsState()
+	{
+		if (_graphicsDevice != nullptr)
+			_graphicsDevice->ClearState();
+
+		// Device ClearState resets states to defaults, so cached states are no longer valid.
+		_lastBlendMode = BlendMode::Unknown;
+		_lastDepthState = DepthState::Unknown;
+		_lastCullMode = CullMode::Unknown;
+		_lastMaterialIndex = NO_VALUE;
+	}
+
 	void Renderer::SetBlendMode(BlendMode blendMode, bool force)
 	{	
 		if (blendMode != _lastBlendMode || force)
@@ -316,7 +328,7 @@ namespace TEN::Renderer
 			_graphicsDevice->SetBlendMode(blendMode);
 
 			_stPerDraw.BlendMode = (unsigned int)blendMode;
-			UpdateConstantBuffer(&_stPerDraw, _cbPerDraw.get());
+            InvalidatePerDrawBuffer();
 			
 			_lastBlendMode = blendMode;
 		}
@@ -373,7 +385,7 @@ namespace TEN::Renderer
 		{
 			_stPerDraw.AlphaTest = (int)mode;
 			_stPerDraw.AlphaThreshold = threshold;
-			UpdateConstantBuffer(&_stPerDraw, _cbPerDraw.get());
+            InvalidatePerDrawBuffer();
 		}
 	}
 

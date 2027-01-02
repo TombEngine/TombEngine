@@ -135,7 +135,7 @@ namespace TEN::Animation
 	Vector3i   GetJointPosition(ItemInfo* item, const CreatureBiteInfo& bite);
 	Vector3i   GetJointPosition(const ItemInfo& item, const CreatureBiteInfo& bite);
 	Vector3    GetJointOffset(GAME_OBJECT_ID objectID, int boneID, bool discardZSign);
-	Quaternion GetBoneOrientation(const ItemInfo& item, int boneID);
+	Quaternion GetBoneOrientation(const ItemInfo& item, int boneID, bool worldSpace = false);
 
 	// Setters
 

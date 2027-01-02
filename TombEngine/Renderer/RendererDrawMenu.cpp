@@ -1024,7 +1024,7 @@ namespace TEN::Renderer
 
 			_stObjects.BoneLightModes[0] = (int)LightMode::Dynamic;
 
-			UpdateConstantBuffer(&_stObjects, _cbObjects.get());
+            UpdateConstantBuffer(&_stObjects, _cbObjects.get(), GetObjectsBufferPrefixSize(1));
 			BindConstantBuffer(ShaderStage::VertexShader, ConstantBufferRegister::Objects, _cbObjects.get());
 			BindConstantBuffer(ShaderStage::PixelShader, ConstantBufferRegister::Objects, _cbObjects.get());
 
@@ -1079,7 +1079,7 @@ namespace TEN::Renderer
 
 			_stObjects.BoneLightModes[i] = (int)LightMode::Dynamic;
 
-			UpdateConstantBuffer(&_stObjects, _cbObjects.get());
+            UpdateConstantBuffer(&_stObjects, _cbObjects.get(), GetObjectsBufferPrefixSize(1));
 			BindConstantBuffer(ShaderStage::VertexShader, ConstantBufferRegister::Objects, _cbObjects.get());
 			BindConstantBuffer(ShaderStage::PixelShader, ConstantBufferRegister::Objects, _cbObjects.get());
 
@@ -1143,7 +1143,17 @@ namespace TEN::Renderer
 		{
 			int animNumber = item.GetAnimNumber();
 			int frameNumber = item.GetFrameNumber();
-			UpdateAnimation(nullptr, *moveableObject, GetAnimData(object, animNumber).Frames[frameNumber], UINT_MAX);
+
+			const auto& frame = GetFrame(objectNumber, animNumber, frameNumber);
+			if (item.GetPrevAnimNumber() == animNumber)
+			{
+				const auto& prevFrame = GetFrame(objectNumber, item.GetPrevAnimNumber(), item.GetPrevFrameNumber());
+				UpdateAnimation(nullptr, *moveableObject, prevFrame, UINT_MAX, false, nullptr, nullptr, &frame, alpha);
+			}
+			else
+			{
+				UpdateAnimation(nullptr, *moveableObject, frame, UINT_MAX);
+			}
 		}
 
 		SetBlendMode(BlendMode::Opaque);
@@ -1192,7 +1202,7 @@ namespace TEN::Renderer
 
 			_stObjects.BoneLightModes[0] = (int)LightMode::Dynamic;
 
-			UpdateConstantBuffer(&_stObjects, _cbObjects.get());
+            UpdateConstantBuffer(&_stObjects, _cbObjects.get(), GetObjectsBufferPrefixSize(1));
 			BindConstantBuffer(ShaderStage::VertexShader, ConstantBufferRegister::Objects, _cbObjects.get());
 			BindConstantBuffer(ShaderStage::PixelShader, ConstantBufferRegister::Objects, _cbObjects.get());
 
@@ -1247,7 +1257,7 @@ namespace TEN::Renderer
 
 			_stObjects.BoneLightModes[i] = (int)LightMode::Dynamic;
 
-			UpdateConstantBuffer(&_stObjects, _cbObjects.get());
+            UpdateConstantBuffer(&_stObjects, _cbObjects.get(), GetObjectsBufferPrefixSize(1));
 			BindConstantBuffer(ShaderStage::VertexShader, ConstantBufferRegister::Objects, _cbObjects.get());
 			BindConstantBuffer(ShaderStage::PixelShader, ConstantBufferRegister::Objects, _cbObjects.get());
 
@@ -1504,6 +1514,7 @@ namespace TEN::Renderer
 	void Renderer::RenderFreezeMode(float interpFactor, bool staticBackground)
 	{
 		_interpolationFactor = interpFactor;
+		_graphicsDevice->BindSamplers(g_GameFlow->IsPointFilterEnabled());
 
 		if (staticBackground)
 		{
@@ -1555,7 +1566,7 @@ namespace TEN::Renderer
 
 		ClearScene();
 
-		_graphicsDevice->ClearState();
+		ClearGraphicsState();
 		_graphicsDevice->Present();
 	}
 
@@ -1592,7 +1603,7 @@ namespace TEN::Renderer
 				DrawLoadingBar(percentage);
 
 			_graphicsDevice->Present();
-			_graphicsDevice->ClearState();
+			ClearGraphicsState();
 
 			Synchronize();
 			UpdateFadeScreenAndCinematicBars();
@@ -1751,9 +1762,11 @@ namespace TEN::Renderer
 			PrintDebugMessage("    Movables: %d", _numSortedMoveablesDrawCalls);
 			PrintDebugMessage("    Statics: %d", _numSortedStaticsDrawCalls);
 			PrintDebugMessage("    Sprites: %d", _numSortedSpritesDrawCalls);
+			PrintDebugMessage("SORTED faces: %d", (int)view.TransparentSortKeys.size());
 			PrintDebugMessage("SHADOW MAP draw calls: %d", _numShadowMapDrawCalls);
 			PrintDebugMessage("DEBRIS draw calls: %d", _numDebrisDrawCalls);
-			PrintDebugMessage("Constant buffer updates: %d", _numConstantBufferUpdates);
+            PrintDebugMessage("Constant buffer updates: %d (PerDraw: %d)", _numConstantBufferUpdates, _numPerDrawUpdates);
+            PrintDebugMessage("Constant buffer upload: %.2f MiB", (double)_numConstantBufferBytes / (1024.0 * 1024.0));
 			PrintDebugMessage("Material updates: %d requested, %d executed", _numRequestedMaterialsUpdates, _numExecutedMaterialsUpdates);
 			break;
 

@@ -25,9 +25,12 @@
 #include "Game/room.h"
 #include "Game/Setup.h"
 #include "Game/StaticMesh.h"
+#include "Objects/Generic/Doors/generic_doors.h"
+#include "Objects/Generic/Object/Ladder.h"
 #include "Objects/Generic/Object/rope.h"
 #include "Objects/Generic/Switches/fullblock_switch.h"
 #include "Objects/Generic/puzzles_keys.h"
+#include "Objects/TR3/Emitter/tr3_bats_emitter.h"
 #include "Objects/TR3/Entity/FishSwarm.h"
 #include "Objects/TR4/Entity/tr4_beetle_swarm.h"
 #include "Objects/TR4/Entity/Locust.h"
@@ -56,8 +59,10 @@ using namespace TEN::Effects::Fireflies;
 using namespace TEN::Effects::Hair;
 using namespace TEN::Effects::Items;
 using namespace TEN::Entities::Creatures::TR3;
+using namespace TEN::Entities::Doors;
 using namespace TEN::Entities::Generic;
 using namespace TEN::Entities::Switches;
+using namespace TEN::Entities::TR3;
 using namespace TEN::Entities::TR4;
 using namespace TEN::Gui;
 using namespace TEN::Renderer;
@@ -140,7 +145,8 @@ bool SaveGame::IsSaveGameValid(int slot)
 		return false;
 
 	// Hash mismatch between savegame and level file means that level version has changed.
-	if (header.LevelHash != LastLevelHash)
+	// Only the current level's hash is known here, so other levels are checked in Load(). -- divezzi, 02.11.26
+	if (header.Level == CurrentLevel && header.LevelHash != LastLevelHash)
 		return false;
 
 	return true;
@@ -369,6 +375,20 @@ static std::vector<SavedVar> DeserializeScriptVars(const flatbuffers::Vector<fla
 void SaveGame::Init(const std::string& gameDirectory)
 {
 	FullSaveDirectory = gameDirectory + SAVEGAME_PATH;
+}
+
+static Save::OffsetBlendData FromOffsetBlend(const OffsetBlendData& offsetBlend)
+{
+	return Save::OffsetBlendData(
+		(int)offsetBlend.Mode,
+		offsetBlend.IsActive,
+		offsetBlend.TimeActive,
+		offsetBlend.TimeDelay,
+		FromVector3(offsetBlend.PosOffset),
+		FromEulerAngles(offsetBlend.OrientOffset),
+		offsetBlend.Alpha,
+		offsetBlend.Vel,
+		(int)offsetBlend.TurnRate);
 }
 
 const std::vector<unsigned char> SaveGame::Build()
@@ -650,6 +670,7 @@ const std::vector<unsigned char> SaveGame::Build()
 	context.add_water_current_active(Lara.Context.WaterCurrentActive);
 	context.add_water_current_pull(&FromVector3i(Lara.Context.WaterCurrentPull));
 	context.add_water_surface_dist(Lara.Context.WaterSurfaceDist);
+	context.add_walk_interaction_time_active(Lara.Context.Interaction.TimeActive);
 	auto contextOffset = context.Finish();
 
 	Save::LaraControlDataBuilder control{ fbb };
@@ -1045,6 +1066,7 @@ const std::vector<unsigned char> SaveGame::Build()
 		serializedItem.add_after_death(itemToSerialize.AfterDeath);
 		serializedItem.add_box_number(itemToSerialize.BoxNumber);
 		serializedItem.add_carried_item(itemToSerialize.CarriedItem);
+		serializedItem.add_parent_object(itemToSerialize.Parenting.ParentObject);
 		serializedItem.add_anim_object_id(itemToSerialize.Animation.AnimObjectID);
 		serializedItem.add_active_state(itemToSerialize.Animation.ActiveState);
 		serializedItem.add_flags(itemToSerialize.Flags);
@@ -1057,6 +1079,7 @@ const std::vector<unsigned char> SaveGame::Build()
 		serializedItem.add_base_mesh(itemToSerialize.Model.BaseMesh);
 		serializedItem.add_mesh_index(meshPointerOffset);
 		serializedItem.add_mutators(mutatorDatasOffset);
+		serializedItem.add_offset_blend(&FromOffsetBlend(itemToSerialize.OffsetBlend));
 		serializedItem.add_skin_object_id(itemToSerialize.Model.SkinObjectID);
 		serializedItem.add_skin_swap_index(itemToSerialize.Model.SkinSwapIndex);
 		serializedItem.add_object_id(itemToSerialize.ObjectNumber);
@@ -1213,19 +1236,30 @@ const std::vector<unsigned char> SaveGame::Build()
 	}
 	auto decalOffset = fbb.CreateVector(decals);
 
-	// Soundtrack playheads
-	std::vector<flatbuffers::Offset<Save::Soundtrack>> soundtracks;
-	for (int j = 0; j < (int)SoundTrackType::Count; j++)
+	// Named soundtrack channels.
+	std::vector<flatbuffers::Offset<Save::NamedSoundtrack>> namedSoundtracks;
+	if (g_SoundTrackManager)
 	{
-		auto trackData = GetSoundTrackNameAndPosition((SoundTrackType)j);
-		auto nameOffset = fbb.CreateString(trackData.first);
+		for (const auto& state : g_SoundTrackManager->GetAllChannelStates())
+		{
+			auto channelNameOffset = fbb.CreateString(state.Name);
+			auto trackNameOffset   = fbb.CreateString(state.Track);
 
-		Save::SoundtrackBuilder track{ fbb };
-		track.add_name(nameOffset);
-		track.add_position(trackData.second);
-		soundtracks.push_back(track.Finish());
+			Save::NamedSoundtrackBuilder ns{ fbb };
+			ns.add_channel_name(channelNameOffset);
+			ns.add_track(trackNameOffset);
+			ns.add_position(state.SavedPosition);
+			ns.add_preset((int)state.Preset);
+			ns.add_flags((int)state.Flags);
+			ns.add_fade_out_time(state.FadeOutTime);
+			ns.add_crossfade_time(state.CrossfadeTime);
+			ns.add_volume(state.Volume);
+			ns.add_damp_volume(state.DampVolume);
+			ns.add_status((int)state.Status);
+			namedSoundtracks.push_back(ns.Finish());
+		}
 	}
-	auto soundtrackOffset = fbb.CreateVector(soundtracks);
+	auto namedSoundtrackOffset = fbb.CreateVector(namedSoundtracks);
 
 	// Legacy soundtrack map
 	std::vector<int> soundTrackMap;
@@ -1575,6 +1609,23 @@ const std::vector<unsigned char> SaveGame::Build()
 	}
 	auto batsOffset = fbb.CreateVector(bats);
 
+	std::vector<flatbuffers::Offset<Save::SwarmObjectInfo>> tr3Bats;
+	for (int i = 0; i < NUM_TR3_BATS; i++)
+	{
+		auto* bat = &Tr3Bats[i];
+
+		Save::SwarmObjectInfoBuilder batInfo{ fbb };
+
+		batInfo.add_flags(bat->Counter);
+		batInfo.add_on(bat->On);
+		batInfo.add_room_number(bat->RoomNumber);
+		batInfo.add_pose(&FromPose(bat->Pose));
+		batInfo.add_target(bat->Velocity);
+
+		tr3Bats.push_back(batInfo.Finish());
+	}
+	auto tr3BatsOffset = fbb.CreateVector(tr3Bats);
+
 	std::vector<flatbuffers::Offset<Save::SwarmObjectInfo>> spiders;
 	for (int i = 0; i < NUM_SPIDERS; i++)
 	{
@@ -1721,12 +1772,12 @@ const std::vector<unsigned char> SaveGame::Build()
 	sgb.add_postprocess_mode((int)g_Renderer.GetPostProcessMode());
 	sgb.add_postprocess_strength(g_Renderer.GetPostProcessStrength());
 	sgb.add_postprocess_tint(&FromVector3(g_Renderer.GetPostProcessTint()));
-	sgb.add_soundtracks(soundtrackOffset);
 	sgb.add_cd_flags(soundtrackMapOffset);
 	sgb.add_video(videoInfoOffset);
 	sgb.add_action_queue(actionQueueOffset);
 	sgb.add_flip_maps(flipMapsOffset);
 	sgb.add_flip_stats(flipStatsOffset);
+	sgb.add_named_soundtracks(namedSoundtrackOffset);
 	sgb.add_flip_effect(FlipEffect);
 	sgb.add_flip_status(FlipStatus);
 	sgb.add_current_fov(LastFOV);
@@ -1737,6 +1788,7 @@ const std::vector<unsigned char> SaveGame::Build()
 	sgb.add_particles(particleOffset);
 	sgb.add_locusts(locustOffset);
 	sgb.add_bats(batsOffset);
+	sgb.add_tr3_bats(tr3BatsOffset);
 	sgb.add_rats(ratsOffset);
 	sgb.add_spiders(spidersOffset);
 	sgb.add_scarabs(scarabsOffset);
@@ -2067,7 +2119,7 @@ static void ParsePlayer(const Save::SaveGame* s)
 	// Restore current inventory item.
 	g_Gui.SetLastInventoryItem(s->last_inv_item());
 
-	memset(&Lara, 0, sizeof(LaraInfo));
+	Lara = {};
 
 	// Player
 	memset(Lara.Inventory.Puzzles, 0, NUM_PUZZLES * sizeof(int));
@@ -2125,6 +2177,7 @@ static void ParsePlayer(const Save::SaveGame* s)
 	Lara.Context.TargetOrientation = ToEulerAngles(s->lara()->context()->target_orient());
 	Lara.Context.Vehicle = s->lara()->context()->vehicle_item_number();
 	Lara.Context.WaterSurfaceDist = s->lara()->context()->water_surface_dist();
+	Lara.Context.Interaction.TimeActive = s->lara()->context()->walk_interaction_time_active();
 	Lara.Control.CanMonkeySwing = s->lara()->control()->can_monkey_swing();
 	Lara.Control.CanClimbLadder = s->lara()->control()->is_climbing_ladder();
 	Lara.Control.Count.Death = s->lara()->control()->count()->death();
@@ -2357,6 +2410,30 @@ static void ParseEffects(const Save::SaveGame* s)
 	g_Renderer.SetPostProcessStrength(s->postprocess_strength());
 	g_Renderer.SetPostProcessTint(ToVector3(s->postprocess_tint()));
 
+	// Restore named soundtrack channels.
+	if (g_SoundTrackManager && s->named_soundtracks())
+	{
+		auto states = std::vector<TrackChannel>{};
+		for (unsigned int i = 0; i < s->named_soundtracks()->size(); i++)
+		{
+			auto* ns    = s->named_soundtracks()->Get(i);
+			auto  state = TrackChannel{};
+			state.Name          = ns->channel_name()->str();
+			state.Track         = ns->track()->str();
+			state.SavedPosition = ns->position();
+			state.Preset        = (TrackPreset)ns->preset();
+			state.Flags         = (TrackFlags)ns->flags();
+			state.FadeOutTime   = ns->fade_out_time();
+			state.CrossfadeTime = ns->crossfade_time();
+			state.Volume        = ns->volume();
+			state.DampVolume    = ns->damp_volume();
+			state.Status        = (TrackStatus)ns->status();
+			states.push_back(state);
+		}
+
+		g_SoundTrackManager->RestoreFromSave(states);
+	}
+
 	// Restore material properties.
 	auto* materialProperties = s->level_data()->material_properties();
 	TENAssert(materialProperties != nullptr && materialProperties->size() == g_Level.Materials.size() * MaterialData::PropertyCount, "Savegame material property data size mismatch.");
@@ -2371,15 +2448,6 @@ static void ParseEffects(const Save::SaveGame* s)
 
 		material.SetCurrentProperties(properties);
 		material.StoreInterpolationData();
-	}
-
-	// Restore soundtracks.
-	for (int i = 0; i < s->soundtracks()->size(); i++)
-	{
-		TENAssert(i < (int)SoundTrackType::Count, "Soundtrack type count was changed.");
-
-		auto track = s->soundtracks()->Get(i);
-		PlaySoundTrack(track->name()->str(), (SoundTrackType)i, track->position(), SOUND_XFADETIME_LEVELJUMP);
 	}
 
 	// Restore video playback.
@@ -2540,6 +2608,26 @@ static void ParseEffects(const Save::SaveGame* s)
 		bat->Counter = batInfo->flags();
 		bat->RoomNumber = batInfo->room_number();
 		bat->Pose = ToPose(*batInfo->pose());
+	}
+
+	if (s->tr3_bats() != nullptr)
+	{
+		for (int i = 0; i < s->tr3_bats()->size() && i < NUM_TR3_BATS; i++)
+		{
+			auto* batInfo = s->tr3_bats()->Get(i);
+			auto* bat = &Tr3Bats[i];
+
+			bat->On = batInfo->on();
+			bat->Pose = ToPose(*batInfo->pose());
+			bat->RoomNumber = batInfo->room_number();
+			bat->Counter = batInfo->flags();
+			bat->Velocity = batInfo->target();
+			bat->FrameOffset = i * 5;
+
+			auto translation = Matrix::CreateTranslation(bat->Pose.Position.ToVector3());
+			bat->Transform = bat->Pose.Orientation.ToRotationMatrix() * translation;
+			bat->PrevTransform = bat->Transform;
+		}
 	}
 
 	for (int i = 0; i < s->rats()->size(); i++)
@@ -2707,21 +2795,6 @@ static void ParseLevel(const Save::SaveGame* s, bool hubMode)
 	ActiveItems.clear();
 	FreeItemSlots.clear();
 
-	// Restore room item lists by array position: lists are bound to room slots, not room
-	// contents (see FlipRooms), and flipmaps were already reapplied above.
-	for (int i = 0; i < s->rooms()->size(); i++)
-	{
-		auto& room = g_Level.Rooms[i];
-		room.itemNumbers.clear();
-
-		const auto* savedItemNumbers = s->rooms()->Get(i)->item_numbers();
-		if (savedItemNumbers != nullptr)
-		{
-			for (int j = 0; j < savedItemNumbers->size(); j++)
-				room.itemNumbers.push_back(savedItemNumbers->Get(j));
-		}
-	}
-
 	for (int i = 0; i < s->active_items()->size(); i++)
 		ActiveItems.push_back(s->active_items()->Get(i));
 
@@ -2732,22 +2805,22 @@ static void ParseLevel(const Save::SaveGame* s, bool hubMode)
 	{
 		const Save::Item* savedItem = s->items()->Get(i);
 
-		bool isDynamicItem = (i >= g_Level.NumItems);
-
 		auto* item = &g_Level.Items[i];
 		item->ObjectNumber = GAME_OBJECT_ID(savedItem->object_id());
+
+		// Clear item name in the name map for cases when the item was destroyed at runtime.
+		if (!item->Name.empty())
+			g_GameScriptEntities->RemoveName(item->Name);
+
+		// Clear callbacks in case some of the callbacks were removed in the runtime before saving the game.
+		item->Callbacks.fill({});
 
 		if (item->ObjectNumber == GAME_OBJECT_ID::ID_NO_OBJECT)
 			continue;
 
-		const auto* object = &Objects[item->ObjectNumber];
-		
 		item->Name = savedItem->lua_name()->str();
 		if (!item->Name.empty())
 			g_GameScriptEntities->AddName(item->Name, (short)i);
-
-		// Clear callbacks in case some of the callbacks were removed in the runtime before saving the game.
-		item->Callbacks.fill({});
 
 		auto itemCallbacks = savedItem->lua_callbacks();
 		if (itemCallbacks)
@@ -2773,6 +2846,7 @@ static void ParseLevel(const Save::SaveGame* s, bool hubMode)
 			item->RoomNumber = savedItem->room_number();
 			item->Floor = savedItem->floor();
 			item->BoxNumber = savedItem->box_number();
+			item->Parenting = {};
 			continue;
 		}
 
@@ -2782,6 +2856,7 @@ static void ParseLevel(const Save::SaveGame* s, bool hubMode)
 			item->RoomNumber = savedItem->room_number();
 			item->Floor = savedItem->floor();
 			item->BoxNumber = savedItem->box_number();
+			item->Parenting = {};
 			continue;
 		}
 
@@ -2798,6 +2873,12 @@ static void ParseLevel(const Save::SaveGame* s, bool hubMode)
 		item->RoomNumber = savedItem->room_number();
 		item->Floor = savedItem->floor();
 		item->BoxNumber = savedItem->box_number();
+
+		// Doors created at runtime are absent from the level file, so nothing reapplies their
+		// sector data on load. Reinitialize them here, before saved state is restored on top.
+		bool isDynamicItem = (i >= g_Level.NumItems);
+		if (isDynamicItem && IsFunction(Objects[item->ObjectNumber].Initialize, InitializeDoor))
+			InitializeDoor(i);
 
 		// Animations
 		item->Animation.AnimObjectID = GAME_OBJECT_ID(savedItem->anim_object_id());
@@ -2847,6 +2928,9 @@ static void ParseLevel(const Save::SaveGame* s, bool hubMode)
 		// Carried item
 		item->CarriedItem = savedItem->carried_item();
 
+		// Parenting
+		item->Parenting.ParentObject = savedItem->parent_object();
+
 		item->Active = savedItem->active();
 		item->HitStatus = savedItem->hit_stauts();
 		item->Status = (ItemStatus)savedItem->status();
@@ -2860,6 +2944,20 @@ static void ParseLevel(const Save::SaveGame* s, bool hubMode)
 		item->Effect.SecondaryEffectColor = ToVector3(savedItem->effect_secondary_colour());
 		item->Effect.LightColor = ToVector3(savedItem->effect_light_colour());
 		item->Effect.Count = savedItem->effect_count();
+
+		// Offset blend
+		if (auto offsetBlend = savedItem->offset_blend())
+		{
+			item->OffsetBlend.Mode = (OffsetBlendMode)offsetBlend->mode();
+			item->OffsetBlend.IsActive = offsetBlend->is_active();
+			item->OffsetBlend.TimeActive = offsetBlend->time_active();
+			item->OffsetBlend.TimeDelay = offsetBlend->time_delay();
+			item->OffsetBlend.PosOffset = ToVector3(&offsetBlend->pos_offset());
+			item->OffsetBlend.OrientOffset = ToEulerAngles(&offsetBlend->orient_offset());
+			item->OffsetBlend.Alpha = offsetBlend->alpha();
+			item->OffsetBlend.Vel = offsetBlend->vel();
+			item->OffsetBlend.TurnRate = (short)offsetBlend->turn_rate();
+		}
 
 		if (item->ObjectNumber >= ID_SMASH_OBJECT1 && item->ObjectNumber <= ID_SMASH_OBJECT8 &&
 			(item->Flags & ONESHOT))
@@ -2882,7 +2980,7 @@ static void ParseLevel(const Save::SaveGame* s, bool hubMode)
 		}
 
 		// Creature data for intelligent items.
-		if (item->ObjectNumber != ID_LARA && item->Status == ITEM_ACTIVE && object->intelligent)
+		if (item->ObjectNumber != ID_LARA && item->Status == ITEM_ACTIVE && Objects[item->ObjectNumber].intelligent)
 		{
 			EnableEntityAI(i, true, false);
 
@@ -3064,6 +3162,50 @@ static void ParseLevel(const Save::SaveGame* s, bool hubMode)
 			item->Data = savedData->scalar();
 		}
 	}
+		
+	// Sync parent poses now that all items have been restored.
+	for (int i = 0; i < (int)g_Level.Items.size(); i++)
+	{
+		auto& item = g_Level.Items[i];
+
+		if (auto* parent = item.Parenting.GetParent())
+			item.Parenting.PrevPose = parent->Pose;
+
+		// Ladder stack data is derived from item poses, so rebuild it now that all poses are restored.
+		if (item.ObjectNumber == ID_LADDER_ONE_SIDED ||
+			item.ObjectNumber == ID_LADDER_DOUBLE_SIDED)
+		{
+			item.Data = LadderObject((short)i);
+		}
+	}
+
+	// Sync parent poses now that all items have been restored.
+	for (int i = 0; i < (int)g_Level.Items.size(); i++)
+	{
+		auto& item = g_Level.Items[i];
+
+		if (auto* parent = item.Parenting.GetParent())
+			item.Parenting.PrevPose = parent->Pose;
+	}
+
+	TEN::Parenting::MarkDirty();
+
+	// Restore room item lists by array position: lists are bound to room slots, not room
+	// contents (see FlipRooms), and flipmaps were already reapplied above. Must be done after
+	// items are parsed, as initializing a dynamic item may move it between room lists.
+
+	for (int i = 0; i < s->rooms()->size(); i++)
+	{
+		auto& room = g_Level.Rooms[i];
+		room.itemNumbers.clear();
+
+		const auto* savedItemNumbers = s->rooms()->Get(i)->item_numbers();
+		if (savedItemNumbers != nullptr)
+		{
+			for (int j = 0; j < savedItemNumbers->size(); j++)
+				room.itemNumbers.push_back(savedItemNumbers->Get(j));
+		}
+	}
 }
 
 void SaveGame::Parse(const std::vector<unsigned char>& buffer, bool hubMode)
@@ -3145,7 +3287,6 @@ bool SaveGame::LoadHeader(int slot, SaveGameHeader* header)
 		header->Hours = s->header()->hours();
 		header->Minutes = s->header()->minutes();
 		header->Seconds = s->header()->seconds();
-		header->Level = s->header()->level();
 		header->Timer = s->header()->timer();
 		header->Count = s->header()->count();
 

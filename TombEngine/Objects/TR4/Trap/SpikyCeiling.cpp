@@ -10,26 +10,20 @@
 #include "Game/effects/effects.h"
 #include "Game/items.h"
 #include "Game/Lara/lara.h"
+#include "Scripting/Internal/TEN/Properties/PropertyHandler.h"
+#include "Scripting/Internal/TEN/Properties/PropertyNames.h"
 #include "Sound/sound.h"
 #include "Specific/level.h"
 
 using namespace TEN::Animation;
 using namespace TEN::Collision::Point;
 using namespace TEN::Collision::Sphere;
+using namespace TEN::Scripting::Properties;
 
 namespace TEN::Entities::Traps
 {
-	// NOTES:
-	// ItemFlags[0] = Vertical velocity. Positive value moves down, negative value moves up.
-
 	constexpr auto SPIKY_CEILING_HARM_DAMAGE = 15;
 	constexpr auto SPIKY_CEILING_DEFAULT_SPEED = 5;
-
-	void InitializeSpikyCeiling(short itemNumber)
-	{
-		auto& item = g_Level.Items[itemNumber];
-		item.ItemFlags[0] = item.TriggerFlags ? item.TriggerFlags : SPIKY_CEILING_DEFAULT_SPEED;
-	}
 
 	void ControlSpikyCeiling(short itemNumber)
 	{
@@ -38,35 +32,25 @@ namespace TEN::Entities::Traps
 		if (!TriggerActive(&item) || item.Status == ITEM_DEACTIVATED)
 			return;
 
-		// Determine height bounds.
-		auto bounds = GameBoundingBox(&item);
-		int upperFloorBound = bounds.Y2;
-		int lowerCeilBound = bounds.Y1;
-
-		// Get point collision.
-		auto pointColl = GetPointCollision(item);
-		int relFloorHeight = pointColl.GetFloorHeight() - item.Pose.Position.y;
-		int relCeilHeight = pointColl.GetCeilingHeight() - item.Pose.Position.y;
-
-		int verticalVel = item.ItemFlags[0];
-
-		// Stop moving.
-		if ((verticalVel > 0 && relFloorHeight <= upperFloorBound) ||
-			(verticalVel < 0 && relCeilHeight >= lowerCeilBound))
+		// Stop moving on collision with floor or ceiling.
+		bool shatterStatics = PropertyHandler::Get(item, PropName_ShatterStatics, true);
+		bool killEnemies = PropertyHandler::Get(item, PropName_KillEnemies, true);
+		if (TestMovingTrapCollision(item, shatterStatics, killEnemies))
 		{
 			item.Status = ITEM_DEACTIVATED;
 			StopSoundEffect(SFX_TR4_ROLLING_BALL);
+			return;
 		}
-		// Move.
-		else
-		{
-			item.Pose.Position.y += verticalVel;
 
-			if (pointColl.GetRoomNumber() != item.RoomNumber)
-				ItemNewRoom(itemNumber, pointColl.GetRoomNumber());
+		// Move. Positive value moves down, negative value moves up.
+		int defaultVelocity = item.TriggerFlags ? item.TriggerFlags : SPIKY_CEILING_DEFAULT_SPEED;
+		item.Pose.Position.y += PropertyHandler::Get(item, PropName_VerticalVelocity, defaultVelocity, item.TriggerFlags != 0);
 
-			SoundEffect(SFX_TR4_ROLLING_BALL, &item.Pose);
-		}
+		auto pointColl = GetPointCollision(item);
+		if (pointColl.GetRoomNumber() != item.RoomNumber)
+			ItemNewRoom(itemNumber, pointColl.GetRoomNumber());
+
+		SoundEffect(SFX_TR4_ROLLING_BALL, &item.Pose);
 	}
 
 	void CollideSpikyCeiling(short itemNumber, ItemInfo* playerItem, CollisionInfo* coll)
@@ -92,7 +76,7 @@ namespace TEN::Entities::Traps
 		// Damage entity.
 		if (TestBoundsCollide(&item, playerItem, coll->Setup.Radius))
 		{
-			DoDamage(playerItem, SPIKY_CEILING_HARM_DAMAGE);
+			DoDamage(playerItem, PropertyHandler::Get(item, PropName_Damage, SPIKY_CEILING_HARM_DAMAGE));
 			DoLotsOfBlood(playerItem->Pose.Position.x, playerItem->Pose.Position.y - CLICK(3), playerItem->Pose.Position.z, 4, playerItem->Pose.Orientation.y, playerItem->RoomNumber, 3);
 			playerItem->TouchBits.ClearAll();
 

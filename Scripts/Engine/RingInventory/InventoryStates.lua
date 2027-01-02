@@ -13,6 +13,7 @@ local Interpolate = require("Engine.RingInventory.Interpolate")
 local ItemSpin = require("Engine.RingInventory.ItemSpin")
 local PickupData = require("Engine.RingInventory.PickupData")
 local Ring = require("Engine.RingInventory.Ring")
+local RingLight = require("Engine.RingInventory.RingLight")
 local Settings = require("Engine.RingInventory.Settings")
 local Statistics = require("Engine.RingInventory.Statistics")
 local Save = require("Engine.RingInventory.Save")
@@ -211,7 +212,7 @@ local UpdateActionLabel = function(itemSelected, override, transitionType)
         string = Flow.GetString("actions_select")
     end
 
-    local actionString = Input.GetActionBinding(ActionID.SELECT)..": "..string
+    local actionString = Flow.GetString("actions_action")..": "..string
 
     Text.SetText("CONTROLS_SELECT", actionString, true, transitionType)
 end
@@ -243,12 +244,6 @@ local BeginSaveSetup = function(selectedRing, selectedItem, instantOpen)
     inventoryMode = InventoryStates.MODE.SAVE_MENU
 end
 
-local UpdateInventoryTextsForSelectedItem = function(selectedItem, itemTransitionType, controlsTransitionType)
-    Text.SetItemLabel(selectedItem, itemTransitionType)
-    UpdateActionLabel(selectedItem, nil, controlsTransitionType or itemTransitionType)
-    ShowSelectedAmmoName(selectedItem)
-end
-
 local UpdateBackLabel = function(label)
     local backstring
 
@@ -258,8 +253,15 @@ local UpdateBackLabel = function(label)
         backstring = "close"
     end
 
-    local string = Input.GetActionBinding(ActionID.DESELECT)..": "..Flow.GetString(backstring)
+    local string = Flow.GetString("actions_inventory")..": "..Flow.GetString(backstring)
     Text.SetText("CONTROLS_BACK", string, true)
+end
+
+local UpdateInventoryTextsForSelectedItem = function(selectedItem, itemTransitionType, controlsTransitionType)
+    Text.SetItemLabel(selectedItem, itemTransitionType)
+    UpdateActionLabel(selectedItem, nil, controlsTransitionType or itemTransitionType)
+    UpdateBackLabel()
+    ShowSelectedAmmoName(selectedItem)
 end
 
 InventoryStates.StartRingNavigation = function(ring, direction)
@@ -353,6 +355,7 @@ local ResetInventorySession = function()
     TEN.Inventory.SetFocusedItem(Constants.NO_VALUE)
     Interpolate.ClearAll()
     ItemSpin.Reset()
+    RingLight.Reset()
     Menu.DeleteAll()
     InventoryStates.SetMode(InventoryStates.MODE.INVENTORY_OPENING)
     InventoryData.SwitchToRingType(Ring.TYPE.MAIN)
@@ -362,6 +365,7 @@ local ResetInventorySession = function()
     InventoryData.SetChosenItem()
     InventoryStates.SetInventoryClosed(true)
     InventoryData.ClearAll()
+    LevelFuncs.Engine.RingInventory.RestoreSnapshot()
     Flow.SetFreezeMode(Flow.FreezeMode.NONE)
 end
 

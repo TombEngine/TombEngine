@@ -73,6 +73,7 @@ namespace TEN::Physics
 		// Getters
 
 		std::optional<CollisionMeshRayCollisionData> GetCollision(const Ray& ray, float dist) const;
+		std::vector<CollisionTriangleData>           GetCollision(const BoundingOrientedBox& obb, bool onlyFirstTriangle = false) const;
 
 		// Setters
 

@@ -351,12 +351,14 @@ namespace TEN::Animation
 				item.Pose.Orientation += rootMotion.Rotation;
 			}
 
+			item.HandleOffsetBlend();
 			g_Renderer.UpdateLaraAnimations(true);
 		}
 		else
 		{
 			item.Pose.Translate(item.Pose.Orientation.y, item.Animation.Velocity.z, vertVelocity, item.Animation.Velocity.x);
 			item.Pose.Orientation += rootMotion.Rotation;
+			item.HandleOffsetBlend();
 			g_Renderer.UpdateItemAnimations(item.Index, true);
 		}
 
@@ -570,9 +572,9 @@ namespace TEN::Animation
 		return offset;
 	}
 
-	Quaternion GetBoneOrientation(const ItemInfo& item, int boneID)
+	Quaternion GetBoneOrientation(const ItemInfo& item, int boneID, bool worldSpace)
 	{
-		return g_Renderer.GetMoveableBoneOrientation(item.Index, boneID);
+		return g_Renderer.GetMoveableBoneOrientation(item.Index, boneID, worldSpace);
 	}
 
 	void SetAnimationFromSlot(ItemInfo& item, GAME_OBJECT_ID animObjectID, int animNumber, int frameNumber, int blendFrameCount, const BezierCurve2& blendCurve)

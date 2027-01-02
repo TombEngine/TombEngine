@@ -206,6 +206,61 @@ namespace TEN::Physics
 		return meshColl;
 	}
 
+	std::vector<CollisionTriangleData> CollisionMesh::GetCollision(const BoundingOrientedBox& obb, bool onlyFirstTriangle) const
+	{
+		// Get matrices.
+		auto rotMatrix = GetRotationMatrix();
+		auto transformMatrix = rotMatrix * GetTranslationMatrix();
+		auto invTransformMatrix = transformMatrix.Invert();
+
+		// Calculate local-space AABB of the OBB for bounding triangle search.
+		auto obbCorners = std::array<Vector3, BoundingOrientedBox::CORNER_COUNT>{};
+		obb.GetCorners(obbCorners.data());
+
+		auto localMin = Vector3(FLT_MAX);
+		auto localMax = Vector3(-FLT_MAX);
+		for (const auto& obbCorner : obbCorners)
+		{
+			auto localCorner = Vector3::Transform(obbCorner, invTransformMatrix);
+			localMin = Vector3::Min(localMin, localCorner);
+			localMax = Vector3::Max(localMax, localCorner);
+		}
+
+		auto localAabb = BoundingBox((localMin + localMax) / 2.0f, (localMax - localMin) / 2.0f);
+
+		// Get bounded triangle IDs.
+		auto triIds = _triangleTree.GetBoundedObjectIds(localAabb);
+		if (triIds.empty())
+			return {};
+
+		// Collect colliding triangles.
+		auto collTriangles = std::vector<CollisionTriangleData>{};
+		collTriangles.reserve(triIds.size());
+
+		for (int triId : triIds)
+		{
+			const auto& tri = _triangles[triId];
+
+			auto vertex0 = Vector3::Transform(tri.GetVertex0(_vertices), transformMatrix);
+			auto vertex1 = Vector3::Transform(tri.GetVertex1(_vertices), transformMatrix);
+			auto vertex2 = Vector3::Transform(tri.GetVertex2(_vertices), transformMatrix);
+
+			// Test triangle against OBB.
+			if (!obb.Intersects(vertex0, vertex1, vertex2))
+				continue;
+
+			auto collTri = CollisionTriangleData{};
+			collTri.Vertices = { vertex0, vertex1, vertex2 };
+			collTri.Normal = Vector3::Transform(tri.GetNormal(_vertices), rotMatrix);
+			collTriangles.push_back(std::move(collTri));
+
+			if (onlyFirstTriangle)
+				break;
+		}
+
+		return collTriangles;
+	}
+
 	void CollisionMesh::SetPosition(const Vector3& pos)
 	{
 		_position = pos;

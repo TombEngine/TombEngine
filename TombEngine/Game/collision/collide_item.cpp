@@ -19,6 +19,7 @@
 #include "Game/room.h"
 #include "Game/Setup.h"
 #include "Math/Math.h"
+#include "Physics/Physics.h"
 #include "Scripting/Include/ScriptInterfaceGame.h"
 #include "Sound/sound.h"
 
@@ -28,6 +29,7 @@ using namespace TEN::Collision::Point;
 using namespace TEN::Collision::Sphere;
 using namespace TEN::Effects::Splash;
 using namespace TEN::Math;
+using namespace TEN::Physics;
 
 constexpr auto ANIMATED_ALIGNMENT_FRAME_COUNT_THRESHOLD = 6;
 constexpr auto COLLIDABLE_BOUNDS_THRESHOLD = 4;
@@ -187,6 +189,10 @@ CollidedObjectData GetCollidedObjects(ItemInfo& collidingItem, bool onlyVisible,
 				if (!(staticObj.Flags & StaticMeshFlags::SM_VISIBLE))
 					continue;
 
+				// Discard non-collidable statics.
+				if (!(staticObj.Flags & StaticMeshFlags::SM_COLLISION))
+					continue;
+
 				// Test rough distance to discard statics beyond collision check threshold.
 				float dist = Vector3i::Distance(staticObj.Pose.Position, collidingItem.Pose.Position);
 				if (dist > COLLISION_CHECK_DISTANCE)
@@ -310,6 +316,83 @@ void TestForObjectOnLedge(ItemInfo* item, CollisionInfo* coll)
 	}
 }
 
+bool TestMovingTrapCollision(ItemInfo& item, bool shatterStatics, bool killEnemies)
+{
+	auto obb = item.GetObb();
+	obb.Extents = Vector3(obb.Extents) - Vector3(CLICK(0.25f));
+
+	// Test current room and neighboring rooms.
+	for (int neighborRoomNumber : g_Level.Rooms[item.RoomNumber].NeighborRoomNumbers)
+	{
+		auto& neighborRoom = g_Level.Rooms[neighborRoomNumber];
+		if (!neighborRoom.Active() || !neighborRoom.Aabb.Intersects(obb))
+			continue;
+
+		if (!neighborRoom.CollisionMesh.GetCollision(obb, true).empty())
+			return true;
+	}
+
+	auto collidedObjects = GetCollidedObjects(item, true, true, 0.0f, ObjectCollectionMode::All);
+
+	for (auto* staticObject : collidedObjects.Statics)
+	{
+		// Non-shatterable static collided.
+		if (!shatterStatics || Statics[staticObject->Slot].shatterType == ShatterType::None)
+			return true;
+
+		// Shatterable static collided.
+		staticObject->HitPoints = 0;
+		SoundEffect(GetShatterSound(staticObject->Slot), &staticObject->Pose);
+		ShatterObject(nullptr, staticObject, -128, staticObject->RoomNumber, 0);
+		TestTriggers(staticObject->Pose.Position.x, staticObject->Pose.Position.y, staticObject->Pose.Position.z, staticObject->RoomNumber, true);
+		continue;
+	}
+
+	for (auto* collidingItem : collidedObjects.Items)
+	{
+		// Ignore bridges (handled as part of room collision).
+		if (collidingItem->IsBridge())
+			continue;
+
+		// Check status.
+		if (collidingItem->Status == ITEM_DEACTIVATED)
+			continue;
+
+		// Pickups are also not processed.
+		const auto& object = Objects[collidingItem->ObjectNumber];
+		if (object.isPickup)
+			continue;
+
+		// If colliding object is not an enemy, return true immediately.
+		if (!object.intelligent)
+			return true;
+
+		// Don't try killing already dead or non-targetable enemies.
+		if (!killEnemies || collidingItem->HitPoints <= 0 || collidingItem->HitPoints == NOT_TARGETABLE)
+			continue;
+
+		switch (object.damageType)
+		{
+		case DamageMode::Any:
+			// Normal enemies are killed by the vehicle.
+			DoDamage(collidingItem, INT_MAX);
+			DoLotsOfBlood(collidingItem->Pose.Position.x, collidingItem->Pose.Position.y, collidingItem->Pose.Position.z,
+				4, collidingItem->Pose.Orientation.y, collidingItem->RoomNumber, 16);
+			break;
+
+		case DamageMode::Explosion:
+			// Enemies which can be only exploded shatter to pieces.
+			SoundEffect(SFX_TR4_LARA_THUD, &collidingItem->Pose);
+			CreatureDie(collidingItem->Index, true, BODY_DO_EXPLOSION | BODY_NO_FLAME | BODY_NO_SHATTER_EFFECT);
+			break;
+		}
+
+		continue;
+	}
+
+	return false;
+}
+
 bool TestLaraPosition(const ObjectCollisionBounds& bounds, ItemInfo* item, ItemInfo* laraItem)
 {
 	constexpr auto DEBUG_BOX_COLOR = Color(1.0f, 0.0f, 0.0f);
@@ -393,7 +476,7 @@ bool MoveLaraPosition(const Vector3i& offset, ItemInfo* item, ItemInfo* laraItem
 
 	auto rotMatrix = item->Pose.Orientation.ToRotationMatrix();
 	auto pos = Vector3::Transform(offset.ToVector3(), rotMatrix);
-	auto target = Pose(item->Pose.Position + Vector3i(pos), item->Pose.Orientation);
+	auto target = Pose(item->Pose.Position + Vector3i(pos.x, offset.y, pos.z), item->Pose.Orientation);
 
 	if (!Objects[item->ObjectNumber].isPickup || lara->Control.WaterStatus == WaterStatus::Underwater)
 	{
@@ -1289,9 +1372,6 @@ void DoProjectileDynamics(short itemNumber, int x, int y, int z, int xv, int yv,
 	auto prevPointColl = GetPointCollision(Vector3i(x, y, z), item->RoomNumber);
 	auto pointColl = GetPointCollision(*item);
 
-	// TODO: Use floor normal directly.
-	auto floorTilt = GetSurfaceTilt(pointColl.GetFloorNormal(), true);
-
 	auto bounds = GameBoundingBox(item);
 	int radius = bounds.GetHeight();
 
@@ -1299,38 +1379,28 @@ void DoProjectileDynamics(short itemNumber, int x, int y, int z, int xv, int yv,
 
 	if (item->Pose.Position.y >= pointColl.GetFloorHeight())
 	{
-		int bs = 0;
+		auto floorNormal = pointColl.GetFloorNormal();
+		short slopeHeading = Geometry::GetSurfaceAspectAngle(floorNormal);
+
+		// Check if a heading points into the slope described by the floor normal.
+		auto isHeadingIntoSlope = [&floorNormal](short headingAngle)
+		{
+			// Horizontal projection of a floor normal points downhill, so a negative dot product means going uphill.
+			auto headingDir = Vector3(phd_sin(headingAngle), 0.0f, phd_cos(headingAngle));
+			auto downhillDir = Vector3(floorNormal.x, 0.0f, floorNormal.z);
+
+			return (headingDir.Dot(downhillDir) < 0.0f);
+		};
+
+		// Check if item is heading into a steep slope, in which case it is handled as a slope, not a wall.
+		bool isUphill = false;
 
 		if (pointColl.IsSteepFloor() && prevPointColl.GetFloorHeight() < pointColl.GetFloorHeight())
-		{
-			int yAngle = (int)((unsigned short)item->Pose.Orientation.y);
-
-			if (floorTilt.x < 0)
-			{
-				if (yAngle >= ANGLE(180.0f))
-					bs = 1;
-			}
-			else if (floorTilt.x > 0)
-			{
-				if (yAngle <= ANGLE(180.0f))
-					bs = 1;
-			}
-
-			if (floorTilt.y < 0)
-			{
-				if (yAngle >= ANGLE(90.0f) && yAngle <= ANGLE(270.0f))
-					bs = 1;
-			}
-			else if (floorTilt.y > 0)
-			{
-				if (yAngle <= ANGLE(90.0f) || yAngle >= ANGLE(270.0f))
-					bs = 1;
-			}
-		}
+			isUphill = isHeadingIntoSlope(item->Pose.Orientation.y);
 
 		// If last position of item was also below this floor height, we've hit a wall, else we've hit a floor.
 
-		if (y > (pointColl.GetFloorHeight() + 32) && bs == 0 &&
+		if (y > (pointColl.GetFloorHeight() + 32) && !isUphill &&
 			(((x / BLOCK(1)) != (item->Pose.Position.x / BLOCK(1))) ||
 				((z / BLOCK(1)) != (item->Pose.Position.z / BLOCK(1)))))
 		{
@@ -1372,282 +1442,41 @@ void DoProjectileDynamics(short itemNumber, int x, int y, int z, int xv, int yv,
 		// Hit a steep slope?
 		else if (pointColl.IsSteepFloor())
 		{
-			// Need to know which direction the slope is.
+			constexpr auto SLOPE_SPEED_THRESHOLD = 32.0f;
+			constexpr auto SLOPE_ACCELERATION	 = 8.0f;
+			constexpr auto SLOPE_NUDGE_ANGLE	 = ANGLE(22.5f);
 
+			// Slow down on the slope.
 			item->Animation.Velocity.z -= (item->Animation.Velocity.z / 4);
 
-			// Hit angle = ANGLE(90.0f)
-			if (floorTilt.x < 0 && ((abs(floorTilt.x)) - (abs(floorTilt.y)) >= 2))
+			if (isHeadingIntoSlope(item->Pose.Orientation.y))
 			{
-				if (((unsigned short)item->Pose.Orientation.y) > ANGLE(180.0f))
-				{
-					item->Pose.Orientation.y = ANGLE(90.0f) + (ANGLE(270.0f) - (unsigned short)item->Pose.Orientation.y - 1);
-					if (item->Animation.Velocity.y > 0)
-						item->Animation.Velocity.y = -item->Animation.Velocity.y / 2;
-				}
-				else
-				{
-					if (item->Animation.Velocity.z < 32)
-					{
-						item->Animation.Velocity.z -= floorTilt.x * 2;
-						if ((unsigned short)item->Pose.Orientation.y > ANGLE(90.0f) && (unsigned short)item->Pose.Orientation.y < ANGLE(270.0f))
-						{
-							item->Pose.Orientation.y -= ANGLE(22.5f);
-							if ((unsigned short)item->Pose.Orientation.y < ANGLE(90.0f))
-								item->Pose.Orientation.y = ANGLE(90.0f);
-						}
-						else if ((unsigned short)item->Pose.Orientation.y < ANGLE(90.0f))
-						{
-							item->Pose.Orientation.y += ANGLE(22.5f);
-							if ((unsigned short)item->Pose.Orientation.y > ANGLE(90.0f))
-								item->Pose.Orientation.y = ANGLE(90.0f);
-						}
-					}
+				// Going uphill; reflect heading about the slope's downhill axis.
+				item->Pose.Orientation.y = (short)((slopeHeading * 2) + ANGLE(180.0f) - item->Pose.Orientation.y);
 
-					if (item->Animation.Velocity.y > 0)
-						item->Animation.Velocity.y = -item->Animation.Velocity.y / 2;
-					else
-						item->Animation.Velocity.y = 0;
-				}
+				if (item->Animation.Velocity.y > 0)
+					item->Animation.Velocity.y = -item->Animation.Velocity.y / 2;
 			}
-			// Hit angle = ANGLE(270.0f)
-			else if (floorTilt.x > 0 && ((abs(floorTilt.x)) - (abs(floorTilt.y)) >= 2))
+			else
 			{
-				if (((unsigned short)item->Pose.Orientation.y) < ANGLE(180.0f))
+				// Going downhill; align item with the slope aspect and accelerate it along the slope.
+				if (item->Animation.Velocity.z < SLOPE_SPEED_THRESHOLD)
 				{
-					item->Pose.Orientation.y = ANGLE(270.0f) + (ANGLE(90.0f) - (unsigned short)item->Pose.Orientation.y - 1);
-					if (item->Animation.Velocity.y > 0)
-						item->Animation.Velocity.y = -item->Animation.Velocity.y / 2;
-				}
-				else
-				{
-					if (item->Animation.Velocity.z < 32)
-					{
-						item->Animation.Velocity.z += floorTilt.x * 2;
-						if ((unsigned short)item->Pose.Orientation.y > ANGLE(270.0f) || (unsigned short)item->Pose.Orientation.y < ANGLE(90.0f))
-						{
-							item->Pose.Orientation.y -= ANGLE(22.5f);
-							if ((unsigned short)item->Pose.Orientation.y < ANGLE(270.0f))
-								item->Pose.Orientation.y = ANGLE(270.0f);
-						}
-						else if ((unsigned short)item->Pose.Orientation.y < ANGLE(270.0f))
-						{
-							item->Pose.Orientation.y += ANGLE(22.5f);
-							if ((unsigned short)item->Pose.Orientation.y > ANGLE(270.0f))
-								item->Pose.Orientation.y = ANGLE(270.0f);
-						}
-					}
+					item->Animation.Velocity.z += SLOPE_ACCELERATION * Vector2(floorNormal.x, floorNormal.z).Length();
 
-					if (item->Animation.Velocity.y > 0)
-						item->Animation.Velocity.y = -item->Animation.Velocity.y / 2;
+					// Step heading toward the slope aspect, without overshooting it.
+					auto headingDelta = Geometry::GetShortestAngle(item->Pose.Orientation.y, slopeHeading);
+
+					if (abs(headingDelta) <= SLOPE_NUDGE_ANGLE)
+						item->Pose.Orientation.y = slopeHeading;
 					else
-						item->Animation.Velocity.y = 0;
+						item->Pose.Orientation.y += (short)((headingDelta > 0) ? SLOPE_NUDGE_ANGLE : -SLOPE_NUDGE_ANGLE);
 				}
-			}
-			// Hit angle = 0
-			else if (floorTilt.y < 0 && ((abs(floorTilt.y)) - (abs(floorTilt.x)) >= 2))
-			{
-				if (((unsigned short)item->Pose.Orientation.y) > ANGLE(90.0f) && ((unsigned short)item->Pose.Orientation.y) < ANGLE(270.0f))
-				{
-					item->Pose.Orientation.y = ANGLE(180.0f) - item->Pose.Orientation.y - 1;
-					if (item->Animation.Velocity.y > 0)
-						item->Animation.Velocity.y = -item->Animation.Velocity.y / 2;
-				}
+
+				if (item->Animation.Velocity.y > 0)
+					item->Animation.Velocity.y = -item->Animation.Velocity.y / 2;
 				else
-				{
-					if (item->Animation.Velocity.z < 32)
-					{
-						item->Animation.Velocity.z -= floorTilt.y * 2;
-
-						if ((unsigned short)item->Pose.Orientation.y < ANGLE(180.0f))
-						{
-							item->Pose.Orientation.y -= ANGLE(22.5f);
-							if ((unsigned short)item->Pose.Orientation.y > ANGLE(337.5))
-								item->Pose.Orientation.y = 0;
-						}
-						else if ((unsigned short)item->Pose.Orientation.y >= ANGLE(180.0f))
-						{
-							item->Pose.Orientation.y += ANGLE(22.5f);
-							if ((unsigned short)item->Pose.Orientation.y < ANGLE(22.5f))
-								item->Pose.Orientation.y = 0;
-						}
-					}
-
-					if (item->Animation.Velocity.y > 0)
-						item->Animation.Velocity.y = -item->Animation.Velocity.y / 2;
-					else
-						item->Animation.Velocity.y = 0;
-				}
-			}
-			// Hit angle = ANGLE(180.0f)
-			else if (floorTilt.y > 0 && ((abs(floorTilt.y)) - (abs(floorTilt.x)) >= 2))
-			{
-				if (((unsigned short)item->Pose.Orientation.y) > ANGLE(270.0f) || ((unsigned short)item->Pose.Orientation.y) < ANGLE(90.0f))
-				{
-					item->Pose.Orientation.y = ANGLE(180.0f) - item->Pose.Orientation.y - 1;
-					if (item->Animation.Velocity.y > 0)
-						item->Animation.Velocity.y = -item->Animation.Velocity.y / 2;
-				}
-				else
-				{
-					if (item->Animation.Velocity.z < 32)
-					{
-						item->Animation.Velocity.z += floorTilt.y * 2;
-
-						if ((unsigned short)item->Pose.Orientation.y > ANGLE(180.0f))
-						{
-							item->Pose.Orientation.y -= ANGLE(22.5f);
-							if ((unsigned short)item->Pose.Orientation.y < ANGLE(180.0f))
-								item->Pose.Orientation.y = ANGLE(180.0f);
-						}
-						else if ((unsigned short)item->Pose.Orientation.y < ANGLE(180.0f))
-						{
-							item->Pose.Orientation.y += ANGLE(22.5f);
-							if ((unsigned short)item->Pose.Orientation.y > ANGLE(180.0f))
-								item->Pose.Orientation.y = ANGLE(180.0f);
-						}
-					}
-
-					if (item->Animation.Velocity.y > 0)
-						item->Animation.Velocity.y = -item->Animation.Velocity.y / 2;
-					else
-						item->Animation.Velocity.y = 0;
-				}
-			}
-			else if (floorTilt.x < 0 && floorTilt.y < 0)	// Hit angle = 0x2000
-			{
-				if (((unsigned short)item->Pose.Orientation.y) > ANGLE(135.0f) && ((unsigned short)item->Pose.Orientation.y) < ANGLE(315.0f))
-				{
-					item->Pose.Orientation.y = ANGLE(45.0f) + (ANGLE(225.0f) - (unsigned short)item->Pose.Orientation.y - 1);
-					if (item->Animation.Velocity.y > 0)
-						item->Animation.Velocity.y = -item->Animation.Velocity.y / 2;
-				}
-				else
-				{
-					if (item->Animation.Velocity.z < 32)
-					{
-						item->Animation.Velocity.z += -floorTilt.x + -floorTilt.y;
-						if ((unsigned short)item->Pose.Orientation.y > ANGLE(45.0f) && (unsigned short)item->Pose.Orientation.y < ANGLE(225.0f))
-						{
-							item->Pose.Orientation.y -= ANGLE(22.5f);
-							if ((unsigned short)item->Pose.Orientation.y < ANGLE(45.0f))
-								item->Pose.Orientation.y = ANGLE(45.0f);
-						}
-						else if ((unsigned short)item->Pose.Orientation.y != ANGLE(45.0f))
-						{
-							item->Pose.Orientation.y += ANGLE(22.5f);
-							if ((unsigned short)item->Pose.Orientation.y > ANGLE(45.0f))
-								item->Pose.Orientation.y = ANGLE(45.0f);
-						}
-					}
-
-					if (item->Animation.Velocity.y > 0)
-						item->Animation.Velocity.y = -item->Animation.Velocity.y / 2;
-					else
-						item->Animation.Velocity.y = 0;
-				}
-			}
-			// Hit angle = ANGLE(135.0f)
-			else if (floorTilt.x < 0 && floorTilt.y > 0)
-			{
-				if (((unsigned short)item->Pose.Orientation.y) > ANGLE(225.0f) || ((unsigned short)item->Pose.Orientation.y) < ANGLE(45.0f))
-				{
-					item->Pose.Orientation.y = ANGLE(135.0f) + (ANGLE(315.0f) - (unsigned short)item->Pose.Orientation.y - 1);
-					if (item->Animation.Velocity.y > 0)
-						item->Animation.Velocity.y = -item->Animation.Velocity.y / 2;
-				}
-				else
-				{
-					if (item->Animation.Velocity.z < 32)
-					{
-						item->Animation.Velocity.z += (-floorTilt.x) + floorTilt.y;
-						if ((unsigned short)item->Pose.Orientation.y < ANGLE(315.0f) && (unsigned short)item->Pose.Orientation.y > ANGLE(135.0f))
-						{
-							item->Pose.Orientation.y -= ANGLE(22.5f);
-							if ((unsigned short)item->Pose.Orientation.y < ANGLE(135.0f))
-								item->Pose.Orientation.y = ANGLE(135.0f);
-						}
-						else if ((unsigned short)item->Pose.Orientation.y != ANGLE(135.0f))
-						{
-							item->Pose.Orientation.y += ANGLE(22.5f);
-							if ((unsigned short)item->Pose.Orientation.y > ANGLE(135.0f))
-								item->Pose.Orientation.y = ANGLE(135.0f);
-						}
-					}
-
-					if (item->Animation.Velocity.y > 0)
-						item->Animation.Velocity.y = -item->Animation.Velocity.y / 2;
-					else
-						item->Animation.Velocity.y = 0;
-				}
-			}
-			// Hit angle = ANGLE(225.5f)
-			else if (floorTilt.x > 0 && floorTilt.y > 0)
-			{
-				if (((unsigned short)item->Pose.Orientation.y) > ANGLE(315.0f) || ((unsigned short)item->Pose.Orientation.y) < ANGLE(135.0f))
-				{
-					item->Pose.Orientation.y = ANGLE(225.5f) + (ANGLE(45.0f) - (unsigned short)item->Pose.Orientation.y - 1);
-					if (item->Animation.Velocity.y > 0)
-						item->Animation.Velocity.y = -item->Animation.Velocity.y / 2;
-				}
-				else
-				{
-					if (item->Animation.Velocity.z < 32)
-					{
-						item->Animation.Velocity.z += floorTilt.x + floorTilt.y;
-						if ((unsigned short)item->Pose.Orientation.y < ANGLE(45.0f) || (unsigned short)item->Pose.Orientation.y > ANGLE(225.5f))
-						{
-							item->Pose.Orientation.y -= ANGLE(22.5f);
-							if ((unsigned short)item->Pose.Orientation.y < ANGLE(225.5f))
-								item->Pose.Orientation.y = ANGLE(225.5f);
-						}
-						else if ((unsigned short)item->Pose.Orientation.y != ANGLE(225.5f))
-						{
-							item->Pose.Orientation.y += ANGLE(22.5f);
-							if ((unsigned short)item->Pose.Orientation.y > ANGLE(225.5f))
-								item->Pose.Orientation.y = ANGLE(225.5f);
-						}
-					}
-
-					if (item->Animation.Velocity.y > 0)
-						item->Animation.Velocity.y = -item->Animation.Velocity.y / 2;
-					else
-						item->Animation.Velocity.y = 0;
-				}
-			}
-			// Hit angle = ANGLE(315.0f)
-			else if (floorTilt.x > 0 && floorTilt.y < 0)
-			{
-				if (((unsigned short)item->Pose.Orientation.y) > ANGLE(45.0f) && ((unsigned short)item->Pose.Orientation.y) < ANGLE(225.5f))
-				{
-					item->Pose.Orientation.y = ANGLE(315.0f) + (ANGLE(135.0f)- (unsigned short)item->Pose.Orientation.y - 1);
-					if (item->Animation.Velocity.y > 0)
-						item->Animation.Velocity.y = -item->Animation.Velocity.y / 2;
-				}
-				else
-				{
-					if (item->Animation.Velocity.z < 32)
-					{
-						item->Animation.Velocity.z += floorTilt.x + (-floorTilt.y);
-						if ((unsigned short)item->Pose.Orientation.y < ANGLE(135.0f) || (unsigned short)item->Pose.Orientation.y > ANGLE(315.0f))
-						{
-							item->Pose.Orientation.y -= ANGLE(22.5f);
-							if ((unsigned short)item->Pose.Orientation.y < ANGLE(315.0f))
-								item->Pose.Orientation.y = ANGLE(315.0f);
-						}
-						else if ((unsigned short)item->Pose.Orientation.y != ANGLE(315.0f))
-						{
-							item->Pose.Orientation.y += ANGLE(22.5f);
-							if ((unsigned short)item->Pose.Orientation.y > ANGLE(315.0f))
-								item->Pose.Orientation.y = ANGLE(315.0f);
-						}
-					}
-
-					if (item->Animation.Velocity.y > 0)
-						item->Animation.Velocity.y = -(item->Animation.Velocity.y / 2);
-					else
-						item->Animation.Velocity.y = 0;
-				}
+					item->Animation.Velocity.y = 0;
 			}
 
 			// Move item back to its previous position.
@@ -1666,7 +1495,7 @@ void DoProjectileDynamics(short itemNumber, int x, int y, int z, int xv, int yv,
 						item->Animation.Velocity.y = -(item->Animation.Velocity.y - (item->Animation.Velocity.y / 2));
 					else
 					{
-						item->Animation.Velocity.y = -(item->Animation.Velocity.y / 2);
+						item->Animation.Velocity.y = -(item->Animation.Velocity.y / 4);
 						if (item->Animation.Velocity.y < -100)
 							item->Animation.Velocity.y = -100;
 					}
@@ -1701,10 +1530,6 @@ void DoProjectileDynamics(short itemNumber, int x, int y, int z, int xv, int yv,
 			pointColl = GetPointCollision(*item);
 
 			// Bounce off floor.
-
-			// Removed weird OnObject global check from here which didnt make sense because OnObject
-			// was always set to 0 by GetHeight() function which was called before the check.
-			// Possibly a mistake or unfinished feature by Core? -- Lwmte, 27.08.21
 
 			if (item->Pose.Position.y >= prevPointColl.GetFloorHeight())
 			{
@@ -1750,6 +1575,7 @@ void DoProjectileDynamics(short itemNumber, int x, int y, int z, int xv, int yv,
 
 			if (item->Pose.Position.y < pointColl.GetCeilingHeight())
 			{
+				// Hit a ceiling wall?
 				if (y < pointColl.GetCeilingHeight() &&
 					(((x / BLOCK(1)) != (item->Pose.Position.x / BLOCK(1))) ||
 						((z / BLOCK(1)) != (item->Pose.Position.z / BLOCK(1)))))
@@ -1777,12 +1603,35 @@ void DoProjectileDynamics(short itemNumber, int x, int y, int z, int xv, int yv,
 					item->Pose.Position.x = x;
 					item->Pose.Position.y = y;
 					item->Pose.Position.z = z;
+
+					if (item->Animation.Velocity.y < 0)
+						item->Animation.Velocity.y = -item->Animation.Velocity.y;
+				}
+				// Hit a sloped ceiling? Ricochet off its surface normal.
+				else if (item->Animation.Velocity.y < 0 && pointColl.IsSteepCeiling())
+				{
+					auto ceilingNormal = pointColl.GetCeilingNormal();
+
+					// Reflect velocity about the ceiling normal.
+					auto headingDir = Vector3(phd_sin(item->Pose.Orientation.y), 0.0f, phd_cos(item->Pose.Orientation.y));
+					auto velocity = (headingDir * item->Animation.Velocity.z) + Vector3(0.0f, item->Animation.Velocity.y, 0.0f);
+					auto reflection = velocity - (ceilingNormal * (velocity.Dot(ceilingNormal) * 2.0f));
+
+					item->Animation.Velocity.y = reflection.y;
+					item->Animation.Velocity.z = Vector2(reflection.x, reflection.z).Length();
+
+					if (item->Animation.Velocity.z > 0.0f)
+						item->Pose.Orientation.y = FROM_RAD(atan2(reflection.x, reflection.z));
+
+					item->Pose.Position.y = pointColl.GetCeilingHeight();
 				}
 				else
+				{
 					item->Pose.Position.y = pointColl.GetCeilingHeight();
 
-				if (item->Animation.Velocity.y < 0)
-					item->Animation.Velocity.y = -item->Animation.Velocity.y;
+					if (item->Animation.Velocity.y < 0)
+						item->Animation.Velocity.y = -item->Animation.Velocity.y;
+				}
 			}
 		}
 	}

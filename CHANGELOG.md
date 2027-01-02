@@ -3,7 +3,76 @@
 The dates are in European standard format where date is presented as **YYYY-MM-DD**.
 TombEngine releases are located in this repository (alongside with Tomb Editor): <https://github.com/TombEngine/TombEditorReleases>
 
-## [Version 2.0]
+## [Version 2.0.3]
+
+### New features
+
+* Added a parenting system for moveables that allows to parent a moveable to another.
+* Added LADDER_ONE_SIDED and LADDER_DOUBLE_SIDED objects.
+* Added parenting for LADDER, LADDER_DOUBLE_SIDED, HORIZONTAL_BAR and POLEROPE objects.
+
+### Bug fixes
+
+* Fixed AHMET burning corpse effect spawning unintended flame sprites on other moveables.
+* Fixed COG_SWITCH not working properly.
+* Fixed LASERHEAD not working properly at world coordinates above or below 32 sectors.
+* Fixed SPIKY_CEILING and TUNNEL_BORER objects detecting only room collision in origin sector.
+* Fixed SMASH_OBJECT breaking the wrong moveable when activated by a trigger.
+* Fixed several types of vehicles still being controlled after player's death.
+* Fixed buoyant pushables not rising after the room above them is flooded.
+* Fixed incorrect ledge detection when shimmying along climbable walls beneath slanted ceilings.
+* Fixed flyby camera roll persisting after the player dies or leaves the level during a flyby.
+* Fixed the camera colliding with objects marked as invisible.
+* Fixed crashes related to carried pickups when loading a savegame of the same level.
+* Fixed missing quantity of key, pickup and examine items in the linear inventory.
+* Fixed display sprites not taking point filter into account in freeze modes.
+* Fixed display sprites with OPAQUE and ALPHA_TEST blend modes not visible in freeze modes.
+
+### Lua API changes
+
+* Added `Sound.AudioTrack` class to manage multiple custom music tracks with dynamic volume control.
+* Added `Moveable:Attach`, `Moveable:Detach`, `Moveable:IsAttached` and `Moveable:GetParent` to manage parenting via scripting.
+* Added optional `type` argument and `Objects.InteractionType` enum to allow setting interaction type in `Lara:Interact`.
+* Added wireframe visual for photo mode light.
+* Fixed `Moveable:GetJointRotation` returning incorrect values.
+* Fixed `Collision.Ray` returning false intersections for objects with zero-sized bounding boxes.
+* Fixed `Objects.IsNameInUse` still reporting names of moveables destroyed before loading a savegame.
+* Fixed a bug caused by repeatedly opening the combine menu in the ring inventory module.
+* Fixed post-process, DOF and camera roll values not being saved in the ring inventory.
+* Renamed Objects.InteractionType to Objects.InteractionIcon for consistency.
+
+## [Version 2.0.2]
+
+### New features
+* Added Discord integration.
+* Added [BATS_EMITTER_TR3] (https://tombengine.com/asset/traps/bats-emitter-tr3/) object from TR3.
+* Added re-worked and expanded [WRECKING_BALL](https://tombengine.com/asset/traps/wrecking-ball/) object from TR5.
+* Added the [turn switch and obelisk puzzle from TR4](https://tombengine.com/docs/tr4-obelisk-puzzle-tomb-engine-setup-guide/).
+
+### Bug fixes
+
+* Fixed GUARD enemies not being alerted by player gunfire.
+* Fixed TURN_SWITCH interaction highlight icon position.
+* Fixed SPIKY_WALL default speed and collision with floor room geometry.
+* Fixed UPV water surface dismount.
+* Fixed missing splash when SPEEDBOAT, RUBBER_BOAT or KAYAK falls into water from a height.
+* Fixed missing water effects for KAYAK.
+* Fixed JEEP turning grip depending on the Action key instead of the Accelerate key.
+* Fixed static meshes in flipped rooms being lit with ambient light of the original room.
+* Fixed flyby camera roll persisting after the sequence ends.
+* Fixed dynamic lights disappearing during freeze mode.
+* Fixed named dynamic lights spawning at a random point for the first frame.
+
+### Lua API changes
+
+* Added `ParticleGroup:IsActive` method to check if the group's emitter is currently running.
+* Added `ParticleGroup:IsValid` method to check if the group still exists and is usable.
+* Added `Flow.Settings.Effects.waterEffectStrength` and `Flow.Settings.Effects.waterEffectDepth` settings to customize underwater wave effect.
+* Added `Flow.Settings.System.discordIntegration` setting to toggle Discord status updates.
+* Fixed `Flow.DoesSaveGameExist` returning false for savegames of other levels, which prevented ring inventory from loading them.
+* Fixed ring inventory menus and `CustomDiary` page turning using movement actions instead of menu navigation actions.
+
+## [Version 2.0.1]
 
 ### New features
 
@@ -14,7 +83,7 @@ TombEngine releases are located in this repository (alongside with Tomb Editor):
 * Added native support for DualShock, DualSense and Switch Pro controllers.
 * Added animation blending support and blended transitions for hardcoded animation changes.
 * Added root motion support.
-* Added WRAITH4 object. Object supports properties to create custom wraiths.
+* Added [WRAITH4](https://tombengine.com/asset/enemy/wraith-and-wraith-trap/) object. Object supports properties to create custom wraiths.
 * Added [AIRPLANE_PROPELLER](https://tombengine.com/asset/traps/airplane-propeller/) from TR2.
 * Added [CIRCULAR_SAW](https://tombengine.com/asset/traps/circular-saw/) object from TR2.
 * Added [DISK_SHOOTER](https://tombengine.com/asset/traps/disk-shooter/) object from TR2.
@@ -35,54 +104,78 @@ TombEngine releases are located in this repository (alongside with Tomb Editor):
 * Added [SPIKED_FRAME](https://tombengine.com/asset/traps/spiked-frame/) object from TR3.
 * Added [SWINGING_IRON_ANCHOR](https://tombengine.com/asset/traps/swinging-iron-anchor/) object from TR3.
 * Added [TUNNEL_BORER](https://tombengine.com/asset/traps/tunnel-borer/) object from TR3.
-* Added SEAL_MUTANT object from TR3.
-* Added BOO_MUTANT object from TR3.
-* Added HYBRID_MUTANT object from TR3.
-* Added OILRED object from TR3.
-* Added WHITE_SOLDIER object from TR3.
-* Added PUNK object from TR3. Object supports properties to configure the flame attack.
+* Added [SEAL_MUTANT / BOO_MUTANT](https://tombengine.com/asset/enemy/seal-mutant/)object from TR3.
+* Added [HYBRID_MUTANT](https://tombengine.com/asset/enemy/hybrid-mutant/) object from TR3.
+* Added [OILRED](https://tombengine.com/asset/enemy/rx-tech-worker-red/) object from TR3.
+* Added [WHITE_SOLDIER](https://tombengine.com/asset/enemy/rx-tech-worker-white/) object from TR3.
+* Added [PUNK](https://tombengine.com/asset/enemy/damned-gang-member/) object from TR3. Object supports properties to configure the flame attack.
 * Added [LONDON_MERCENARY](https://tombengine.com/asset/enemy/london-mercenary/) object from TR3.
-* Added SWAT_GUN object from TR3.
-* Added PRISONER object from TR3.
+* Added [SWAT_GUN](https://tombengine.com/asset/enemy/s-w-a-t/) object from TR3.
+* Added [PRISONER](https://tombengine.com/asset/enemy/prisoner/) object from TR3.
 * Added [WASP_MUTANT_EMITTER](https://tombengine.com/asset/enemy/wasp/) object from TR3.
 * Added [WILLARD](https://tombengine.com/asset/enemy/willard/)  object from TR3.
-* Added WHALE object from TR3.
-* Added CIVVY object from TR3.
+* Added [WHALE](https://tombengine.com/asset/interactables/whale/) object from TR3.
+* Added [CIVVY](https://tombengine.com/asset/enemy/nevada-gang-member/) object from TR3.
 * Added optional headlight mesh support for JEEP, toggled together with the headlight.
 * Added spark effect to [SLAMMING_DOORS](https://tombengine.com/asset/traps/slamming-doors/) if property is set and when the sound ID 681 (SFX_TR2_SLAM_DOOR_CLOSE) is playing.
 * Added hit sounds for TR1 enemies when shot.
 * Added splash and bubble effects for CRUMBLING_FLOOR if it falls into water.
+* Added correct depth sorting of overlapping transparent objects, such as alpha blended meshes placed behind one another.
+* Increased renderer performance for alpha blended and other transparent geometry, and for static meshes in scenes with dynamic shadows.
 * Removed [FIRE_PENDULUM](https://tombengine.com/asset/traps/fire-pendulum/) fog effect if OCB value is 0.
 
 ### Bug fixes
+
 * Fixed original bug with bridge objects blocking monkeyswing and ladder flags in the bottom room.
 * Fixed original bug with inactive SQUISHY_BLOCK_VERTICAL killing player.
 * Fixed incorrect application of LARA_DOUBLE damage after using medipacks.
 * Fixed BADDY1 / BADDY2 not monkey-swinging.
+* Fixed GUARD with OCB 4 incorrectly alerting other guards while sleeping.
 * Fixed BURNING_FLOOR, ELEMENTAL_PUZZLE and SCALES.
 * Fixed MINECART_SWITCH object not working.
 * Fixed JUMP_SWITCH not activating event sets.
 * Fixed SNOWMOBILE death being too sensitive to vertical velocity.
+* Fixed KAYAK sticking to steep slopes out of water instead of sliding down them.
 * Fixed BATS_EMITTER targeting issues.
+* Fixed CROCODILE not swimming in certain water room configurations.
 * Fixed MONKEY not picking up SMALLMEDI_ITEM and KEY_ITEM4 (latter is possible by using AI_MODIFY on the monkey).
 * Fixed SOPHIA_LEIGH_BOSS pathfinding and knockback effect.
+* Fixed ROLLINGBALL falling through walls in some remaining cases.
 * Fixed TEETH_SPIKES behaviour for OCB 1 and move static TR1-3 mode to pre-activated trigger bit flags.
+* Fixed SHOOT_SWITCH2 shattering without OCB 444.
+* Fixed MULTIPLE_BOULDERS stopping a sector short of obstacles or immediately when placed above the floor.
+* Fixed PROPELLER_V player knockback direction and particle fading near water surface.
+* Fixed OVERHEAD_PULLEY_HOOK not damaging player unless a damage value was explicitly set.
+* Fixed doors and BREAKABLE_WALL created by script losing their collision after loading a savegame.
+* Fixed keyhole interaction not being blocked while drawing a flare.
 * Fixed empty linear inventory screen after exiting examine mode.
 * Fixed USE not being first in the inventory if multiple item actions have been allocated.
 * Fixed PC_LOAD_INV_ITEM and PC_SAVE_INV_ITEM presence in the inventory affecting quickload and quicksave hotkey functionality.
+* Fixed GOLDROSE_ITEM, FLARE_ITEM, and HAMMER_ITEM flickering in the pickup summary.
 * Fixed enemy gunfire not affecting other enemies in some cases.
 * Fixed regular spark sprite distance while moving with flare in hand.
+* Fixed gun smoke particles position when enemy is targeted.
 * Fixed fireflies emitting bright white light while in fly form (negative OCB).
 * Fixed incorrect dynamic range for vertex colors, ambient light, dynamic lights and particle effects.
 * Fixed flyby camera flag "Let Lara move in cinematic mode" being ignored.
 * Fixed flyby camera jitter by converting the spline type to floating-point.
+* Fixed Lara not focusing on camera targets properly when at a different height.
+* Fixed look key not breaking out of a camera target once it was triggered.
 * Fixed occasional flame emitter sprite jitter.
 * Fixed incorrect static mesh interpolation after a large position change.
 * Fixed interaction highlighter appearing for underwater pushable objects.
 * Fixed clipping into underwater pushable objects while swimming upwards from the bottom.
+* Fixed running jumps being stopped when platforming near steep slopes.
+* Fixed incorrect slide directions and projectile physics around steep slopes.
+* Fixed pickup of underwater items in vertically narrow passages.
+* Fixed pickup of items placed on a pedestal (OCB 4) while Lara is underwater.
+* Fixed pickups with OCB 128 not regenerating and allowed more than 16 such pickups per level.
+* Fixed pickups taking priority over binocular mode.
+* Fixed flares being selected from inventory whilst riding the kayak.
+* Fixed kayak paddle and minecart wrench not being drawn when starting a level.
+* Fixed slow turning on parallel bars while holding the left or right key.
 * Fixed incorrect renderer statistics in the linear inventory.
 * Fixed fades and cinematic bars not progressing in the freeze mode.
-* Fixed pickup of items placed on a pedestal (OCB 4) while Lara is underwater.
 * Fixed an issue where the storm effect would stop producing lightning over time.
 * Fixed incorrect aspect ratio when resizing the window in windowed mode.
 * Fixed title level selection dialog not scrolling offscreen entries.
@@ -90,12 +183,11 @@ TombEngine releases are located in this repository (alongside with Tomb Editor):
 * Fixed UI bars being affected by the postprocess mode.
 * Fixed Z-fighting on DisplayItems.
 * Fixed crashes when shooting if the gunflash object is missing.
-* Fixed vertex move effect speed in water rooms while turning camera on the x-axis
-* Fixed flares being selected from inventory whilst riding the kayak.
-* Fixed kayak paddle and minecart wrench not being drawn when starting a level.
+* Fixed crashes and missing textures while rendering swarm objects with alpha blended textures.
+* Fixed vertex move effect speed in water rooms while turning camera on the x-axis.
+* Fixed `TURN_SWITCH` not rotating the `OBELISK` correctly.
 
 ### Lua API changes
-
 * Added ring inventory module.
 * Added photo mode module.
 * Added `Effects.ParticleGroup` class for managing particles via lua.
@@ -132,6 +224,7 @@ TombEngine releases are located in this repository (alongside with Tomb Editor):
 * Added `View.GetRoll` and `View.SetRoll` functions to get or set camera roll axis value.
 * Added `View.GetPostProcessTint` to get currently set post process tint.
 * Added `View.GetPostProcess` and `View.SetPostProcess` to set/get postprocess mode and strength.
+* Added automatic animation playback for `View.DisplayItem`, following animation links and interpolated at high framerate.
 * Added `constraint` field to `ParticleData` argument table for `Effects.EmitAdvancedParticle` function to create particles with constrained orientation.
 * Added callbacks for item pickup and vehicle enter/leave events.
 * Added `Logic.HasCallback` method for checking if a callback exists.
@@ -140,6 +233,8 @@ TombEngine releases are located in this repository (alongside with Tomb Editor):
 * Added `Objects.GetMaterialByName` and `Objects.GetMaterialsByObject` functions.
 * Added `Moveable:GetProperty`, `Moveable:SetProperty` and `Moveable:HasInstanceProperty` functions.
 * Added `Static:GetProperty`, `Static:SetProperty` and `Static:HasInstanceProperty` functions.
+* Added `CustomDiary:UnlockPage` function to unlock individual pages in the order the function is called. The unlock mode is detected automatically on the first unlock call.
+* Added optional `area` parameter for text entries in the `CustomDiary` module to enable automatic word wrapping.
 * Updated `EmitLight()`, `EmitSpotLight()` and `EmitFogBulb()` to accept fractional values, allowing smooth scaling of radius/falloff/distance.
 * Removed `View.SetPostProcessMode` and `View.SetPostProcessStrength` functions superseded by `View.SetPostProcess` method.
 * Renamed `ENTER`, `INSIDE` and `LEAVE` entries in `Logic.EventType` enum to `VOLUME_ENTER`, `VOLUME_INSIDE` and `VOLUME_LEAVE`.
@@ -150,6 +245,7 @@ TombEngine releases are located in this repository (alongside with Tomb Editor):
 * Fixed `View.DisplayString` not working in the title level.
 * Fixed incorrect behaviour of `DisplayItem.SetFOV` function.
 * Fixed notification display bug in `CustomDiary` class.
+* Fixed ring inventory opening despite `Input.ClearAllKeys` being called in the `OnLoop` callback.
 
 ## [Version 1.11.1]
 
