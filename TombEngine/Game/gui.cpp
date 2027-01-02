@@ -3277,7 +3277,7 @@ namespace TEN::Gui
 
 					default:
 						if (invObject.ObjectNumber < ID_PUZZLE_ITEM1 ||
-							invObject.ObjectNumber > ID_PUZZLE_ITEM16)
+							invObject.ObjectNumber > ID_EXAMINE8_COMBO2)
 						{
 							switch (invObject.ObjectNumber)
 							{
@@ -3346,7 +3346,7 @@ namespace TEN::Gui
 						}
 						else
 						{
-							numItems = player.Inventory.Puzzles[invObject.ObjectNumber - ID_PUZZLE_ITEM1];
+							numItems = GetInventoryCount((GAME_OBJECT_ID)invObject.ObjectNumber);
 							if (numItems <= 1)
 							{
 								sprintf(textBuffer, g_GameFlow->GetString(invObject.ObjectName));
@@ -3361,7 +3361,7 @@ namespace TEN::Gui
 					}
 
 					if (invObject.ObjectNumber < ID_PUZZLE_ITEM1 ||
-						invObject.ObjectNumber > ID_PUZZLE_ITEM16)
+						invObject.ObjectNumber > ID_EXAMINE8_COMBO2)
 					{
 						if (numItems)
 						{
